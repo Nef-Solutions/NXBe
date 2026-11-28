@@ -177,10 +177,6 @@ def format_professional_card(professional, anonymous=False):
     total, average = catalog_api.rating(professional)
     trades = catalog_api.trades(professional)
 
-    headline = " · ".join(t["trade"] for t in trades[:3])
-    if len(trades) > 3:
-        headline += f" · +{len(trades) - 3}"
-
     specialties = [
         x.strip()
         for t in trades
@@ -190,6 +186,10 @@ def format_professional_card(professional, anonymous=False):
     specialty_chips = "".join(
         f'<span class="chip">{escape(s)}</span>' for s in specialties[:4]
     )
+    # Oficios como etiquetas (máximo 3 y un «+N»)
+    trade_chips = "".join(f'<span class="chip chip-trade">{escape(t["trade"])}</span>' for t in trades[:3])
+    if len(trades) > 3:
+        trade_chips += f'<span class="chip chip-trade">+{len(trades) - 3}</span>'
 
     coverage = [
         x.strip() for x in professional["coverage"].split(",") if x.strip()
@@ -228,16 +228,20 @@ def format_professional_card(professional, anonymous=False):
             <div class="card pro-card">
                 <div class="mini-cover"></div>
                 <div class="pro-card-body">
-                    <div class="mini-avatar">{avatar}</div>
+                    <div class="pro-card-head">
+                        <div class="mini-avatar">{avatar}</div>
+                        <span class="badge badge-ok">Verificado</span>
+                    </div>
                     <h3>{escape(title)}</h3>
-                    <div class="pro-headline">{escape(headline)}</div>
-                    <div class="verified">✓ Identidad verificada</div>
+                    <div class="chips">{trade_chips}</div>
                     {about_html}
                     <div class="chips">{specialty_chips}</div>
-                    <div class="pro-meta">{coverage_text}</div>
-                    {f'<div class="pro-meta">{schedule}</div>' if schedule else ''}
-                    <div class="pro-rating">{rating_html}</div>
-                    <div class="pro-fee">Visita: <b>{fee}</b></div>
+                    <div class="pro-meta"><span class="meta-label">Cobertura</span>{coverage_text}</div>
+                    {f'<div class="pro-meta"><span class="meta-label">Horario</span>{schedule}</div>' if schedule else ''}
+                    <div class="pro-foot">
+                        <div class="pro-rating">{rating_html}</div>
+                        <div class="pro-fee"><span class="meta-label">Visita</span><b>{fee}</b></div>
+                    </div>
                 </div>
             </div>
             """

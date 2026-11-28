@@ -152,7 +152,9 @@ def client_search(user):
 
     section("Buscar profesionales")
 
-    text = st.text_input(
+    # Buscador y filtros en un panel (las keys de los widgets no cambian)
+    filters = st.container(key="catalog_filters")
+    text = filters.text_input(
         "Buscar por palabra clave",
         key="search_text",
         max_chars=100,
@@ -172,7 +174,7 @@ def client_search(user):
         st.session_state["search_trade"] = "Todas"
         st.info(f"El oficio «{missing_trade}» todavía no está disponible en el catálogo. Te mostramos todos los oficios.")
 
-    c1, c2, c3, c4 = st.columns(4)
+    c1, c2, c3, c4 = filters.columns(4)
 
     with c1:
         trade = st.selectbox(
@@ -233,7 +235,11 @@ def client_search(user):
         # El backend no los entrega ordenados por nombre
         professionals = sorted(professionals, key=lambda p: (p["name"], p["id"]))
 
-    st.write(f"**{len(professionals)} profesionales disponibles**")
+    st.markdown(
+        f'<div class="results-count"><b>{len(professionals)}</b> '
+        f'{"profesional disponible" if len(professionals) == 1 else "profesionales disponibles"}</div>',
+        unsafe_allow_html=True,
+    )
 
     if not professionals:
         filters_on = any(value != "Todas" for value in (trade, specialty, commune))

@@ -823,7 +823,49 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
     box-shadow: var(--sh-2);
 }
 
+/* Catálogo: buscador y filtros en un panel */
+.st-key-catalog_filters {
+    background: var(--n-0);
+    border: var(--b-card);
+    border-radius: var(--r-lg);
+    padding: var(--s-3);
+    box-shadow: var(--sh-1);
+    gap: var(--s-2);
+    margin-bottom: var(--s-1);
+}
+.results-count {
+    color: var(--n-600);
+    font-size: var(--fs-sm);
+    margin: var(--s-1) 0 var(--s-2);
+}
+.results-count b { color: var(--n-900); font-family: var(--font-head); font-size: var(--fs-lg); margin-right: 2px; }
+
 /* Tarjeta de profesional (catálogo) */
+.pro-card-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s-1); }
+.pro-card-head .badge { margin-bottom: var(--s-1); }
+.meta-label {
+    display: inline-block;
+    min-width: 76px;
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    color: var(--n-500);
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    margin-right: var(--s-1);
+}
+.pro-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-1);
+    flex-wrap: wrap;
+    border-top: var(--b-hair);
+    margin-top: 12px;
+    padding-top: 12px;
+}
+.pro-foot .pro-rating, .pro-foot .pro-fee { margin: 0; }
+.pro-foot .pro-fee .meta-label { min-width: 0; }
+.pro-foot .pro-fee b { font-family: var(--font-head); color: var(--n-900); }
 .pro-card { padding: 0; overflow: hidden; }
 .mini-cover {
     height: 56px;
