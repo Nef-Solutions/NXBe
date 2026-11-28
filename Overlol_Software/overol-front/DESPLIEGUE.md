@@ -14,7 +14,7 @@ Todas se leen en `core/config.py`.
 |---|---|---|---|
 | `OVEROL_API_URL` | URL base de la API del backend, terminada en `/api/` | `https://api.overol.cl/api/` | `http://127.0.0.1:8000/api/` (solo sirve en el PC de desarrollo) |
 | `OVEROL_API_TIMEOUT` | Segundos de espera por cada petición al backend | `10` | `10` |
-| `OVEROL_MODO_DEMO` | `1` muestra en el login las cuentas de demostración y su clave. **En un servidor público debe quedar en `0`** | `0` | `0` |
+| `OVEROL_MODO_DEMO` | `1` muestra en el login el desplegable «Cuentas de demostración» con las cuentas y su clave. **En un servidor público debe quedar en `0`** | `0` | `0` |
 | `OVEROL_COOKIE_SECURE` | `1` fuerza el atributo `Secure` en la cookie de sesión. Úsalo cuando la app esté tras https | `1` | `0` (igual se agrega `Secure` si la página carga por https) |
 | `OVEROL_STREAMLIT_STARTED` | Evita que `app.py` lance una segunda instancia de Streamlit. La imagen ya la define, y `app.py` también detecta solo si ya corre dentro de Streamlit (`streamlit run`, Streamlit Cloud) | `1` | — |
 
@@ -106,5 +106,6 @@ El contenedor habla http. Delante debe ir un proxy inverso con https (Nginx, Cad
 - **Asistente Overil:** depende de la clave de Gemini del backend. Sin ella, avisa que no está disponible. Tiene límite de consultas por hora y por día. Se abre con el círculo del borde derecho (panel lateral derecho hecho con contenedores y CSS fijo: si una versión nueva de Streamlit cambia su estructura, revisar `style.css`).
 - **Panel del administrador:** no hay listados de verificaciones pendientes ni de usuarios en la API, así que se trabaja con el id. Moderación, contenidos y bitácora se hacen en el `/admin/` de Django.
 - **Vencimiento de solicitudes:** lo fija el backend (hoy 30 días).
+- **Fuentes:** Inter y Manrope se descargan de `fonts.googleapis.com` (en `style.css` y `.streamlit/config.toml`). Si el servidor tiene una política de contenido (CSP) o los usuarios no tienen acceso a Google Fonts, se usan las fuentes del sistema y el diseño se ve algo distinto.
 - **Cuentas de demostración:** si en el servidor existen las cuentas de `seed_demo`, su clave es pública (está en el repositorio). En un servidor público no se debe ejecutar `seed_demo`, o hay que cambiar esas claves.
 - **No probado en un servidor real** ni con un proxy https: la imagen se construyó y las pruebas automáticas pasan, pero el despliegue completo queda por verificar con la lista del punto 5.
