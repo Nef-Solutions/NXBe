@@ -105,11 +105,13 @@ at.run()
 check(not at.exception and not any(b.key == "back_from_profile" for b in at.button),
       "?profesional= de un profesional no aprobado (404): no abre nada")
 
-# ---------- Portada: cifras y destacados desde la API ----------
+# ---------- Portada: destacados desde la API, sin la caja de cifras ----------
 at = new_app(front)
 feat = {int(b.key.rsplit("_", 1)[1]) for b in at.button if (b.key or "").startswith("home_feat_")}
 check(not at.exception and feat and feat <= set(CATALOG) and not any_name(at), "portada: destacados del backend, sin nombres")
-check(f'metric-number">{len(CATALOG)}<' in md(at), f"portada: «{len(CATALOG)} profesionales verificados» sale del catálogo")
+check(not any(t in md(at) for t in ('metric-number">', "Oficios con profesionales", "Comunas con cobertura")),
+      "portada: sin la caja de cifras (profesionales, oficios y comunas)")
+check('<div class="trust-strip">' in md(at) and "Sin comisión por trabajo" in md(at), "portada: conserva la franja de confianza con textos")
 
 # ---------- Portada: los 65 oficios del equipo, por categorías ----------
 import ast  # noqa: E402
@@ -190,7 +192,7 @@ check(not at.exception and "Guardia (oficio retirado)" in md(at),
 backend.caido = True
 at = new_app(front)
 check(not at.exception and not any((b.key or "").startswith("home_feat_") for b in at.button),
-      "backend caído: la portada abre sin cifras ni destacados")
+      "backend caído: la portada abre sin destacados")
 at.button(key="side_visitor_navigation_btn_1").click().run()
 check(not at.exception and any("No se pudo cargar el catálogo" in str(e.value) for e in at.error),
       "backend caído: la búsqueda muestra un error claro")

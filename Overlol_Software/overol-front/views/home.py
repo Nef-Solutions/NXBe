@@ -1,4 +1,4 @@
-"""Portada de Overol: propuesta de valor con buscador, cifras, confianza, cómo funciona, oficios,
+"""Portada de Overol: propuesta de valor con buscador, confianza, cómo funciona, oficios,
 profesionales destacados y llamada a la acción final."""
 
 from html import escape
@@ -6,7 +6,7 @@ from html import escape
 import streamlit as st
 
 from core import api_client, catalog_api
-from ui.components import _html, format_professional_card, hero, metric_card, section
+from ui.components import _html, format_professional_card, hero, section
 from views.shared import (
     category_buttons,
     close_professional,
@@ -120,7 +120,7 @@ def home_page(role, nav_key, prev_key, search_target, show_hero=True):
     try:
         professionals = catalog_api.list_professionals(anonymous=anonymous)
     except api_client.ApiError:
-        professionals = []  # sin backend, la portada se muestra sin cifras ni destacados
+        professionals = []  # sin backend, la portada se muestra sin destacados
 
     # ---------------- Bloque principal ----------------
     if show_hero:
@@ -132,23 +132,6 @@ def home_page(role, nav_key, prev_key, search_target, show_hero=True):
             highlight="sin intermediarios",
         )
         _hero_actions(anonymous, nav_key, prev_key, search_target)
-
-    # ---------------- Cifras reales (del catálogo del backend) ----------------
-    # «Opiniones de clientes» vuelve cuando el backend entregue la cantidad (PEDIDO 5.3)
-    if professionals:
-        trades = {t["trade"] for p in professionals for t in catalog_api.trades(p)}
-        communes = {c for p in professionals for c in p["coverage"].split(",") if c}
-        cols = st.columns(3)
-        for col, (icon, label, value) in zip(
-            cols,
-            [
-                ("", "Profesionales verificados", len(professionals)),
-                ("", "Oficios con profesionales", len(trades)),
-                ("", "Comunas con cobertura", len(communes)),
-            ],
-        ):
-            with col:
-                metric_card(value, label, icon)
 
     # ---------------- Confianza ----------------
     _trust_strip()

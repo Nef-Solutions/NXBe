@@ -500,7 +500,6 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
     width: 4px;
     background: var(--amber-500);
 }
-.metric-icon { font-size: 22px; }
 .metric-number {
     font-family: var(--font-head);
     font-size: var(--fs-3xl);
@@ -716,7 +715,8 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
     border: var(--b-card);
     border-radius: var(--r-lg);
     padding: var(--s-3);
-    margin: var(--s-3) 0 var(--s-1);
+    /* Sin margen superior: va justo bajo el buscador (que ya deja su propio espacio) */
+    margin: 0 0 var(--s-1);
     box-shadow: var(--sh-1);
 }
 .trust-item { display: flex; gap: 12px; align-items: flex-start; }

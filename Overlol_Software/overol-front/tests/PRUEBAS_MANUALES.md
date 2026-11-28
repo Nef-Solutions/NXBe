@@ -72,7 +72,7 @@ cd "C:\Users\benja\Documents\NXBe_repo\overol-front"
 | 21 | Cuenta desactivada | Con un cliente adentro, en `/admin/` → Users desmarca **Active** (o `account_status` = DEACTIVATED con Active desmarcado) → espera 1 minuto y haz clic en cualquier sección | Se cierra la sesión con el aviso «Tu sesión terminó». Si intenta entrar: «Correo o contraseña incorrectos» |
 | 21b | Cuenta suspendida | Igual, pero solo `account_status` = SUSPENDED (Active marcado) | **Limitación conocida del backend:** la sesión abierta sigue funcionando hasta que vence el token de renovación, porque SimpleJWT solo revisa `is_active`. Un ingreso nuevo sí se rechaza. Está en el pedido a Nefi |
 | 22 | Admin | Entra con `admin@demo.overol.cl` | Ver la etapa G (casos G1 a G6) |
-| 23 | Backend apagado | Detén runserver y recarga el front | La portada abre sin cifras ni destacados. «Profesionales» muestra «No se pudo cargar el catálogo». Al intentar ingresar: «No se pudo conectar con el servidor de Overol» |
+| 23 | Backend apagado | Detén runserver y recarga el front | La portada abre sin destacados. «Profesionales» muestra «No se pudo cargar el catálogo». Al intentar ingresar: «No se pudo conectar con el servidor de Overol» |
 | 24 | Sin SQLite | Al terminar todo lo anterior | La carpeta del front sigue **sin** `overol.db` |
 
 ## Etapa C: Cobertura y solicitudes
