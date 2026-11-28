@@ -82,7 +82,7 @@ check(card_ids(at) == set(CATALOG) and len(calls("GET", "/catalog/professionals/
 backend.page_size_max = 50
 
 # ---------- Oficio que el backend no tiene (p. ej. desde una categoría de la portada) ----------
-at = new_app(front, CLIENTE, client_navigation="🔎 Buscar profesionales", search_trade="Maestro multipropósito")
+at = new_app(front, CLIENTE, client_navigation="Buscar profesionales", search_trade="Maestro multipropósito")
 check(not at.exception and any("«Maestro multipropósito» todavía no está disponible" in i.value for i in at.info),
       "oficio que no está en el catálogo: aviso y muestra todos")
 
@@ -124,37 +124,37 @@ check(not at.exception and len(OFICIOS_PORTADA) == 54 and len(trade_buttons) == 
 check(not any(b.key.split("_", 3)[-1] in OFICIOS_EXCLUIDOS for b in trade_buttons)
       and "Cuidado de personas y mascotas" not in md(at),
       "portada: sin los oficios retirados ni la categoría que quedó vacía")
-check(all(f"{title} <span>({len(oficios)})</span>" in md(at) for _, title, oficios in GRUPOS_OFICIOS),
+check(all(f"{title} <span>{len(oficios)} oficios</span>" in md(at) for title, oficios in GRUPOS_OFICIOS),
       f"portada: los oficios van agrupados en {len(GRUPOS_OFICIOS)} categorías con su cantidad")
 labels = {b.label for b in trade_buttons}
-check({"🕸️ Instalador de malla anticaída", "💧 Impermeabilizador", "🧻 Papel mural",
-       "📏 Cornisa y zócalo", "⛏️ Excavador", "🌬️ Aire acondicionado",
-       "🏠 Techumbre", "🍳 Campanero de cocina"} <= labels
-      and not labels & {"🧸 Niñera", "🔔 Citófono y videoportero", "🎮 Técnico de consolas", "🧹 Aseo"},
+check({"Instalador de malla anticaída", "Impermeabilizador", "Papel mural",
+       "Cornisa y zócalo", "Excavador", "Aire acondicionado",
+       "Techumbre", "Campanero de cocina"} <= labels
+      and not labels & {"Niñera", "Citófono y videoportero", "Técnico de consolas", "Aseo"},
       "portada: nombres con la ortografía corregida («Campanero de cocina» se deja como en la lista)")
 migration = Path(__file__).resolve().parents[2] / "backend" / "apps" / "catalog" / "migrations" / "0005_seed_official_trade_catalog.py"
 if migration.exists():
     tree = ast.parse(migration.read_text(encoding="utf-8"))
     official = {name for name, _ in next(ast.literal_eval(n.value) for n in tree.body
                                          if isinstance(n, ast.Assign) and n.targets[0].id == "OFFICIAL_TRADES")}
-    check({backend_name for _, backend_name, _ in OFICIOS_PORTADA} <= official,
+    check({backend_name for _, backend_name in OFICIOS_PORTADA} <= official,
           "portada: todos los oficios existen en el catálogo oficial del backend (migración catalog 0005)")
-    check(OFICIOS_EXCLUIDOS <= official and not OFICIOS_EXCLUIDOS & {b for _, b, _ in OFICIOS_PORTADA},
+    check(OFICIOS_EXCLUIDOS <= official and not OFICIOS_EXCLUIDOS & {b for _, b in OFICIOS_PORTADA},
           "cruce con el backend: los excluidos existen allá y se ignoran en la portada")
 else:
     print("OK   (sin carpeta backend/: se omite el cruce con la migración catalog 0005)")
 
 at.button(key="cat_visitor_navigation_Gasfitería").click().run()
-check(not at.exception and at.session_state["visitor_navigation"] == "🔎 Profesionales"
+check(not at.exception and at.session_state["visitor_navigation"] == "Profesionales"
       and at.session_state["search_trade"] == "Gasfitería" and last_list_query().get("category_id") == "1",
       "visitante: «Gasfíter» lleva al catálogo filtrado por Gasfitería")
-at = new_app(front, CLIENTE, client_navigation="🏠 Inicio")
+at = new_app(front, CLIENTE, client_navigation="Inicio")
 at.button(key="cat_client_navigation_Jardinero").click().run()
-check(not at.exception and at.session_state["client_navigation"] == "🔎 Buscar profesionales"
+check(not at.exception and at.session_state["client_navigation"] == "Buscar profesionales"
       and at.session_state["search_trade"] == "Jardinero", "cliente: «Jardinero» lleva al catálogo filtrado por ese oficio")
 at = new_app(front)
 at.button(key="cat_visitor_navigation_Pasto sintético").click().run()
-check(not at.exception and at.session_state["visitor_navigation"] == "🔎 Profesionales"
+check(not at.exception and at.session_state["visitor_navigation"] == "Profesionales"
       and "todavía no está disponible" in texts(at),
       "un oficio que el catálogo aún no tiene: va al catálogo y avisa (como antes)")
 
@@ -177,12 +177,12 @@ at.query_params["profesional"] = str(pid_retirado)
 at.run()
 check(not at.exception and not any(b.key == "back_from_profile" for b in at.button),
       "enlace directo a un profesional con solo oficios retirados: no abre el perfil")
-at = new_app(front, CLIENTE, client_navigation="🔎 Buscar profesionales", _client_prev_menu="🔎 Buscar profesionales",
+at = new_app(front, CLIENTE, client_navigation="Buscar profesionales", _client_prev_menu="Buscar profesionales",
              selected_professional=pid_mixto)
 check(not at.exception and at.selectbox(key=f"request_trade_{pid_mixto}").options == ["Electricidad"],
       "solicitar visita: el formulario solo ofrece los oficios vigentes del profesional")
 vid = backend.add_visit(CLIENTE, "guardia@demo.overol.cl", status="ACCEPTED")
-at = new_app(front, CLIENTE, client_navigation="📋 Mis solicitudes")
+at = new_app(front, CLIENTE, client_navigation="Mis solicitudes")
 check(not at.exception and "Guardia (oficio retirado)" in md(at),
       "una solicitud existente con un oficio retirado se sigue viendo, marcada «(oficio retirado)»")
 

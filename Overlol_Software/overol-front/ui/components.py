@@ -48,6 +48,11 @@ def load_css(path=None):
 # Mensajes que sobreviven a st.rerun()
 # ------------------------------------------------------------
 
+# Avatar del profesional anónimo: la silueta la dibuja style.css («.avatar-anon», con el color del
+# texto). Un SVG en línea no sirve: st.markdown lo deja pasar a medias y muestra sus atributos.
+AVATAR_ANONIMO = '<span class="avatar-anon" role="img" aria-label="Profesional"></span>'
+
+
 def flash(message, kind="success"):
     """Encola un mensaje para mostrarlo tras el próximo st.rerun()."""
     st.session_state.setdefault("_flash", []).append((message, kind))
@@ -55,25 +60,39 @@ def flash(message, kind="success"):
 
 def show_flash():
     """Muestra (y vacía) los mensajes encolados. Se llama una vez por ejecución."""
-    icons = {"success": "✅", "warning": "⚠️", "error": "❌", "info": "ℹ️"}
+    icons = {"success": ":material/check_circle:", "warning": ":material/warning:",
+             "error": ":material/error:", "info": ":material/info:"}
     for message, kind in st.session_state.pop("_flash", []):
-        st.toast(message, icon=icons.get(kind, "✅"))
+        st.toast(message, icon=icons.get(kind, ":material/check_circle:"))
 
 
 # ------------------------------------------------------------
 # Bloques visuales
 # ------------------------------------------------------------
 
-def hero(title, text):
+def hero(title, text, eyebrow="", highlight=""):
+    """Bloque principal oscuro. `eyebrow`: antetítulo corto; `highlight`: final del título en ámbar."""
+    eyebrow_html = f'<div class="eyebrow">{escape(eyebrow)}</div>' if eyebrow else ""
+    highlight_html = f" <em>{escape(highlight)}</em>" if highlight else ""
     st.markdown(
         _html(
             f"""
             <div class="hero">
-                <h1>{escape(title)}</h1>
+                {eyebrow_html}
+                <h1>{escape(title)}{highlight_html}</h1>
                 <p>{escape(text)}</p>
             </div>
             """
         ),
+        unsafe_allow_html=True,
+    )
+
+
+def page_header(title, text=""):
+    """Encabezado compacto de un panel (en vez de repetir el bloque grande en cada sección)."""
+    text_html = f"<p>{escape(text)}</p>" if text else ""
+    st.markdown(
+        _html(f'<div class="page-header"><h1>{escape(title)}</h1>{text_html}</div>'),
         unsafe_allow_html=True,
     )
 
@@ -93,12 +112,53 @@ def status_badge(status):
     )
 
 
+# Ciclo de una solicitud (estados del backend) y finales anticipados
+LINEA_TIEMPO = [
+    ("PENDING", "Enviada"),
+    ("ACCEPTED", "Aceptada"),
+    ("PROFESSIONAL_FINISHED", "Trabajo realizado"),
+    ("COMPLETED", "Finalizada"),
+]
+FINALES = {"REJECTED": "Rechazada", "CANCELLED": "Cancelada", "EXPIRED": "Vencida", "FORCED_CLOSED": "Cerrada por Overol"}
+
+
+def status_timeline(raw_status):
+    """Pasos del servicio con el actual destacado. Cada paso tiene texto (no depende del color)."""
+    if raw_status in FINALES:
+        steps = [("Enviada", "done"), (FINALES[raw_status], "stop")]
+    else:
+        keys = [key for key, _ in LINEA_TIEMPO]
+        current = keys.index(raw_status) if raw_status in keys else 0
+        steps = [
+            (label, "done" if i < current or raw_status == "COMPLETED" else "current" if i == current else "todo")
+            for i, (_, label) in enumerate(LINEA_TIEMPO)
+        ]
+    current_attr = ' aria-current="step"'
+    items = "".join(
+        f'<li class="tl-{state}"{current_attr if state in ("current", "stop") else ""}>'
+        f'<span class="tl-dot"></span><span class="tl-label">{escape(label)}</span></li>'
+        for label, state in steps
+    )
+    st.markdown(_html(f'<ol class="timeline" aria-label="Estado de la solicitud">{items}</ol>'), unsafe_allow_html=True)
+
+
+def summary_cards(items):
+    """Tarjetas de resumen (cifra grande con etiqueta) en una grilla que se acomoda al ancho.
+    `items`: [(etiqueta, valor)]."""
+    cards = "".join(
+        f'<div class="metric-card summary-card"><div class="metric-number">{escape(str(value))}</div>'
+        f'<div class="metric-label">{escape(label)}</div></div>'
+        for label, value in items
+    )
+    st.markdown(_html(f'<div class="summary-grid">{cards}</div>'), unsafe_allow_html=True)
+
+
 def security_note(text):
     st.markdown(
         _html(
             f"""
             <div class="security-box">
-                <b>🔐 Seguridad / privacidad</b><br>
+                <b>Seguridad / privacidad</b><br>
                 {escape(text)}
             </div>
             """
@@ -113,7 +173,7 @@ def empty_state(icon, title, text=""):
         _html(
             f"""
             <div class="empty-state">
-                <div class="empty-icon">{icon}</div>
+                {f'<div class="empty-icon">{icon}</div>' if icon else ''}
                 <div class="empty-title">{escape(title)}</div>
                 <div class="muted">{escape(text)}</div>
             </div>
@@ -128,7 +188,7 @@ def metric_card(value, label, icon=""):
         _html(
             f"""
             <div class="metric-card">
-                <div class="metric-icon">{icon}</div>
+                {f'<div class="metric-icon">{icon}</div>' if icon else ''}
                 <div class="metric-number">{escape(str(value))}</div>
                 <div class="metric-label">{escape(label)}</div>
             </div>
@@ -158,10 +218,6 @@ def format_professional_card(professional, anonymous=False):
     total, average = catalog_api.rating(professional)
     trades = catalog_api.trades(professional)
 
-    headline = " · ".join(t["trade"] for t in trades[:3])
-    if len(trades) > 3:
-        headline += f" · +{len(trades) - 3}"
-
     specialties = [
         x.strip()
         for t in trades
@@ -171,6 +227,10 @@ def format_professional_card(professional, anonymous=False):
     specialty_chips = "".join(
         f'<span class="chip">{escape(s)}</span>' for s in specialties[:4]
     )
+    # Oficios como etiquetas (máximo 3 y un «+N»)
+    trade_chips = "".join(f'<span class="chip chip-trade">{escape(t["trade"])}</span>' for t in trades[:3])
+    if len(trades) > 3:
+        trade_chips += f'<span class="chip chip-trade">+{len(trades) - 3}</span>'
 
     coverage = [
         x.strip() for x in professional["coverage"].split(",") if x.strip()
@@ -198,10 +258,10 @@ def format_professional_card(professional, anonymous=False):
 
     if anonymous:
         title = f'Profesional #{professional["id"]}'
-        avatar = "🦺"
+        avatar = AVATAR_ANONIMO  # SVG fijo (HTML seguro)
     else:
         title = professional["name"]
-        avatar = initials(professional["name"])
+        avatar = escape(initials(professional["name"]))
 
     st.markdown(
         _html(
@@ -209,16 +269,20 @@ def format_professional_card(professional, anonymous=False):
             <div class="card pro-card">
                 <div class="mini-cover"></div>
                 <div class="pro-card-body">
-                    <div class="mini-avatar">{escape(avatar)}</div>
+                    <div class="pro-card-head">
+                        <div class="mini-avatar">{avatar}</div>
+                        <span class="badge badge-ok">Verificado</span>
+                    </div>
                     <h3>{escape(title)}</h3>
-                    <div class="pro-headline">{escape(headline)}</div>
-                    <div class="verified">✓ Identidad verificada</div>
+                    <div class="chips">{trade_chips}</div>
                     {about_html}
                     <div class="chips">{specialty_chips}</div>
-                    <div class="pro-meta">📍 {coverage_text}</div>
-                    {f'<div class="pro-meta">🕘 {schedule}</div>' if schedule else ''}
-                    <div class="pro-rating">{rating_html}</div>
-                    <div class="pro-fee">💰 Visita: <b>{fee}</b></div>
+                    <div class="pro-meta"><span class="meta-label">Cobertura</span>{coverage_text}</div>
+                    {f'<div class="pro-meta"><span class="meta-label">Horario</span>{schedule}</div>' if schedule else ''}
+                    <div class="pro-foot">
+                        <div class="pro-rating">{rating_html}</div>
+                        <div class="pro-fee"><span class="meta-label">Visita</span><b>{fee}</b></div>
+                    </div>
                 </div>
             </div>
             """
@@ -250,10 +314,10 @@ def contact_box(contact, title):
         _html(
             f"""
             <div class="contact-box">
-                <b>📇 {escape(title)}</b><br>
-                👤 {escape(contact.get("name") or "")}<br>
-                📱 {escape(phone) or "Teléfono no informado"}<br>
-                📍 {escape(place) or "Dirección no informada"}<br>
+                <b>{escape(title)}</b><br>
+                {escape(contact.get("name") or "")}<br>
+                {escape(phone) or "Teléfono no informado"}<br>
+                {escape(place) or "Dirección no informada"}<br>
                 <span class="muted">Coordinen directamente el servicio{links}</span>
             </div>
             """
@@ -263,10 +327,10 @@ def contact_box(contact, title):
 
 
 ROLE_CHIPS = {
-    None: ("👤 Visitante", "visitante"),
-    "cliente": ("🏠 Cliente", "cliente"),
-    "profesional": ("🛠️ Profesional", "profesional"),
-    "admin": ("🛡️ Administrador", "admin"),
+    None: ("Visitante", "visitante"),
+    "cliente": ("Cliente", "cliente"),
+    "profesional": ("Profesional", "profesional"),
+    "admin": ("Administrador", "admin"),
 }
 
 
@@ -294,6 +358,30 @@ def _set_section(nav_key, option):
     # Callback: cambia de sección antes de redibujar la página.
     st.session_state[nav_key] = option
 
+
+# Íconos Material (de un solo color, heredan el color del tema) de las secciones del menú lateral
+SECTION_ICONS = {
+    "Inicio": ":material/home:",
+    "Profesionales": ":material/search:",
+    "Buscar profesionales": ":material/search:",
+    "Mis solicitudes": ":material/assignment:",
+    "Solicitudes": ":material/assignment:",
+    "Mis reclamos": ":material/report:",
+    "Reclamos": ":material/report:",
+    "Notificaciones": ":material/notifications:",
+    "Mi perfil": ":material/person:",
+    "Cobertura": ":material/location_on:",
+    "Suscripción": ":material/credit_card:",
+    "Verificación": ":material/badge:",
+    "Desarrollo profesional": ":material/school:",
+    "Indicadores": ":material/bar_chart:",
+    "Usuarios": ":material/group:",
+    "Moderación": ":material/star:",
+    "Contenidos": ":material/school:",
+    "Trazabilidad": ":material/history:",
+    "Soporte": ":material/support_agent:",
+    "Quiénes somos": ":material/info:",
+}
 
 # sidebar() deja aquí un espacio del menú lateral; nav_bar dibuja en él los mismos botones
 SIDE_SECTIONS_SLOT = "_side_sections_slot"
@@ -326,7 +414,7 @@ def nav_bar(nav_key, options, extra=None, badges=None):
     La sección elegida se guarda en st.session_state[nav_key], por lo que los callbacks que
     cambian de sección (go_to, deeplinks) siguen funcionando.
     `extra` es una función opcional que dibuja un botón más al final (p. ej. «Ingresar»).
-    `badges` ({opción: número}) agrega un contador a la etiqueta, p. ej. «🔔 Notificaciones (2)»;
+    `badges` ({opción: número}) agrega un contador a la etiqueta, p. ej. «Notificaciones (2)»;
     el valor guardado sigue siendo la opción sin contador.
     Devuelve la opción seleccionada.
     """
@@ -337,7 +425,7 @@ def nav_bar(nav_key, options, extra=None, badges=None):
 
     def label_for(option):
         count = (badges or {}).get(option)
-        # Con contador, espacios no separables: «🔔 Notificaciones (2)» queda en una línea
+        # Con contador, espacios no separables: «Notificaciones (2)» queda en una línea
         return f"{option} ({count})".replace(" ", "\u00a0") if count else option
 
     slot = st.session_state.pop(SIDE_SECTIONS_SLOT, None)
@@ -353,6 +441,7 @@ def nav_bar(nav_key, options, extra=None, badges=None):
             st.button(
                 label_for(option),
                 key=f"side_{nav_key}_btn_{i}",
+                icon=SECTION_ICONS.get(option),
                 type="primary" if option == current else "secondary",
                 on_click=_set_section,
                 args=(nav_key, option),
@@ -436,7 +525,7 @@ def notifications_page(user):
     """Notificaciones del usuario (GET /api/notifications/) con «marcar como leída»."""
     from core import api_client
 
-    section("🔔 Notificaciones")
+    section("Notificaciones")
 
     try:
         items = api_client.list_notifications()
@@ -446,7 +535,7 @@ def notifications_page(user):
 
     if not items:
         empty_state(
-            "🔔",
+            "",
             "No tienes notificaciones",
             "Aquí verás los cambios de tus solicitudes y las respuestas de soporte.",
         )
@@ -520,9 +609,9 @@ def support_box(user, request_id, role_label, tickets, after_create=None):
 
     open_tickets = [t for t in tickets if t.get("status") != "RESOLVED"]
     title = (
-        f"💬 Soporte · {len(tickets)} ticket" + ("" if len(tickets) == 1 else "s")
+        f"Soporte · {len(tickets)} ticket" + ("" if len(tickets) == 1 else "s")
         + (f" ({len(open_tickets)} abierto" + ("" if len(open_tickets) == 1 else "s") + ")" if open_tickets else "")
-        if tickets else "💬 Contactar a soporte"
+        if tickets else "Contactar a soporte"
     )
 
     with st.expander(title):

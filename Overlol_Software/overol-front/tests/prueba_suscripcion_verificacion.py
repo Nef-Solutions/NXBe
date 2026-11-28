@@ -20,7 +20,7 @@ streamlit.iframe = lambda html, **_: iframes.append(html)
 
 
 def subscription_page(**state):
-    return new_app(front, PRO, professional_navigation="💳 Suscripción", **state)
+    return new_app(front, PRO, professional_navigation="Suscripción", **state)
 
 
 def back_from_webpay(params, email=None):
@@ -42,7 +42,7 @@ check(any(b.key == "sub_pay" and "Renovar" in b.label for b in at.button) and "n
 pro["subscription_expires_at"] = datetime.now(timezone.utc) - timedelta(days=1)
 at = subscription_page()
 check(at.metric[0].value == "Vencida" and "no apareces en el catálogo" in texts(at), "vencida: avisa que no aparece en el catálogo")
-cat = new_app(front, CLIENTE, client_navigation="🔎 Buscar profesionales")
+cat = new_app(front, CLIENTE, client_navigation="Buscar profesionales")
 check(pro["id"] not in card_ids(cat), "el catálogo del backend ya no lo muestra")
 
 # ---------- Pagar con Webpay: formulario POST con token_ws ----------
@@ -64,7 +64,7 @@ check("Ya existe un pago de suscripción pendiente." in errors(at), "con un pago
 # ---------- Vuelta de Webpay con sesión restaurada ----------
 params = backend.webpay_return(started["token"], "authorized")
 at = back_from_webpay(params, PRO)
-check(not at.exception and at.session_state["professional_navigation"] == "💳 Suscripción",
+check(not at.exception and at.session_state["professional_navigation"] == "Suscripción",
       "al volver, abre «Suscripción»")
 check(any("Pago confirmado" in s.value for s in at.success) and at.metric[0].value == "Vigente",
       "muestra el resultado consultando el estado real (vigente)")
@@ -113,8 +113,8 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 100
 PDF = b"%PDF-1.4\n" + b"0" * 100 + b"\n%%EOF"
 
 pending = "pendiente@demo.overol.cl"
-at = new_app(front, pending, professional_navigation="🪪 Verificación")
-check(not at.exception and calls("GET", "/auth/verification/documents/") and "⏳ falta" in texts(at),
+at = new_app(front, pending, professional_navigation="Verificación")
+check(not at.exception and calls("GET", "/auth/verification/documents/") and "falta" in texts(at),
       "muestra qué lados de la cédula faltan (GET /auth/verification/documents/)")
 
 uploads.update(ver_front=Upload("frente.png", b"\xff\xd8\xff" + b"0" * 50, "image/png"))
@@ -130,8 +130,8 @@ p = backend.professional(pending)
 check(p.get("id_front") == "frente.png" and p.get("id_back") == "reverso.pdf" and "Documentos enviados" in toasts(at),
       "envía ambos lados por multipart (PNG y PDF)")
 uploads.clear()
-at = new_app(front, pending, professional_navigation="🪪 Verificación")
-check(texts(at).count("✅ cargado") == 2, "después muestra ambos lados cargados")
+at = new_app(front, pending, professional_navigation="Verificación")
+check(texts(at).count("cargado") == 2, "después muestra ambos lados cargados")
 
 # ---------- Mensajes de verificación ----------
 at.button(key="ver_message_send").click().run()
@@ -141,7 +141,7 @@ at.button(key="ver_message_send").click().run()
 check(calls("POST", "/auth/verification/messages/") and p["messages"][-1]["message"] == "Subí la cédula por ambos lados",
       "envía el mensaje (POST /auth/verification/messages/)")
 p["messages"][-1].update(admin_response="Recibido, lo revisamos hoy", resolved_at=datetime.now(timezone.utc).isoformat())
-at = new_app(front, pending, professional_navigation="🪪 Verificación")
+at = new_app(front, pending, professional_navigation="Verificación")
 check("Subí la cédula" in texts(at) and "Recibido, lo revisamos hoy" in texts(at), "muestra el hilo con la respuesta de Overol")
 
 terminar()

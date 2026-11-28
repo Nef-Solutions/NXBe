@@ -40,7 +40,7 @@ def _professional_fields(user, prefix):
     """Preferencia de contacto, titular y presentación (solo profesionales: el backend
     guarda estos datos en el perfil profesional e ignora los de un cliente)."""
     preference = st.selectbox(
-        "💬 ¿Cómo prefieres que te contacten?",
+        "¿Cómo prefieres que te contacten?",
         PREFERENCIAS_CONTACTO,
         index=PREFERENCIAS_CONTACTO.index(user["contact_preference"])
         if user["contact_preference"] in PREFERENCIAS_CONTACTO
@@ -48,14 +48,14 @@ def _professional_fields(user, prefix):
         key=f"{prefix}_contact_preference",
     )
     headline = st.text_input(
-        "🛠️ Titular",
+        "Titular",
         value=user["headline"],
         max_chars=160,
         placeholder="Ej: Gasfiter certificado · Fugas y calefont",
         key=f"{prefix}_headline",
     )
     bio = st.text_area(
-        "📝 Cuéntanos brevemente sobre ti y tu experiencia",
+        "Cuéntanos brevemente sobre ti y tu experiencia",
         value=user["bio"],
         max_chars=500,
         placeholder="Ej: Trabajo hace 5 años realizando reparaciones domiciliarias...",
@@ -71,7 +71,7 @@ def _commune_options(current):
 def personal_questions_screen(user):
     """Formulario obligatorio inicial: teléfono, dirección y comuna (y, para el profesional,
     su presentación). Se guarda en el backend con PATCH /auth/me/."""
-    section("👤 Completa tu perfil")
+    section("Completa tu perfil")
 
     role_label = ROLES.get(user["role"], user["role"])
     st.info(
@@ -81,14 +81,14 @@ def personal_questions_screen(user):
 
     with st.form("personal_profile_form", clear_on_submit=False):
         phone = st.text_input(
-            "📱 Número de teléfono",
+            "Número de teléfono",
             value=user["phone"],
             placeholder="Ej: +56 9 1234 5678",
             key="profile_phone",
         )
 
         address = st.text_input(
-            "🏠 Dirección",
+            "Dirección",
             value=user["address"],
             placeholder="Ej: Av. Principal 1234",
             key="profile_address",
@@ -96,7 +96,7 @@ def personal_questions_screen(user):
 
         communes = _commune_options(user["commune"])
         commune = st.selectbox(
-            "📍 Comuna",
+            "Comuna",
             communes,
             index=communes.index(user["commune"]) if user["commune"] in communes else 0,
             key="profile_commune",
@@ -133,7 +133,7 @@ def personal_questions_screen(user):
 
 def _change_password_form(expanded=False):
     """Cambio de contraseña (POST /auth/password/change/)."""
-    with st.expander("🔑 Cambiar contraseña", expanded=expanded):
+    with st.expander("Cambiar contraseña", expanded=expanded):
         with st.form("change_password_form", clear_on_submit=True):
             current = st.text_input("Contraseña actual", type="password", key="pwd_current")
             new = st.text_input(
@@ -177,11 +177,11 @@ def user_profile_page(user):
     focus = st.session_state.get(PROFILE_FOCUS_KEY, "perfil")
 
     if focus == "contrasena":
-        section("🔑 Cambiar contraseña")
+        section("Cambiar contraseña")
         _change_password_form(expanded=True)
         return
 
-    section("✏️ Editar mis datos" if focus == "editar" else "👤 Mi perfil personal")
+    section("Editar mis datos" if focus == "editar" else "Mi perfil personal")
 
     profile_user_header(user)
 
@@ -195,12 +195,12 @@ def user_profile_page(user):
     )
 
     with st.form("edit_personal_form"):
-        phone = st.text_input("📱 Teléfono", value=user["phone"], key="edit_phone")
-        address = st.text_input("🏠 Dirección", value=user["address"], key="edit_address")
+        phone = st.text_input("Teléfono", value=user["phone"], key="edit_phone")
+        address = st.text_input("Dirección", value=user["address"], key="edit_address")
 
         communes = _commune_options(user["commune"])
         commune = st.selectbox(
-            "📍 Comuna",
+            "Comuna",
             communes,
             index=communes.index(user["commune"]) if user["commune"] in communes else 0,
             key="edit_commune",
@@ -288,28 +288,29 @@ def category_buttons(nav_key, target):
     """Oficios de la portada (lista oficial del equipo, por categorías): cada uno es un botón que
     lleva al catálogo filtrado por ese oficio (nombre del backend). Estilo en style.css
     («st-key-cat_grid_»): una grilla que se acomoda sola al ancho de la pantalla."""
-    for g, (icon, title, oficios) in enumerate(GRUPOS_OFICIOS):
-        st.markdown(
-            f'<div class="cat-group-title">{icon} {escape(title)} <span>({len(oficios)})</span></div>',
-            unsafe_allow_html=True,
-        )
-        with st.container(key=f"cat_grid_{nav_key}_{g}"):
-            cols = st.columns(len(oficios))
+    for g, (title, oficios) in enumerate(GRUPOS_OFICIOS):
+        with st.container(key=f"cat_box_{nav_key}_{g}"):
+            st.markdown(
+                f'<div class="cat-group-title">{escape(title)} <span>{len(oficios)} oficios</span></div>',
+                unsafe_allow_html=True,
+            )
+            with st.container(key=f"cat_grid_{nav_key}_{g}"):
+                cols = st.columns(len(oficios))
 
-            for col, (label, trade, emoji) in zip(cols, oficios):
-                with col:
-                    st.button(
-                        f"{emoji} {label}",
-                        key=f"cat_{nav_key}_{trade}",
-                        on_click=_go_category,
-                        args=(nav_key, target, trade),
-                        use_container_width=True,
-                    )
+                for col, (label, trade) in zip(cols, oficios):
+                    with col:
+                        st.button(
+                            label,
+                            key=f"cat_{nav_key}_{trade}",
+                            on_click=_go_category,
+                            args=(nav_key, target, trade),
+                            use_container_width=True,
+                        )
 
 
-def go_login_button(key, label="🔑 Iniciar sesión o registrarme"):
+def go_login_button(key, label="Iniciar sesión o registrarme"):
     """Lleva al visitante a la pantalla de acceso."""
-    if st.button(label, key=key, type="primary", use_container_width=True):
+    if st.button(label, key=key, type="primary", use_container_width=True, icon=":material/login:"):
         st.session_state["show_login"] = True
         st.rerun()
 
@@ -344,7 +345,7 @@ def professional_profile_public(professional_id):
 
     with right:
         st.markdown(
-            """<div class="psection"><h3><span class="psection-icon">📅</span>¿Quieres solicitar una visita?</h3><p class="muted">Para solicitar una visita necesitas una cuenta. Registrarte es gratis y toma un minuto.</p></div>""",
+            """<div class="psection"><h3><span class="psection-icon"></span>¿Quieres solicitar una visita?</h3><p class="muted">Para solicitar una visita necesitas una cuenta. Registrarte es gratis y toma un minuto.</p></div>""",
             unsafe_allow_html=True,
         )
         go_login_button(f"go_login_profile_{professional_id}")
@@ -375,7 +376,7 @@ def professional_profile_client(viewer, professional_id):
         profile_reviews(professional)
 
     with right:
-        st.markdown("### 📅 Solicitar visita")
+        st.markdown("### Solicitar visita")
 
         _request_form(viewer, professional)
 
@@ -393,8 +394,8 @@ def _request_form(viewer, professional):
 
     if professional["work_days"]:
         st.caption(
-            f"📅 Trabaja: {professional['work_days'].replace(',', ', ')}"
-            + (f" · 🕘 {professional['work_start']}–{professional['work_end']}" if professional["work_start"] else "")
+            f"Trabaja: {professional['work_days'].replace(',', ', ')}"
+            + (f" · {professional['work_start']}–{professional['work_end']}" if professional["work_start"] else "")
         )
 
     if not professional["work_start"] or not professional["work_end"]:
@@ -482,15 +483,22 @@ PROFILE_FOCUS_KEY = "_profile_focus"
 # Opciones de «Mi cuenta» en el menú lateral: (etiqueta, destino). «Mi perfil» ya está en
 # los botones de sección; solo el admin, que no lo tiene en su barra, lo ve aquí.
 ADMIN_ACCOUNT_OPTIONS = [
-    ("👤 Mi perfil", "perfil"),
+    ("Mi perfil", "perfil"),
 ]
 ACCOUNT_OPTIONS = [
-    ("🔑 Cambiar contraseña", "contrasena"),
+    ("Cambiar contraseña", "contrasena"),
 ]
 PROFESSIONAL_OPTIONS = [
-    ("💳 Suscripción", "💳 Suscripción"),
-    ("🪪 Verificación", "🪪 Verificación"),
+    ("Suscripción", "Suscripción"),
+    ("Verificación", "Verificación"),
 ]
+# Íconos Material de «Mi cuenta» (destino → ícono)
+ACCOUNT_ICONS = {
+    "perfil": ":material/person:",
+    "contrasena": ":material/key:",
+    "Suscripción": ":material/credit_card:",
+    "Verificación": ":material/badge:",
+}
 NAV_KEYS = {"cliente": "client_navigation", "profesional": "professional_navigation", "admin": "admin_navigation"}
 PREV_KEYS = {"cliente": "_client_prev_menu", "profesional": "_pro_prev_menu", "admin": "_admin_prev_menu"}
 
@@ -501,7 +509,7 @@ def _go_account(role, target):
     if target in ("perfil", "editar", "contrasena"):
         st.session_state[PROFILE_FOCUS_KEY] = target
         if role != "admin":  # el admin ve su perfil dentro de la sección en que está
-            st.session_state[nav] = "👤 Mi perfil"
+            st.session_state[nav] = "Mi perfil"
     else:
         st.session_state.pop(PROFILE_FOCUS_KEY, None)
         st.session_state[nav] = target
@@ -533,6 +541,7 @@ def sidebar(user):
                     key=f"side_{target.split(' ')[-1].lower()}",
                     use_container_width=True,
                     on_click=_go_account,
+                    icon=ACCOUNT_ICONS.get(target),
                     args=(user["role"], target),
                 )
 
@@ -545,6 +554,7 @@ def _logout_button():
         "Cerrar sesión",
         use_container_width=True,
         key="logout_button",
+        icon=":material/logout:",
     ):
         # Anula el token en el backend y borra la sesión del servidor y la cookie
         end_session()

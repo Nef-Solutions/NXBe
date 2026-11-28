@@ -10,7 +10,7 @@ CLIENTE = "cliente1@demo.overol.cl"
 
 
 def coverage(email=PRO):
-    return new_app(front, email, professional_navigation="📍 Cobertura")
+    return new_app(front, email, professional_navigation="Cobertura")
 
 
 def last_body(method, path):
@@ -64,7 +64,7 @@ check(calls("PATCH", "/professionals/me/availability/") and not calls("PATCH", "
 
 # ---------- El cliente ve el horario nuevo ----------
 pid = pro["id"]
-at = new_app(front, CLIENTE, client_navigation="🔎 Buscar profesionales", _client_prev_menu="🔎 Buscar profesionales",
+at = new_app(front, CLIENTE, client_navigation="Buscar profesionales", _client_prev_menu="Buscar profesionales",
              selected_professional=pid)
 check("10:00–18:00" in texts(at) and "Lun, Mar, Mié, Jue" in texts(at), "el perfil público muestra los días y el horario nuevos")
 check(all(s.split(" - ")[0] >= "10:00" for s in at.selectbox(key=f"request_time_{pid}").options),

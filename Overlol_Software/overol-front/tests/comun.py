@@ -68,7 +68,7 @@ def new_app(front, email=None, run=True, **state):
 
 
 def plain(label):
-    # Quita el contador de no leídas («🔔 Notificaciones (3)») y los espacios duros
+    # Quita el contador de no leídas («Notificaciones (3)») y los espacios duros
     return re.sub(r"\s\(\d+\)$", "", label.replace(" ", " "))
 
 

@@ -10,15 +10,15 @@ from core.constants import PANTALLAS_PENDIENTES_API  # noqa: E402
 
 CLIENTE, PRO, ADMIN = "cliente1@demo.overol.cl", "profesional1@demo.overol.cl", "admin@demo.overol.cl"
 ROLES = {
-    "visitante": (None, "visitor_navigation", ["🏠 Inicio", "🔎 Profesionales", "ℹ️ Quiénes somos"]),
+    "visitante": (None, "visitor_navigation", ["Inicio", "Profesionales", "Quiénes somos"]),
     "cliente": (CLIENTE, "client_navigation",
-                ["🏠 Inicio", "🔎 Buscar profesionales", "📋 Mis solicitudes", "🛠️ Mis reclamos",
-                 "🔔 Notificaciones", "👤 Mi perfil", "ℹ️ Quiénes somos"]),
+                ["Inicio", "Buscar profesionales", "Mis solicitudes", "Mis reclamos",
+                 "Notificaciones", "Mi perfil", "Quiénes somos"]),
     "profesional": (PRO, "professional_navigation",
-                    ["📋 Solicitudes", "🔔 Notificaciones", "👤 Mi perfil", "📍 Cobertura", "💳 Suscripción",
-                     "🪪 Verificación", "🛠️ Reclamos", "🎓 Desarrollo profesional", "ℹ️ Quiénes somos"]),
+                    ["Solicitudes", "Notificaciones", "Mi perfil", "Cobertura", "Suscripción",
+                     "Verificación", "Reclamos", "Desarrollo profesional", "Quiénes somos"]),
     "admin": (ADMIN, "admin_navigation",
-              ["📊 Indicadores", "🪪 Verificación", "👥 Usuarios", "🛠️ Reclamos", "💬 Soporte", "ℹ️ Quiénes somos"]),
+              ["Indicadores", "Verificación", "Usuarios", "Reclamos", "Soporte", "Quiénes somos"]),
 }
 
 
@@ -59,7 +59,7 @@ at.sidebar.button(key="go_login_top").click().run()
 check(not at.exception and "login_email" in [w.key for w in at.text_input]
       and keys(at, "side_visitor_navigation_btn_"), "[visitante] la pantalla de ingreso conserva el menú lateral")
 at.sidebar.button(key="side_visitor_navigation_btn_1").click().run()
-check(not at.exception and "show_login" not in at.session_state and at.session_state["visitor_navigation"] == "🔎 Profesionales"
+check(not at.exception and "show_login" not in at.session_state and at.session_state["visitor_navigation"] == "Profesionales"
       and "login_email" not in [w.key for w in at.text_input], "[visitante] desde el ingreso, el menú lateral vuelve a explorar")
 
 # ---------- Cliente: perfil abierto se cierra al cambiar de sección ----------
@@ -73,12 +73,12 @@ at.sidebar.button(key="side_client_navigation_btn_1").click().run()
 check(not any(b.key == "back_from_profile" for b in at.button), "[cliente] al cambiar de sección el perfil se cierra")
 at.button(key=f"client_view_prof_{PID}").click().run()
 at.button(key="back_from_profile").click().run()
-check(not at.exception and keys(at, "client_view_prof_"), "[cliente] «← Volver» regresa a la lista")
+check(not at.exception and keys(at, "client_view_prof_"), "[cliente] «Volver» regresa a la lista")
 
 # ---------- Profesional: estado de verificación desde /auth/me/ ----------
-at = new_app(front, PRO, professional_navigation="👤 Mi perfil")
+at = new_app(front, PRO, professional_navigation="Mi perfil")
 check("Tu identidad está verificada" in texts(at), "[profesional] aprobado: lo dice su perfil")
-at = new_app(front, "pendiente@demo.overol.cl", professional_navigation="👤 Mi perfil")
+at = new_app(front, "pendiente@demo.overol.cl", professional_navigation="Mi perfil")
 check("pendiente de verificación" in texts(at), "[profesional] pendiente: aviso de revisión")
 
 # ---------- Admin: parte en Indicadores ----------
@@ -147,18 +147,18 @@ check(any("Notificaciones" in b.label and "(" in b.label for b in side_sections(
 check(current_marked(at, NAV), "[cliente] la sección actual queda marcada en el menú lateral")
 
 at.sidebar.button(key=f"side_{NAV}_btn_2").click().run()
-check(not at.exception and at.session_state[NAV] == "📋 Mis solicitudes" and "Mis solicitudes" in md(at),
+check(not at.exception and at.session_state[NAV] == "Mis solicitudes" and "Mis solicitudes" in md(at),
       "[cliente] el botón del menú lateral cambia de sección")
 check(current_marked(at, NAV), "[cliente] tras cambiar desde el menú lateral, la nueva sección queda marcada")
-check(at.session_state[f"_nav_shown_{NAV}"][0] == "📋 Mis solicitudes", "[cliente] el cambio de sección se registra (vuelve arriba)")
+check(at.session_state[f"_nav_shown_{NAV}"][0] == "Mis solicitudes", "[cliente] el cambio de sección se registra (vuelve arriba)")
 
 at.sidebar.button(key="side_contrasena").click().run()
-check(at.session_state[NAV] == "👤 Mi perfil" and "pwd_current" in widget_keys(at)
+check(at.session_state[NAV] == "Mi perfil" and "pwd_current" in widget_keys(at)
       and "edit_phone" not in widget_keys(at) and "Cambiar contraseña" in md(at),
       "[cliente] «Cambiar contraseña» abre solo el cambio de contraseña")
 at.sidebar.button(key=f"side_{NAV}_btn_0").click().run()
 at.sidebar.button(key=f"side_{NAV}_btn_5").click().run()
-check(at.session_state[NAV] == "👤 Mi perfil" and {"edit_phone", "pwd_current"} <= widget_keys(at)
+check(at.session_state[NAV] == "Mi perfil" and {"edit_phone", "pwd_current"} <= widget_keys(at)
       and "Mi perfil personal" in md(at), "[cliente] «Mi perfil» (sección) muestra los datos y la contraseña")
 
 # Profesional
@@ -170,12 +170,12 @@ check(side(at) == section_keys(NAV, N) + ["side_contrasena", "side_suscripción"
 check("Rol:" not in sidebar_text(at) and "Editar datos" not in sidebar_text(at), "[profesional] sin «Rol:» ni «Editar datos»")
 check(current_marked(at, NAV), "[profesional] la sección actual queda marcada")
 at.sidebar.button(key="side_suscripción").click().run()
-check(not at.exception and at.session_state[NAV] == "💳 Suscripción" and "Suscripción" in md(at) and current_marked(at, NAV),
+check(not at.exception and at.session_state[NAV] == "Suscripción" and "Suscripción" in md(at) and current_marked(at, NAV),
       "[profesional] «Suscripción» abre su pantalla y queda marcada en las secciones")
 at.sidebar.button(key="side_verificación").click().run()
-check(not at.exception and at.session_state[NAV] == "🪪 Verificación", "[profesional] «Verificación» abre su pantalla")
+check(not at.exception and at.session_state[NAV] == "Verificación", "[profesional] «Verificación» abre su pantalla")
 at.sidebar.button(key="side_contrasena").click().run()
-check(at.session_state[NAV] == "👤 Mi perfil" and "pwd_current" in widget_keys(at),
+check(at.session_state[NAV] == "Mi perfil" and "pwd_current" in widget_keys(at),
       "[profesional] «Cambiar contraseña» abre su perfil en esa sección")
 
 # Administrador: no tiene «Mi perfil» entre sus secciones, así que lo conserva en «Mi cuenta»
@@ -188,12 +188,12 @@ check(not any("Moderación" in b.label or "Contenidos" in b.label or "Trazabilid
       "[admin] el menú lateral respeta las pantallas ocultas")
 check("Rol:" not in sidebar_text(at) and "Editar datos" not in sidebar_text(at), "[admin] sin «Rol:» ni «Editar datos»")
 at.sidebar.button(key=f"side_{NAV}_btn_4").click().run()
-check(not at.exception and at.session_state[NAV] == "💬 Soporte" and current_marked(at, NAV),
+check(not at.exception and at.session_state[NAV] == "Soporte" and current_marked(at, NAV),
       "[admin] el menú lateral cambia de sección y la marca")
 at.sidebar.button(key="side_contrasena").click().run()
 check(not at.exception and "pwd_current" in widget_keys(at), "[admin] «Cambiar contraseña» dentro de su panel")
 at.button(key="admin_account_back").click().run()
-check("pwd_current" not in widget_keys(at), "[admin] «← Volver al panel»")
+check("pwd_current" not in widget_keys(at), "[admin] «Volver al panel»")
 at.sidebar.button(key="side_perfil").click().run()
 check(not at.exception and "edit_phone" in widget_keys(at), "[admin] «Mi perfil» abre sus datos")
 

@@ -14,9 +14,9 @@ def admin(section_name):
 
 
 # ---------- Barra ----------
-at = admin("📊 Indicadores")
-check(nav_labels(at, "admin_navigation") == ["📊 Indicadores", "🪪 Verificación", "👥 Usuarios", "🛠️ Reclamos",
-                                              "💬 Soporte", "ℹ️ Quiénes somos"],
+at = admin("Indicadores")
+check(nav_labels(at, "admin_navigation") == ["Indicadores", "Verificación", "Usuarios", "Reclamos",
+                                              "Soporte", "Quiénes somos"],
       "barra del admin sin Moderación, Contenidos ni Trazabilidad (no tienen endpoint)")
 
 # ---------- Datos de partida: un reclamo escalado y un ticket abierto ----------
@@ -29,14 +29,14 @@ backend._create_ticket(backend.by_email(CLIENTE), {"visit": VID, "subject": "Con
 ticket = backend.tickets[max(backend.tickets)]
 
 # ---------- Indicadores ----------
-at = admin("📊 Indicadores")
+at = admin("Indicadores")
 check(not at.exception and f'metric-number">{len(backend.claims)}<' in md(at)
       and f'metric-number">{len(backend.tickets)}<' in md(at), "indicadores con los reclamos y tickets del backend")
 check("Estado de reclamos" in md(at) and "Estado de tickets" in md(at), "gráficos de estado")
 
 # ---------- Verificación ----------
 pid = backend.professional(PENDING)["id"]
-at = admin("🪪 Verificación")
+at = admin("Verificación")
 at.number_input(key="verif_profile_id").set_value(pid).run()
 at.button(key=f"view_doc_front_{pid}").click().run()
 check("El documento solicitado no existe." in errors(at), "sin cédula: el backend responde que no existe")
@@ -55,7 +55,7 @@ check(backend.professional(PENDING)["verification_status"] == "APPROVED" and "Pr
 
 # ---------- Estado de cuentas ----------
 target = backend.by_email("cliente2@demo.overol.cl")
-at = admin("👥 Usuarios")
+at = admin("Usuarios")
 at.number_input(key="account_user_id").set_value(target["id"])
 at.selectbox(key="account_status").select("SUSPENDED")
 next(b for b in at.button if b.label == "Cambiar estado").click().run()
@@ -72,7 +72,7 @@ check("No puedes cambiar el estado de tu propia cuenta" in texts(at), "no puede 
 target["account_status"] = "ACTIVE"
 
 # ---------- Reclamos ----------
-at = admin("🛠️ Reclamos")
+at = admin("Reclamos")
 check(f"Reclamo #{claim['id']}" in md(at) and "En mediación" in md(at), "ve todos los reclamos con su estado")
 at.button(key=f"save_claim_{claim['id']}").click().run()
 check("Escribe la resolución" in texts(at), "resolver exige texto")
@@ -82,7 +82,7 @@ check(claim["status"] == "RESOLVED" and claim["admin_resolution"] == "Segunda vi
       and ("resolve_claim", admin_user["id"], claim["id"]) in backend.audit_log, "resuelve (POST .../resolve/) con bitácora")
 
 # ---------- Bandeja de soporte ----------
-at = admin("💬 Soporte")
+at = admin("Soporte")
 check(calls("GET", "/tickets/?status=OPEN") and f"Ticket #{ticket['id']}" in md(at), "bandeja de tickets abiertos (?status=OPEN)")
 at.text_area(key=f"support_reply_{ticket['id']}").input("La garantía la cubre el profesional")
 at.button(key=f"support_resolve_{ticket['id']}").click().run()

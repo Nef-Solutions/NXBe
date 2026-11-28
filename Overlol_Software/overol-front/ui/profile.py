@@ -5,7 +5,7 @@ Perfiles con estructura tipo LinkedIn.
   │  PORTADA                                  │
   │  (avatar)  Nombre                         │
   │            Titular · oficios              │
-  │            📍 ubicación · ★ valoración    │
+  │            ubicación · ★ valoración    │
   │  [insignias]                              │
   │  [ estadísticas ]                         │
   └───────────────────────────────────────────┘
@@ -17,11 +17,10 @@ from html import escape
 
 import streamlit as st
 
-from core.constants import DIAS_SEMANA, FEE_NOTE, OFICIOS_INFO, ROLES
+from core.constants import DIAS_SEMANA, FEE_NOTE, ROLES
 from core import api_client, catalog_api, requests_api
-from ui.components import _html, initials, stars
+from ui.components import AVATAR_ANONIMO, _html, initials, stars
 
-TRADE_ICONS = {trade: icon for icon, trade, _ in OFICIOS_INFO}
 
 
 def _chips(items, css=""):
@@ -37,7 +36,7 @@ def _section(title, icon, body_html):
         _html(
             f"""
             <div class="psection">
-                <h3><span class="psection-icon">{icon}</span>{escape(title)}</h3>
+                <h3>{f'<span class="psection-icon">{icon}</span>' if icon else ''}{escape(title)}</h3>
                 {body_html}
             </div>
             """
@@ -56,7 +55,8 @@ def profile_header(professional, anonymous=False):
     coverage = _split(professional["coverage"])
 
     name = f'Profesional #{professional["id"]}' if anonymous else professional["name"]
-    avatar = "🦺" if anonymous else initials(professional["name"])
+    # HTML ya seguro: el SVG fijo tal cual; las iniciales (vienen del nombre) se escapan
+    avatar = AVATAR_ANONIMO if anonymous else escape(initials(professional["name"]))
 
     headline = " · ".join(t["trade"] for t in trades[:3])
     if len(trades) > 3:
@@ -64,9 +64,9 @@ def profile_header(professional, anonymous=False):
 
     if coverage:
         place = coverage[0] + (f" y {len(coverage) - 1} comunas más" if len(coverage) > 1 else "")
-        location = f"📍 {escape(place)}"
+        location = f"{escape(place)}"
     else:
-        location = "📍 Cobertura por definir"
+        location = "Cobertura por definir"
 
     if stats["reviews"]:
         rating = (
@@ -81,11 +81,11 @@ def profile_header(professional, anonymous=False):
     if professional["verified"]:
         badges.append('<span class="pbadge pbadge-ok">✓ Identidad verificada</span>')
     else:
-        badges.append('<span class="pbadge pbadge-warn">⏳ Verificación pendiente</span>')
+        badges.append('<span class="pbadge pbadge-warn">Verificación pendiente</span>')
     badges.append(
-        '<span class="pbadge pbadge-ok">🟢 Disponible</span>'
+        '<span class="pbadge pbadge-ok">Disponible</span>'
         if professional["availability"]
-        else '<span class="pbadge pbadge-bad">🔴 No disponible</span>'
+        else '<span class="pbadge pbadge-bad">No disponible</span>'
     )
     if stats["member_since"]:
         badges.append(f'<span class="pbadge">Miembro desde {escape(stats["member_since"])}</span>')
@@ -98,7 +98,7 @@ def profile_header(professional, anonymous=False):
             <div class="profile-card">
                 <div class="profile-cover"></div>
                 <div class="profile-body">
-                    <div class="profile-avatar">{escape(avatar)}</div>
+                    <div class="profile-avatar">{avatar}</div>
                     <h1>{escape(name)}</h1>
                     <div class="profile-headline">{escape(headline) or "Profesional"}</div>
                     <div class="profile-meta">{location}</div>
@@ -128,10 +128,10 @@ def profile_sections(professional, owner=False):
     # ---------- Acerca de ----------
     about = (professional["about"] or "").strip()
     if about:
-        _section("Acerca de", "📝", f'<p class="pabout">{escape(about)}</p>')
+        _section("Acerca de", "", f'<p class="pabout">{escape(about)}</p>')
     elif owner:
         _section(
-            "Acerca de", "📝",
+            "Acerca de", "",
             '<p class="muted">Aún no escribes tu presentación. Cuéntales a los clientes '
             "quién eres y cómo trabajas.</p>",
         )
@@ -157,7 +157,6 @@ def profile_sections(professional, owner=False):
         specs = _chips(_split(trade["specialties"]))
         entries += (
             '<div class="exp-item">'
-            f'<div class="exp-icon">{TRADE_ICONS.get(trade["trade"], "🛠️")}</div>'
             '<div class="exp-body">'
             f'<div class="exp-title">{escape(trade["trade"])}</div>'
             f'<div class="exp-sub">{escape(years)}</div>'
@@ -166,17 +165,17 @@ def profile_sections(professional, owner=False):
             "</div></div>"
         )
     if entries:
-        _section("Experiencia", "🧰", entries)
+        _section("Experiencia", "", entries)
 
     # ---------- Especialidades (aptitudes) ----------
     skills = []
     for trade in trades:
         skills += _split(trade["specialties"])
     if skills:
-        _section("Especialidades", "⚙️", f'<div class="chips">{_chips(dict.fromkeys(skills))}</div>')
+        _section("Especialidades", "", f'<div class="chips">{_chips(dict.fromkeys(skills))}</div>')
     elif owner:
         _section(
-            "Especialidades", "⚙️",
+            "Especialidades", "",
             '<p class="muted">Agrega tus especialidades en «Editar mi perfil → Oficios y experiencia».</p>',
         )
 
@@ -186,16 +185,15 @@ def profile_sections(professional, owner=False):
         if trade["certifications"]:
             certs += (
                 '<div class="cert-item">'
-                '<div class="cert-icon">🎓</div>'
                 f'<div><div class="exp-title">{escape(trade["certifications"])}</div>'
                 f'<div class="exp-sub">{escape(trade["trade"])}</div></div>'
                 "</div>"
             )
     if certs:
-        _section("Certificaciones", "🏅", certs)
+        _section("Certificaciones", "", certs)
     elif owner:
         _section(
-            "Certificaciones", "🏅",
+            "Certificaciones", "",
             '<p class="muted">Aún no registras certificaciones.</p>',
         )
 
@@ -210,18 +208,18 @@ def profile_sections(professional, owner=False):
         if professional["work_start"]
         else "No informado"
     )
-    state = "🟢 Disponible para recibir solicitudes" if professional["availability"] else "🔴 No disponible por ahora"
+    state = "Disponible para recibir solicitudes" if professional["availability"] else "No disponible por ahora"
     _section(
-        "Disponibilidad", "📅",
+        "Disponibilidad", "",
         f'<div class="plabel">Días disponibles</div><div class="dpills">{day_pills}</div>'
-        f'<div class="plabel">Horario</div><div>🕘 {escape(hours)}</div>'
+        f'<div class="plabel">Horario</div><div>{escape(hours)}</div>'
         f'<div class="plabel">Estado</div><div>{state}</div>',
     )
 
     # ---------- Cobertura y tarifa ----------
     coverage = _split(professional["coverage"])
     _section(
-        "Cobertura y tarifa", "📍",
+        "Cobertura y tarifa", "",
         '<div class="plabel">Zona de cobertura</div>'
         f'<div class="chips">{_chips(coverage, "chip-trade") if coverage else "<span class=muted>Sin cobertura definida</span>"}</div>'
         '<div class="plabel">Tarifa de visita</div>'
@@ -240,7 +238,7 @@ def profile_reviews(professional):
 
     if not reviews:
         _section(
-            "Opiniones de clientes", "💬",
+            "Opiniones de clientes", "",
             '<p class="muted">Aún no hay opiniones con comentario.</p>',
         )
         return
@@ -260,7 +258,7 @@ def profile_reviews(professional):
             '<div class="who">Cliente de Overol</div>'
             "</div></div>"
         )
-    _section("Opiniones de clientes", "💬", body)
+    _section("Opiniones de clientes", "", body)
 
 
 # ------------------------------------------------------------
@@ -271,7 +269,7 @@ def profile_user_header(user):
     """Cabecera del perfil personal con los datos de /auth/me/. Para el cliente, cifras
     de sus solicitudes (las evaluaciones hechas vuelven en la etapa D)."""
     role = ROLES.get(user["role"], user["role"])
-    place = f"📍 {escape(user['commune'])}" if user["commune"] else ""
+    place = f"{escape(user['commune'])}" if user["commune"] else ""
 
     badges = f'<span class="pbadge">{role}</span>'
     stat_html = ""

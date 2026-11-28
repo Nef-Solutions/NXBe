@@ -3,7 +3,6 @@
 from pathlib import Path
 
 from core.config import API_BASE_URL, API_TIMEOUT  # noqa: F401  (se leen de variables de entorno)
-from core.oficios import OFICIOS_PORTADA
 
 # Carpeta raíz del proyecto (proyecto_overol/), un nivel sobre core/
 APP_DIR = Path(__file__).resolve().parent.parent
@@ -24,9 +23,9 @@ PANTALLAS_PENDIENTES_API = {
     "cliente": {},
     "profesional": {},
     "admin": {
-        "⭐ Moderación": "pedido",
-        "🎓 Contenidos": "pedido",
-        "📜 Trazabilidad": "pedido",
+        "Moderación": "pedido",
+        "Contenidos": "pedido",
+        "Trazabilidad": "pedido",
     },
 }
 
@@ -133,8 +132,6 @@ HORAS = [f"{h:02d}:00" for h in range(6, 24)]
 
 PREFERENCIAS_CONTACTO = ["WhatsApp", "Llamada telefónica", "Correo electrónico"]
 
-# Ícono de cada oficio del backend (perfiles): sale de la lista de la portada (core/oficios.py)
-OFICIOS_INFO = [(icono, backend, nombre) for nombre, backend, icono in OFICIOS_PORTADA]
 
 # Integrantes del equipo (Documento 01 – Product Vision)
 EQUIPO = [

@@ -114,8 +114,8 @@ def back_to_visitor():
     Se ejecuta antes de redibujar la página, por eso no depende de st.rerun()."""
     st.session_state.pop("show_login", None)
     st.session_state.pop(payments.RETURN_KEY, None)  # descarta una vuelta de Webpay sin sesión
-    st.session_state["visitor_navigation"] = "🏠 Inicio"
-    st.session_state["_visitor_prev_menu"] = "🏠 Inicio"
+    st.session_state["visitor_navigation"] = "Inicio"
+    st.session_state["_visitor_prev_menu"] = "Inicio"
     close_professional()
 
 
@@ -160,22 +160,23 @@ elif not st.session_state.authenticated:
     visitor_login_sidebar()
 
     st.button(
-        "← Volver a explorar",
+        "Volver a explorar",
         key="back_to_visitor",
+        icon=":material/arrow_back:",
         on_click=back_to_visitor,
     )
 
     if payments.pending_return():
         st.info("Volviste de Webpay. Inicia sesión para ver el resultado de tu pago.")
 
-    login_screen()
+    # Ingreso y registro centrados, con ancho máximo (estilo «st-key-auth_card»)
+    with st.container(key="auth_card"):
+        login_screen()
 
-    st.markdown("---")
-
-    security_note(
-        "Las cuentas se validan en el backend de Overol mediante tokens JWT. "
-        "Los tokens nunca se guardan en el navegador."
-    )
+        security_note(
+            "La sesión se valida en el servidor de Overol. "
+            "Tu contraseña y tus credenciales nunca se guardan en el navegador."
+        )
 
 else:
     user = _session_user
@@ -219,8 +220,9 @@ st.divider()
 st.markdown(
     """
     <div class="overol-footer">
-        OVEROL · Proyecto de Título · Equipo NXBe<br>
-        Prototipo funcional para demostración de requisitos
+        <div class="footer-brand">OVEROL</div>
+        <div>Profesionales de oficios para el hogar · Contacto directo, sin comisión por trabajo</div>
+        <div class="footer-small">Proyecto de Título · Equipo NXBe · Prototipo funcional para demostración</div>
     </div>
     """,
     unsafe_allow_html=True,

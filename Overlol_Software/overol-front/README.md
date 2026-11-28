@@ -1,4 +1,4 @@
-# 🦺 Overol — Front-end (Streamlit)
+# Overol — Front-end (Streamlit)
 
 **Proyecto de Título · DUOC UC · Equipo NXBe**
 
@@ -88,7 +88,7 @@ La configuración del front sale de variables de entorno, leídas en `core/confi
 
 ## Usuarios de demostración
 
-Los crea `python manage.py seed_demo`. La contraseña de todos es `OverolDemo123!`. Con `OVEROL_MODO_DEMO=1` (lo define `scripts\demo_api.ps1`), la pantalla de ingreso muestra botones que completan estos datos. Sin esa variable (producción) no aparecen ni la lista ni la clave.
+Los crea `python manage.py seed_demo`. La contraseña de todos es `OverolDemo123!`. Con `OVEROL_MODO_DEMO=1` (lo define `scripts\demo_api.ps1`), la pantalla de ingreso muestra un desplegable «Cuentas de demostración» con botones que completan estos datos. Sin esa variable (producción) no aparecen ni la lista ni la clave.
 
 | Rol | Correo |
 |---|---|
@@ -102,7 +102,7 @@ Los crea `python manage.py seed_demo`. La contraseña de todos es `OverolDemo123
 
 | Rol | Pantallas |
 |---|---|
-| Visitante | Portada con cifras y destacados, catálogo con tarjetas anónimas, perfil público sin datos personales, registro e ingreso |
+| Visitante | Portada con buscador, cifras, pasos y destacados, catálogo con tarjetas anónimas, perfil público sin datos personales, registro e ingreso |
 | Cliente | Buscar profesionales (oficio, especialidad, comuna y palabra clave), solicitar visita, Mis solicitudes (cancelar, confirmar, evaluar, reclamar, soporte), Mis reclamos (tickets y reclamos), Notificaciones, Mi perfil, asistente Overil |
 | Profesional | Solicitudes (aceptar, rechazar con motivo, cancelar, finalizar, calificar al cliente, soporte), Notificaciones, Mi perfil (datos, vista pública con reputación, oficios), Cobertura (días, horario, comunas, tarifa), Suscripción con Webpay, Verificación (cédula y mensajes), Reclamos, Desarrollo profesional, asistente Overil |
 | Administrador | Indicadores de reclamos y tickets, Verificación (ver la cédula, aprobar o rechazar), estado de cuentas, Reclamos (resolver) y Bandeja de soporte |
@@ -122,6 +122,7 @@ Los crea `python manage.py seed_demo`. La contraseña de todos es `OverolDemo123
 - **Oficios retirados:** `OFICIOS_EXCLUIDOS` en `core/oficios.py` es la lista central de oficios que Overol ya no ofrece (la categoría «Cuidado de personas y mascotas», Aseo, Costurera, Decoración, Citófono y videoportero, Guardia y Técnico de consolas). El front los oculta en la portada, el filtro y la búsqueda del catálogo, el registro y los oficios del profesional aunque el backend los siga devolviendo; un profesional que solo tenga oficios retirados no aparece en el catálogo y una solicitud antigua se muestra con «(oficio retirado)». Para devolver uno, basta con quitarlo de esa lista.
 - **Asistente Overil:** se abre con el círculo fijo del borde derecho, en todas las secciones, y el chat aparece en un panel lateral derecho (se cierra con la X o con el círculo). Para clientes y profesionales con sesión; sin sesión, el panel pide iniciar sesión. La conversación vive solo en la sesión y se mantiene al cambiar de sección. El texto se procesa con un servicio de Google, así que no hay que escribir datos personales. Límite: 5 consultas por hora y 10 al día.
 - **CSS atado a Streamlit 1.63.0:** Streamlit no tiene un panel lateral derecho nativo. El círculo y el panel del asistente son contenedores con key (`st-key-overil_fab`, `st-key-overil_panel`) que `style.css` fija a la pantalla, y el CSS del panel, del menú lateral, de la grilla de oficios y de los campos usa la estructura HTML de esa versión (`data-testid` como `stLayoutWrapper`, `stHorizontalBlock`, `stColumn`, `stChatInput`, `stExpandSidebarButton`, `stTextInputRootElement`). Antes de subir la versión de Streamlit, revisa estas pantallas en el navegador (y con las capturas a 390, 768 y 1366 px).
+- **Diseño:** los colores, tipografías, espacios, radios y sombras son variables en `:root` de `style.css` (marino con acento ámbar `#D97706`, grises fríos y colores de estado con contraste AA). Las fuentes Inter (texto) y Manrope (títulos) se cargan desde Google Fonts y se declaran también en `.streamlit/config.toml`; sin internet se usan las fuentes del sistema. La interfaz no usa emojis (solo el logo 🦺); los íconos son los Material de Streamlit y los dibujos (avatar, marcas de la línea de tiempo) son CSS. Los estados de una solicitud se muestran con una línea de tiempo (Enviada → Aceptada → Trabajo realizado → Finalizada).
 - **Vencimiento de solicitudes:** el front muestra el plazo que entrega el backend (`expires_at`). Hoy son 30 días, no 72 horas.
 - **Panel del admin:** el backend no entrega la lista de verificaciones pendientes ni de usuarios, así que el panel pide el id (se ve en `/admin/` de Django). Moderación de reseñas, contenidos del centro profesional y bitácora no tienen endpoint: están ocultas (`PANTALLAS_PENDIENTES_API`) y se hacen en `/admin/`.
 - **Nombres:** nombre y apellido solo admiten letras, espacios y apóstrofes («Ana María», no «Ana-María»).

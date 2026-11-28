@@ -50,7 +50,7 @@ def route_payment_return(user):
     if not data or not user:
         return
     if data.get("professional_profile_id") and user["role"] == "profesional":
-        st.session_state["professional_navigation"] = "💳 Suscripción"
+        st.session_state["professional_navigation"] = "Suscripción"
 
 
 def pop_return(kind):

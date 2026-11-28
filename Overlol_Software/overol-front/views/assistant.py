@@ -63,16 +63,16 @@ def assistant_launcher(user):
     with st.container(key="overil_panel"):
         head = st.columns([6, 1], vertical_alignment="center")
         with head[0]:
-            st.markdown("#### 🤖 Asistente Overil")
+            st.markdown("#### Asistente Overil")
         with head[1]:
-            st.button("✕", key="overil_close", help="Cerrar el asistente", on_click=_close_panel)
+            st.button("Cerrar", key="overil_close", help="Cerrar el asistente", on_click=_close_panel, icon=":material/close:")
 
         if user is None:
             st.info(
                 "Overil te orienta sobre qué oficio necesitas para arreglar algo en tu hogar. "
                 "Para usarlo, inicia sesión: el asistente atiende solo a cuentas registradas."
             )
-            st.button("🔑 Iniciar sesión o registrarme", key="overil_login", type="primary",
+            st.button("Iniciar sesión o registrarme", key="overil_login", type="primary", icon=":material/login:",
                       use_container_width=True, on_click=_go_login)
             return
 
@@ -86,7 +86,7 @@ def assistant_chat(user):
         "Sus respuestas son preliminares: ante gas, chispas o humo, aléjate y llama a emergencias."
     )
     st.warning(
-        "🔒 **No escribas datos personales** (RUT, dirección, teléfono, claves): el texto se procesa "
+        "**No escribas datos personales** (RUT, dirección, teléfono, claves): el texto se procesa "
         "con un servicio de Google para generar la respuesta."
     )
 

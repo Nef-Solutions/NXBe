@@ -21,11 +21,13 @@ from ui.components import (
     contact_box,
     empty_state,
     flash,
-    hero,
     nav_bar,
+    page_header,
     notifications_page,
     section,
     status_badge,
+    status_timeline,
+    summary_cards,
     support_box,
 )
 from ui.profile import profile_header, profile_reviews, profile_sections
@@ -44,23 +46,23 @@ SIGNATURES = {
 
 def professional_dashboard(user):
     options = pantallas_visibles("profesional", [
-        "📋 Solicitudes",
-        "🔔 Notificaciones",
-        "👤 Mi perfil",
-        "📍 Cobertura",
-        "💳 Suscripción",
-        "🪪 Verificación",
-        "🛠️ Reclamos",
-        "🎓 Desarrollo profesional",
-        "ℹ️ Quiénes somos",
+        "Solicitudes",
+        "Notificaciones",
+        "Mi perfil",
+        "Cobertura",
+        "Suscripción",
+        "Verificación",
+        "Reclamos",
+        "Desarrollo profesional",
+        "Quiénes somos",
     ])
 
     badges = {}
-    if "🔔 Notificaciones" in options:
-        badges["🔔 Notificaciones"] = api_client.unread_notifications()
-    if "🛠️ Reclamos" in options:
+    if "Notificaciones" in options:
+        badges["Notificaciones"] = api_client.unread_notifications()
+    if "Reclamos" in options:
         try:
-            badges["🛠️ Reclamos"] = sum(1 for c in requests_api.list_claims() if c["raw_status"] == "OPEN")
+            badges["Reclamos"] = sum(1 for c in requests_api.list_claims() if c["raw_status"] == "OPEN")
         except api_client.ApiError:
             pass
 
@@ -71,37 +73,36 @@ def professional_dashboard(user):
         st.session_state.pop(PROFILE_FOCUS_KEY, None)
         st.session_state["_pro_prev_menu"] = menu
 
-    hero(
+    page_header(
         "Panel del profesional",
-        "Gestiona solicitudes, perfil, disponibilidad, cobertura, reputación "
-        "y capacitación profesional.",
+        "Solicitudes, perfil, disponibilidad, suscripción y reputación en un solo lugar.",
     )
 
-    if menu == "📋 Solicitudes":
+    if menu == "Solicitudes":
         professional_requests(user)
 
-    elif menu == "🔔 Notificaciones":
+    elif menu == "Notificaciones":
         notifications_page(user)
 
-    elif menu == "👤 Mi perfil":
+    elif menu == "Mi perfil":
         professional_profile(user)
 
-    elif menu == "📍 Cobertura":
+    elif menu == "Cobertura":
         professional_coverage(user)
 
-    elif menu == "💳 Suscripción":
+    elif menu == "Suscripción":
         professional_subscription(user)
 
-    elif menu == "🪪 Verificación":
+    elif menu == "Verificación":
         professional_verification(user)
 
-    elif menu == "🛠️ Reclamos":
+    elif menu == "Reclamos":
         professional_claims(user)
 
-    elif menu == "🎓 Desarrollo profesional":
+    elif menu == "Desarrollo profesional":
         professional_training(user)
 
-    elif menu == "ℹ️ Quiénes somos":
+    elif menu == "Quiénes somos":
         about_page()
 
 
@@ -109,7 +110,7 @@ def _verification_banner(user):
     """Estado de verificación según /auth/me/ (verification_status)."""
     status = user.get("verification_status")
     if status == "APPROVED":
-        st.success("✓ Tu identidad está verificada. Apareces en las búsquedas de los clientes.")
+        st.success("Tu identidad está verificada. Apareces en las búsquedas de los clientes.")
     elif status == "REJECTED":
         st.error(
             "Tu verificación fue rechazada. Escríbele a Overol para revisar tu caso "
@@ -117,14 +118,14 @@ def _verification_banner(user):
         )
     else:
         st.info(
-            "⏳ Tu cuenta está pendiente de verificación. Un administrador de Overol "
+            "Tu cuenta está pendiente de verificación. Un administrador de Overol "
             "revisará tus datos; cuando te aprueben, aparecerás en las búsquedas."
         )
 
 
 def professional_requests(user):
     """Historias 020 a 023: solicitudes recibidas (GET /api/requests/)."""
-    section("📋 Solicitudes recibidas")
+    section("Solicitudes recibidas")
 
     try:
         requests = requests_api.list_requests()
@@ -135,7 +136,7 @@ def professional_requests(user):
 
     if not requests:
         empty_state(
-            "📋",
+            "",
             "Aún no tienes solicitudes",
             "Completa tu perfil y tu cobertura para que los clientes te encuentren.",
         )
@@ -147,6 +148,13 @@ def professional_requests(user):
         "Finalizadas": ["COMPLETED"],
         "Rechazadas / Canceladas / Vencidas": ["REJECTED", "CANCELLED", "EXPIRED", "FORCED_CLOSED"],
     }
+
+    summary_cards([
+        ("Pendientes de respuesta", sum(1 for r in requests if r["raw_status"] == "PENDING")),
+        ("En curso", sum(1 for r in requests if r["raw_status"] in ("ACCEPTED", "PROFESSIONAL_FINISHED"))),
+        ("Finalizadas", sum(1 for r in requests if r["raw_status"] == "COMPLETED")),
+        ("Cerradas sin servicio", sum(1 for r in requests if r["raw_status"] in groups["Rechazadas / Canceladas / Vencidas"])),
+    ])
 
     tabs = st.tabs(
         [
@@ -187,13 +195,15 @@ def _request_card(user, request, tickets):
     raw = request["raw_status"]
 
     with st.container(border=True):
-        top = st.columns([4, 1])
+        top = st.columns([3, 1.3])
 
         with top[0]:
             st.markdown(f"### Solicitud #{rid} · {request['client_name']}")
 
         with top[1]:
             status_badge(request["status"])
+
+        status_timeline(raw)
 
         d1, d2 = st.columns(2)
 
@@ -209,15 +219,15 @@ def _request_card(user, request, tickets):
         # ---------- Pendiente: aceptar o rechazar con motivo ----------
         if raw == "PENDING":
             st.caption(
-                (f"⏳ Responde antes del {request['expires_at']}; pasado ese plazo la solicitud vence. "
+                (f"Responde antes del {request['expires_at']}; pasado ese plazo la solicitud vence. "
                  if request["expires_at"] else "")
-                + "🔒 Los datos de contacto del cliente se habilitan al aceptar."
+                + "Los datos de contacto del cliente se habilitan al aceptar."
             )
 
-            if st.button("✓ Aceptar solicitud", type="primary", use_container_width=True, key=f"pro_accept_{rid}"):
+            if st.button("Aceptar solicitud", type="primary", use_container_width=True, key=f"pro_accept_{rid}", icon=":material/check:"):
                 _pro_action(rid, "accept", f"Solicitud #{rid} aceptada.")
 
-            with st.expander("✕ Rechazar solicitud"):
+            with st.expander("Rechazar solicitud"):
                 reason = st.selectbox("Motivo del rechazo", MOTIVOS_RECHAZO, key=f"reject_reason_{rid}")
 
                 detail = st.text_input(
@@ -254,7 +264,7 @@ def _request_card(user, request, tickets):
 
         # ---------- Confirmar finalización (ambas partes) ----------
         if raw == "PROFESSIONAL_FINISHED":
-            st.info("✓ Ya confirmaste la finalización. Falta la confirmación del cliente.")
+            st.info("Ya confirmaste la finalización. Falta la confirmación del cliente.")
 
         if raw == "ACCEPTED":
             if request["client_confirmed"]:
@@ -264,7 +274,7 @@ def _request_card(user, request, tickets):
                 _pro_action(rid, "finish", "Confirmación registrada. Falta la del cliente.")
 
             # ---------- Cancelar indicando el motivo ----------
-            with st.expander("✕ Cancelar solicitud"):
+            with st.expander("Cancelar solicitud"):
                 st.warning(
                     "Al cancelar, el cliente verá el motivo que escribas. "
                     "Esta acción no se puede deshacer."
@@ -302,7 +312,7 @@ def _fee_to_number(value):
 def professional_coverage(user):
     """Historia 019: comunas, días y horas disponibles (GET/PATCH /api/professionals/me/
     availability/) y tarifa de visita (PATCH /api/auth/me/)."""
-    section("📍 Cobertura, días, horario y tarifa")
+    section("Cobertura, días, horario y tarifa")
 
     try:
         current = requests_api.get_availability()
@@ -316,22 +326,26 @@ def professional_coverage(user):
     if not current["work_start"] or not current["work_days"]:
         st.warning("Todavía no configuras tus días y horario: los clientes no pueden pedirte visitas hasta que lo hagas.")
 
-    st.markdown("#### 📍 Comunas donde trabajas")
-    coverage = st.multiselect(
+    zona = st.container(key="cov_box_zona")
+    horario = st.container(key="cov_box_horario")
+    tarifa = st.container(key="cov_box_tarifa")
+
+    zona.markdown("#### Zona de trabajo")
+    coverage = zona.multiselect(
         "Comunas donde realizas servicios",
         list(dict.fromkeys(COMUNAS + current["coverage_communes"])),
         default=current["coverage_communes"],
         key="cov_communes",
     )
 
-    availability = st.toggle(
+    availability = zona.toggle(
         "Disponible para recibir solicitudes",
         value=current["is_available"],
         key="cov_available",
     )
 
-    st.markdown("#### 📅 Días disponibles para trabajar")
-    days = st.multiselect(
+    horario.markdown("#### Días y horario")
+    days = horario.multiselect(
         "Días de la semana en que trabajas",
         DIAS_SEMANA,
         default=current["work_days"],
@@ -339,13 +353,12 @@ def professional_coverage(user):
         key="cov_days",
     )
 
-    st.markdown("#### 🕘 Horas disponibles")
-    h1, h2 = st.columns(2)
+    h1, h2 = horario.columns(2)
     start = h1.selectbox("Desde", HORAS, index=HORAS.index(saved_start) if saved_start in HORAS else 3, key="cov_start")
     end = h2.selectbox("Hasta", HORAS, index=HORAS.index(saved_end) if saved_end in HORAS else 12, key="cov_end")
 
-    st.markdown("#### 💰 Tarifa")
-    fee = st.number_input(
+    tarifa.markdown("#### Tarifa de visita")
+    fee = tarifa.number_input(
         "Monto de la visita (CLP)",
         min_value=0,
         max_value=500000,
@@ -401,7 +414,7 @@ def _fecha_hora(value):
 
 def professional_subscription(user):
     """Suscripción mensual (GET/POST /api/payments/professional-subscription/...) con Webpay."""
-    section("💳 Suscripción")
+    section("Suscripción")
 
     back = payments.pop_return("subscription")
 
@@ -418,7 +431,7 @@ def professional_subscription(user):
     if back:
         payment = payments.payment_status_text(latest.get("status"))
         if status == "ACTIVE" and latest.get("status") == "AUTHORIZED":
-            st.success(f"✅ Pago confirmado. Tu suscripción está vigente hasta el {_fecha_hora(data.get('expires_at'))}.")
+            st.success(f"Pago confirmado. Tu suscripción está vigente hasta el {_fecha_hora(data.get('expires_at'))}.")
         elif latest.get("status") == "PENDING":
             st.info("Tu pago todavía figura pendiente en Overol. Revisa de nuevo en unos minutos.")
         else:
@@ -474,7 +487,7 @@ def professional_subscription(user):
 
 def professional_verification(user):
     """Cédula (GET/POST /api/auth/verification/documents/) y mensajes con Overol."""
-    section("🪪 Verificación de identidad")
+    section("Verificación de identidad")
     _verification_banner(user)
 
     try:
@@ -485,8 +498,8 @@ def professional_verification(user):
 
     docs = info.get("documents") or {}
     st.markdown(
-        f"**Frente de la cédula:** {'✅ cargado' if docs.get('front_uploaded') else '⏳ falta'}  \n"
-        f"**Reverso de la cédula:** {'✅ cargado' if docs.get('back_uploaded') else '⏳ falta'}"
+        f"**Frente de la cédula:** {'cargado' if docs.get('front_uploaded') else 'falta'}  \n"
+        f"**Reverso de la cédula:** {'cargado' if docs.get('back_uploaded') else 'falta'}"
     )
     st.caption(
         "Sube ambos lados en JPG o PNG (hasta 5 MB) o PDF (hasta 10 MB). Un administrador los revisa; "
@@ -541,7 +554,7 @@ def _document_problem(upload):
 
 def _verification_thread():
     """Mensajes del profesional al equipo de verificación (GET/POST /auth/verification/messages/)."""
-    st.markdown("#### 💬 Mensajes con el equipo de verificación")
+    st.markdown("#### Mensajes con el equipo de verificación")
     try:
         messages = api_client.get_verification_messages()
     except api_client.ApiError as error:
@@ -574,7 +587,7 @@ def _verification_thread():
 
 def professional_claims(user):
     """Reclamos de posventa de sus servicios (GET /api/claims/): responder o pedir mediación."""
-    section("🛠️ Reclamos de posventa")
+    section("Reclamos de posventa")
 
     try:
         claims = requests_api.list_claims()
@@ -583,7 +596,7 @@ def professional_claims(user):
         return
 
     if not claims:
-        empty_state("🛠️", "No tienes reclamos registrados", "Aquí aparecerán los reclamos de posventa de tus clientes.")
+        empty_state("", "No tienes reclamos registrados", "Aquí aparecerán los reclamos de posventa de tus clientes.")
         return
 
     for claim in claims:
@@ -628,10 +641,10 @@ def _client_rating_block(request):
     rated = st.session_state.setdefault("_rated_visits", set())
 
     if rid in rated:
-        st.success("✓ Ya calificaste a este cliente.")
+        st.success("Ya calificaste a este cliente.")
         return
 
-    with st.expander("⭐ Calificar al cliente"):
+    with st.expander("Calificar al cliente"):
         c1, c2, c3 = st.columns(3)
         quality = c1.slider("Claridad del encargo", 1, 5, 5, key=f"client_quality_{rid}")
         punctuality = c2.slider("Puntualidad", 1, 5, 5, key=f"client_punctuality_{rid}")
@@ -657,7 +670,7 @@ def professional_profile(user):
     """Mi perfil: datos personales, vista pública con reputación y oficios."""
     _verification_banner(user)
 
-    tab_data, tab_public, tab_trades = st.tabs(["👤 Datos personales", "👁️ Vista pública y reputación", "🛠️ Oficios"])
+    tab_data, tab_public, tab_trades = st.tabs(["Datos personales", "Vista pública y reputación", "Oficios"])
 
     with tab_data:
         user_profile_page(user)
@@ -682,7 +695,7 @@ def professional_reputation(user):
     if not professional:
         st.info(
             "Tu perfil público aparece cuando estás **verificado** y tienes una **suscripción vigente** "
-            "(«💳 Suscripción»). Mientras tanto, los clientes no te ven en el catálogo."
+            "(«Suscripción»). Mientras tanto, los clientes no te ven en el catálogo."
         )
         return
 
@@ -719,8 +732,8 @@ def _trades_manager(user):
         retired = not oficio_visible(name)
         with st.container(border=True):
             st.markdown(f"**{name}** · {trade.get('years_experience') or 0} años de experiencia"
-                        + ("" if active else " · ⛔ desactivado")
-                        + (" · 🚫 oficio retirado de Overol" if retired else ""))
+                        + ("" if active else " · desactivado")
+                        + (" · oficio retirado de Overol" if retired else ""))
             if retired:
                 st.caption("Overol ya no ofrece este oficio: no aparece en el catálogo ni recibe solicitudes.")
             if trade.get("description"):
@@ -750,7 +763,7 @@ def _trades_manager(user):
     if not available:
         return
 
-    st.markdown("#### ➕ Agregar un oficio")
+    st.markdown("#### Agregar un oficio")
     names = sorted(available.values())
     new_name = st.selectbox("Oficio", names, key="trade_new_category")
     new_id = next(cid for cid, name in available.items() if name == new_name)
@@ -792,7 +805,7 @@ def _trade_call(func, success, *args, **kwargs):
 def professional_training(user):
     """Historia 007: centro de desarrollo profesional (GET /api/professional-center/content/).
     El backend no permite consultar el progreso: lo completado se recuerda en la sesión."""
-    section("🎓 Centro de Desarrollo Profesional")
+    section("Centro de Desarrollo Profesional")
 
     try:
         contents = api_client.list_content()
@@ -801,7 +814,7 @@ def professional_training(user):
         return
 
     if not contents:
-        empty_state("🎓", "Aún no hay contenidos", "El equipo de Overol publicará aquí guías y cursos.")
+        empty_state("", "Aún no hay contenidos", "El equipo de Overol publicará aquí guías y cursos.")
         return
 
     done = st.session_state.setdefault("_completed_content", set())
@@ -815,7 +828,7 @@ def professional_training(user):
         for content in items:
             cid = content["id"]
             with st.container(border=True):
-                st.markdown(f"**{content.get('title', '')}**" + (" · ✅ completado" if cid in done else ""))
+                st.markdown(f"**{content.get('title', '')}**" + (" · completado" if cid in done else ""))
                 if content.get("description"):
                     st.caption(content["description"])
                 if content.get("url"):

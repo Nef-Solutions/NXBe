@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from ui.components import nav_bar
+from ui.components import SECTION_ICONS, nav_bar
 from views.about import about_page
 from views.client import client_search
 from views.home import home_page
@@ -11,9 +11,9 @@ from views.shared import apply_deeplink, close_professional, go_login_button
 
 NAV_KEY = "visitor_navigation"
 PREV_KEY = "_visitor_prev_menu"
-INICIO = "🏠 Inicio"
-PROFESIONALES = "🔎 Profesionales"
-QUIENES = "ℹ️ Quiénes somos"
+INICIO = "Inicio"
+PROFESIONALES = "Profesionales"
+QUIENES = "Quiénes somos"
 OPCIONES = [INICIO, PROFESIONALES, QUIENES]
 
 
@@ -34,9 +34,9 @@ def visitor_login_sidebar():
         with st.container(key="side_sections"):
             for i, option in enumerate(OPCIONES):
                 st.button(option, key=f"side_{NAV_KEY}_btn_{i}", on_click=_leave_login, args=(option,),
-                          use_container_width=True)
+                          use_container_width=True, icon=SECTION_ICONS.get(option))
         st.divider()
-        st.button("🔑 Ingresar o registrarme", key="side_login_current", type="primary",
+        st.button("Ingresar o registrarme", key="side_login_current", type="primary", icon=":material/login:",
                   use_container_width=True, disabled=True, help="Estás en la pantalla de ingreso")
 
 
@@ -48,7 +48,7 @@ def visitor_dashboard():
     menu = nav_bar(
         NAV_KEY,
         OPCIONES,
-        extra=lambda: go_login_button("go_login_top", "🔑 Ingresar o registrarme"),
+        extra=lambda: go_login_button("go_login_top", "Ingresar o registrarme"),
     )
 
     # Al cambiar de sección se descarta el perfil abierto

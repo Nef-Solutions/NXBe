@@ -1,7 +1,7 @@
 # Pruebas manuales contra el backend real
 
 Las pruebas automáticas usan una imitación del backend. Estas se hacen a mano, con el backend Django de verdad y un navegador.
-Anota en cada caso ✅ o ❌ y lo que viste.
+Anota en cada caso o y lo que viste.
 
 **Etapa B:** login, bloqueo, registro, completar perfil, Mi perfil, contraseñas y sesión recordada (casos 1 a 24).
 **Etapa C:** Cobertura y solicitudes (casos C1 a C17).
@@ -81,15 +81,15 @@ cd "C:\Users\benja\Documents\NXBe_repo\overol-front"
 
 | # | Caso | Pasos | Resultado esperado |
 |---|---|---|---|
-| C1 | Cobertura | `profesional1` → «📍 Cobertura» → días Lun a Vie, de 09:00 a 18:00, comunas Santiago y Ñuñoa, disponible, tarifa 15000 → Guardar | Aviso «Cobertura, días, horario y tarifa actualizados». En `/admin/` → Professional profiles: `work_days` = ["Lunes", …, "Viernes"] (con **nombre completo**), `work_start` 09:00, `work_end` 18:00, `visit_fee` 15000 |
+| C1 | Cobertura | `profesional1` → «Cobertura» → días Lun a Vie, de 09:00 a 18:00, comunas Santiago y Ñuñoa, disponible, tarifa 15000 → Guardar | Aviso «Cobertura, días, horario y tarifa actualizados». En `/admin/` → Professional profiles: `work_days` = ["Lunes", …, "Viernes"] (con **nombre completo**), `work_start` 09:00, `work_end` 18:00, `visit_fee` 15000 |
 | C2 | Cobertura se recarga | Sal y vuelve a «Cobertura» | Muestra lo guardado en C1 (días abreviados Lun…Vie) |
 | C3 | Formulario de solicitud | `cliente1` → Buscar profesionales → perfil de `profesional1` | Formulario con oficio, **especialidad** (las del profesional), comuna (solo su cobertura), fecha (un día hábil), franjas entre 09:00 y 18:00, y la dirección de `cliente1` bloqueada |
 | C4 | Solicitar | Describe el trabajo → «Solicitar visita» | Aviso «Solicitud enviada». En `/admin/` → Visit requests: una solicitud PENDING con la especialidad, la fecha, la franja y la dirección |
 | C5 | Duplicada | Repite C4 con el mismo profesional | Error «…Ya tienes una solicitud pendiente para este profesional.» (sin `non_field_errors` ni texto técnico) |
 | C6 | Día no laboral | Elige un sábado y envía (con otro profesional configurado, o cancela antes la de C4) | Error «Fecha: La solicitud está fuera de los días de atención del profesional.» |
 | C7 | Profesional sin horario | Perfil de `profesional2` (sin C1) | Aviso «todavía no configuró su horario» y sin botón «Solicitar visita» |
-| C8 | Mis solicitudes | `cliente1` → «📋 Mis solicitudes» | La solicitud aparece como **Pendiente**, con «vence el …» igual a `expires_at` del backend (hoy, 30 días después de creada), y **sin** datos de contacto |
-| C9 | Pestañas del profesional | `profesional1` → «📋 Solicitudes» | Pestaña «Pendientes (1)» con la solicitud y sin datos de contacto del cliente |
+| C8 | Mis solicitudes | `cliente1` → «Mis solicitudes» | La solicitud aparece como **Pendiente**, con «vence el …» igual a `expires_at` del backend (hoy, 30 días después de creada), y **sin** datos de contacto |
+| C9 | Pestañas del profesional | `profesional1` → «Solicitudes» | Pestaña «Pendientes (1)» con la solicitud y sin datos de contacto del cliente |
 | C10 | Rechazar con motivo | Rechazar → motivo «Otro» sin detalle → luego con detalle | Primero pide explicar el motivo. Después queda **Rechazada**. `cliente1` ve el motivo completo y en `/admin/` está en `rejection_reason` |
 | C11 | Aceptar y contacto | Nueva solicitud de `cliente1` → `profesional1` la acepta | Queda **Aceptada**. Cada uno ve el teléfono y la dirección del otro |
 | C12 | Finalizar (profesional primero) | `profesional1` → «Confirmar finalización» → `cliente1` → «Confirmar finalización» | Tras el profesional: el cliente ve **Esperando confirmación** y «Falta tu confirmación». Tras el cliente: **Finalizada** para ambos (`COMPLETED` en `/admin/`) |
@@ -103,17 +103,17 @@ cd "C:\Users\benja\Documents\NXBe_repo\overol-front"
 
 | # | Caso | Pasos | Resultado esperado |
 |---|---|---|---|
-| S1 | Suscripción vigente | `profesional1` (con fecha futura en `/admin/`) → «💳 Suscripción» | Estado **Vigente**, la fecha de vencimiento, monto $10.000 y el botón «Renovar con Webpay» |
+| S1 | Suscripción vigente | `profesional1` (con fecha futura en `/admin/`) → «Suscripción» | Estado **Vigente**, la fecha de vencimiento, monto $10.000 y el botón «Renovar con Webpay» |
 | S2 | Sin suscripción | Borra la fecha en `/admin/` → recarga «Suscripción». Luego `cliente1` busca profesionales | Estado **Sin suscripción** y el aviso «no apareces en el catálogo». El cliente ya no lo ve en la búsqueda |
 | S3 | Pagar con Webpay (sesión recordada) | Entra con «Mantener mi sesión» → «Pagar con Webpay» → «Ir a Webpay para pagar» → en Webpay paga con la tarjeta de prueba de Transbank para el ambiente de integración (la que indica su documentación) | Pasa a Webpay en la misma pestaña. Al terminar vuelve a `localhost:8501`, abre «Suscripción» y dice «Pago confirmado…». En `/admin/` → Payment transactions: AUTHORIZED, y la fecha de vencimiento avanzó un mes. **Anota si Transbank logra volver a `127.0.0.1:8000`** (la guía del backend advierte que podría no hacerlo) |
 | S4 | Pago anulado | Repite S3 y en Webpay anula la compra | Vuelve con «El pago no se completó (estado: rechazado)» y la suscripción no cambia |
 | S5 | Vuelta sin sesión | Repite S3 **sin** «Mantener mi sesión» | Al volver pide iniciar sesión, con el aviso «Volviste de Webpay». Tras ingresar, muestra el resultado |
 | S6 | Recuperar contraseña con código | «¿Olvidaste tu contraseña?» → `cliente1@demo.overol.cl` → «Enviar código» → copia el código de 6 dígitos que se imprime en la **ventana de runserver** → escríbelo con una contraseña nueva | Primero «recibirás un código». Con un código equivocado: «El código no es válido o ha expirado.». Con el correcto: «Contraseña restablecida» y la nueva clave sirve. Las sesiones abiertas de esa cuenta se cierran |
-| S7 | Subir la cédula | Profesional nuevo (caso 3 o C17) → «🪪 Verificación» → frente PNG y reverso PDF → «Enviar documentos» | «Documentos enviados». Ambos lados figuran ✅. En `/admin/` el perfil queda PENDING con los dos archivos |
+| S7 | Subir la cédula | Profesional nuevo (caso 3 o C17) → «Verificación» → frente PNG y reverso PDF → «Enviar documentos» | «Documentos enviados». Ambos lados figuran . En `/admin/` el perfil queda PENDING con los dos archivos |
 | S8 | Archivo inválido | Sube un `.png` que en realidad sea otro tipo, o una imagen de más de 5 MB | El front lo rechaza antes de enviar |
 | S9 | Mensaje de verificación | En «Verificación» escribe un mensaje → «Enviar mensaje». En `/admin/` → Verification case messages, responde | El mensaje aparece en el hilo y luego la respuesta de Overol |
 | S10 | Oficios del backend | Registro de profesional | La lista tiene los **66 oficios** del backend. Con «Soldador» (sin especialidades) avisa que no recibirá solicitudes hasta tenerlas y deja registrarse; con «Gasfitería» pide especialidades |
-| S11 | Asistente | `cliente1` → círculo 🤖 del borde derecho → pregunta por una llave que gotea (con la clave de Gemini configurada). Cambia de sección y cierra con la X o con el círculo | Se abre un panel a la derecha con el aviso de no escribir datos personales. Responde Overil. La conversación sigue al cambiar de sección y al reabrir. Al recargar sin «Mantener sesión», el historial se pierde. Sin sesión, el panel pide iniciar sesión. En celular, el panel ocupa casi todo el ancho y el campo para escribir se ve |
+| S11 | Asistente | `cliente1` → círculo del borde derecho → pregunta por una llave que gotea (con la clave de Gemini configurada). Cambia de sección y cierra con la X o con el círculo | Se abre un panel a la derecha con el aviso de no escribir datos personales. Responde Overil. La conversación sigue al cambiar de sección y al reabrir. Al recargar sin «Mantener sesión», el historial se pierde. Sin sesión, el panel pide iniciar sesión. En celular, el panel ocupa casi todo el ancho y el campo para escribir se ve |
 | S12 | Límite y caída del asistente | Envía 6 consultas en una hora. Luego quita la clave de Gemini y reinicia runserver | La sexta: «Llegaste al límite de consultas…». Sin la clave: «El asistente no está disponible en este momento» |
 
 ## Etapa D: valoraciones, reclamos y tarifa informativa
@@ -125,8 +125,8 @@ Necesitas una solicitud **Finalizada** entre `cliente1` y `profesional1` (casos 
 | D1 | Evaluar al profesional | `cliente1` → «Mis solicitudes» → solicitud finalizada → «Evaluar el servicio» → notas y comentario → Enviar | «Evaluación enviada». En `/admin/` → Ratings: la valoración con autor `cliente1`. El comentario aparece en el perfil público de `profesional1` |
 | D2 | Evaluar dos veces | Cierra sesión, entra de nuevo e intenta evaluar el mismo servicio | «Ya habías evaluado este servicio» (el backend lo rechaza) |
 | D3 | Calificar al cliente | `profesional1` → «Solicitudes» → Finalizadas → «Calificar al cliente» | «Calificación al cliente registrada». En `/admin/` → Ratings: autor `profesional1` y destinatario `cliente1` |
-| D4 | Abrir un reclamo | `cliente1` → solicitud finalizada → «Abrir un reclamo de posventa» → describe el problema | «Reclamo #N enviado». Ya no ofrece reclamar de nuevo ese servicio. Aparece en «🛠️ Mis reclamos» como **Abierto** |
-| D5 | El profesional responde | `profesional1` → «🛠️ Reclamos» (con el contador) → responde | Queda **Respondido por el profesional**. `cliente1` ve la respuesta y en `/admin/` → Notifications hay una «Respuesta de posventa» |
+| D4 | Abrir un reclamo | `cliente1` → solicitud finalizada → «Abrir un reclamo de posventa» → describe el problema | «Reclamo #N enviado». Ya no ofrece reclamar de nuevo ese servicio. Aparece en «Mis reclamos» como **Abierto** |
+| D5 | El profesional responde | `profesional1` → «Reclamos» (con el contador) → responde | Queda **Respondido por el profesional**. `cliente1` ve la respuesta y en `/admin/` → Notifications hay una «Respuesta de posventa» |
 | D6 | Mediación y resolución | `cliente1` → «Pedir mediación de Overol». Luego `admin@demo.overol.cl` lo resuelve: en esta etapa, desde `/admin/` o con `POST /api/claims/{id}/resolve/` | Pasa a **En mediación** y, al resolverse, a **Resuelto** con la «Resolución de Overol» |
 | D7 | Sin pago de visitas | `cliente1` → «Mis solicitudes» → una solicitud **Aceptada**. Luego abre el perfil público de `profesional1` | No hay ningún botón para pagar la visita. La tarjeta y el perfil (bajo «Tarifa de visita») dicen «La tarifa se paga directamente al profesional; Overol no cobra comisión por los servicios.» |
 
@@ -134,9 +134,9 @@ Necesitas una solicitud **Finalizada** entre `cliente1` y `profesional1` (casos 
 
 | # | Caso | Pasos | Resultado esperado |
 |---|---|---|---|
-| E1 | Aviso de una acción | `profesional1` acepta una solicitud de `cliente1` → `cliente1` mira su menú lateral | «🔔 Notificaciones (1)». En la pantalla: «Solicitud aceptada», marcada como **Nueva**, con el número de la solicitud |
+| E1 | Aviso de una acción | `profesional1` acepta una solicitud de `cliente1` → `cliente1` mira su menú lateral | «Notificaciones (1)». En la pantalla: «Solicitud aceptada», marcada como **Nueva**, con el número de la solicitud |
 | E2 | Marcar como leída | «Marcar como leída» en una y luego «Marcar todas como leídas» | El contador baja de inmediato. En `/admin/` → Notifications quedan con `is_read` |
-| E3 | Abrir un ticket | `cliente1` → «Mis solicitudes» → «💬 Contactar a soporte» → asunto y mensaje → «Abrir ticket» | «Ticket #N abierto». Aparece **Abierto** dentro de la solicitud. En `/admin/` → Support tickets: con la solicitud y el usuario |
+| E3 | Abrir un ticket | `cliente1` → «Mis solicitudes» → «Contactar a soporte» → asunto y mensaje → «Abrir ticket» | «Ticket #N abierto». Aparece **Abierto** dentro de la solicitud. En `/admin/` → Support tickets: con la solicitud y el usuario |
 | E4 | Respuesta de soporte | Resuelve el ticket con `POST /api/tickets/{id}/resolve/` (o desde el panel del admin cuando esté la etapa G) | `cliente1` ve «Soporte Overol» con la respuesta, el ticket **Resuelto** y una notificación «Ticket resuelto» |
 | E5 | Cada uno lo suyo | `profesional1` revisa la misma solicitud | No ve el ticket del cliente. Puede abrir el suyo |
 
@@ -144,12 +144,12 @@ Necesitas una solicitud **Finalizada** entre `cliente1` y `profesional1` (casos 
 
 | # | Caso | Pasos | Resultado esperado |
 |---|---|---|---|
-| F1 | Vista pública y reputación | `profesional1` (verificado y con suscripción) → «👤 Mi perfil» → «Vista pública y reputación» | Valoración promedio, cantidad de opiniones y su perfil como lo ven los clientes |
+| F1 | Vista pública y reputación | `profesional1` (verificado y con suscripción) → «Mi perfil» → «Vista pública y reputación» | Valoración promedio, cantidad de opiniones y su perfil como lo ven los clientes |
 | F2 | Sin perfil público | Un profesional pendiente o sin suscripción → la misma pestaña | Explica que aparece al estar verificado y con suscripción vigente |
 | F3 | Editar un oficio | «Oficios» → «Editar» → cambia los años y agrega una especialidad → Guardar | En `/admin/` → Professional trades cambian los años, y la especialidad queda en el perfil |
 | F4 | Agregar un oficio | «Agregar un oficio» → Electricidad con una especialidad | Aparece en la lista y el profesional sale al filtrar por Electricidad en el catálogo |
-| F5 | Desactivar un oficio | «Desactivar oficio» | Queda «⛔ desactivado» y deja de aparecer en ese filtro del catálogo. No se puede reactivar (falta en el backend) |
-| F6 | Desarrollo profesional | «🎓 Desarrollo profesional» → abre un contenido → «Marcar como completado» | Contenidos por módulo (Tributario, Seguridad, Gestión), con los 9 de seguridad que trae la migración. Queda ✅ y en `/admin/` → Content progress se registra |
+| F5 | Desactivar un oficio | «Desactivar oficio» | Queda «desactivado» y deja de aparecer en ese filtro del catálogo. No se puede reactivar (falta en el backend) |
+| F6 | Desarrollo profesional | «Desarrollo profesional» → abre un contenido → «Marcar como completado» | Contenidos por módulo (Tributario, Seguridad, Gestión), con los 9 de seguridad que trae la migración. Queda y en `/admin/` → Content progress se registra |
 
 ## Etapa G: panel del admin
 
@@ -158,11 +158,11 @@ Entra con `admin@demo.overol.cl` (rol ADMIN y `is_staff`, lo deja así `seed_dem
 | # | Caso | Pasos | Resultado esperado |
 |---|---|---|---|
 | G1 | Menú lateral | Entra como admin | Indicadores, Verificación, Usuarios, Reclamos, Soporte y Quiénes somos. **No** aparecen Moderación, Contenidos ni Trazabilidad (no tienen endpoint) |
-| G2 | Indicadores | «📊 Indicadores» | Totales de reclamos y tickets, y gráficos por estado, iguales a lo que muestra `/admin/` |
-| G3 | Verificación | «🪪 Verificación» → escribe el id del perfil del profesional del caso S7 (en `/admin/` → Professional profiles) → «Ver frente» y «Ver reverso» → «Aprobar» | Muestra o descarga la cédula. Sin los dos lados: «debe cargar ambos lados…». Al aprobar: el perfil pasa a APPROVED y el profesional recibe «Resultado de verificación». Rechazar exige motivo |
-| G4 | Estado de una cuenta | «👥 Usuarios» → id de `cliente2` → **Desactivada** con motivo | En `/admin/` → Users: DEACTIVATED. `cliente2` no puede ingresar y recibe la notificación. Vuelve a dejarla Activa |
-| G5 | Resolver un reclamo | «🛠️ Reclamos» → el reclamo del caso D4 → escribe la resolución → «Resolver reclamo» | Pasa a **Resuelto**. `cliente1` ve la «Resolución de Overol». En `/admin/` → Admin audit logs: `resolve_claim` |
-| G6 | Bandeja de soporte | «💬 Soporte» → «Abiertos» → el ticket del caso E3 → responde | Pasa a **Resuelto** y el cliente recibe «Ticket resuelto». Aparece en el filtro «Resueltos» |
+| G2 | Indicadores | «Indicadores» | Totales de reclamos y tickets, y gráficos por estado, iguales a lo que muestra `/admin/` |
+| G3 | Verificación | «Verificación» → escribe el id del perfil del profesional del caso S7 (en `/admin/` → Professional profiles) → «Ver frente» y «Ver reverso» → «Aprobar» | Muestra o descarga la cédula. Sin los dos lados: «debe cargar ambos lados…». Al aprobar: el perfil pasa a APPROVED y el profesional recibe «Resultado de verificación». Rechazar exige motivo |
+| G4 | Estado de una cuenta | «Usuarios» → id de `cliente2` → **Desactivada** con motivo | En `/admin/` → Users: DEACTIVATED. `cliente2` no puede ingresar y recibe la notificación. Vuelve a dejarla Activa |
+| G5 | Resolver un reclamo | «Reclamos» → el reclamo del caso D4 → escribe la resolución → «Resolver reclamo» | Pasa a **Resuelto**. `cliente1` ve la «Resolución de Overol». En `/admin/` → Admin audit logs: `resolve_claim` |
+| G6 | Bandeja de soporte | «Soporte» → «Abiertos» → el ticket del caso E3 → responde | Pasa a **Resuelto** y el cliente recibe «Ticket resuelto». Aparece en el filtro «Resueltos» |
 
 ## Navegación lateral y oficios de la portada
 
@@ -171,4 +171,7 @@ Entra con `admin@demo.overol.cl` (rol ADMIN y `is_staff`, lo deja así `seed_dem
 | N1 | Solo menú lateral | Recorre las secciones como visitante, cliente, profesional y admin en escritorio | No hay barra de secciones arriba. Todo se navega desde el menú lateral, con la sección actual en ámbar y la página arriba al cambiar |
 | N2 | Celular | Abre la portada a 390 px (o en un teléfono) | El menú parte cerrado y el botón «Menú» se ve arriba a la izquierda. Al abrirlo, sus botones cambian de sección. No hay scroll horizontal |
 | N3 | Oficios | En la portada, revisa las categorías y pulsa «Gasfíter» y «Pasto sintético». Revisa también el filtro «Oficio» del catálogo y el selector de oficio del registro de profesional | Se ven los 54 oficios en 6 categorías, sin nombres cortados, y no aparecen los retirados (Cuidado de personas y mascotas, Aseo, Costurera, Decoración, Citófono y videoportero, Guardia, Técnico de consolas) ni en la portada ni en el filtro ni en el registro. «Gasfíter» abre el catálogo con el filtro «Gasfitería»; un oficio sin profesionales muestra el catálogo con el aviso «todavía no está disponible» |
+| N4 | Buscador de la portada | En la portada escribe «gasfiter» en «¿Qué necesitas arreglar?» y pulsa «Buscar profesionales» | Abre el catálogo con ese texto en la búsqueda y el oficio en «Todas». Como visitante, «¿Eres profesional? Ofrecer mis servicios» abre el ingreso |
+| N5 | Línea de tiempo | `cliente1` → «Mis solicitudes». Revisa una Pendiente, una Aceptada, una con «Esperando confirmación» y una Rechazada o Cancelada | Cada tarjeta muestra Enviada → Aceptada → Trabajo realizado → Finalizada con el paso actual en ámbar y los anteriores con ✓. Las cerradas sin finalizar muestran el paso final en rojo («Rechazada», «Cancelada», etc.). A 768 px el estado no se sale de la tarjeta |
+| N6 | Diseño sin emojis | Recorre las pantallas como visitante, cliente, profesional y admin | No hay emojis salvo el logo 🦺. Las estrellas ★ y la marca ✓ se ven de un solo color. Los textos usan Inter y los títulos Manrope (con internet) |
 

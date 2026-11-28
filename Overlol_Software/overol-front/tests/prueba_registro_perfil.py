@@ -124,8 +124,8 @@ new_pro["professional"].update(verification_status="APPROVED", work_days=["Lunes
                                work_start="09:00:00", work_end="18:00:00",
                                subscription_expires_at=datetime.now(timezone.utc) + timedelta(days=30))
 pid = new_pro["professional"]["id"]
-at = new_app(front, "cliente1@demo.overol.cl", client_navigation="🔎 Buscar profesionales",
-             _client_prev_menu="🔎 Buscar profesionales", selected_professional=pid)
+at = new_app(front, "cliente1@demo.overol.cl", client_navigation="Buscar profesionales",
+             _client_prev_menu="Buscar profesionales", selected_professional=pid)
 check(set(at.selectbox(key=f"request_specialty_Gasfitería_{pid}").options) == {"Fugas de agua", "Destapes"},
       "el cliente ve sus especialidades en «Solicitar visita»")
 at.text_area(key=f"request_description_{pid}").input("Fuga bajo el lavaplatos")
@@ -162,7 +162,7 @@ check(not at.exception and "side_client_navigation_btn_0" in [b.key for b in at.
 
 # ---------- Mi perfil del cliente ----------
 CLIENTE = "cliente1@demo.overol.cl"
-at = new_app(front, CLIENTE, client_navigation="👤 Mi perfil")
+at = new_app(front, CLIENTE, client_navigation="Mi perfil")
 check(not at.exception and at.text_input(key="ro_name").value == "Clara Pérez" and at.text_input(key="ro_rut").disabled,
       "Mi perfil: nombre, RUT y correo de /auth/me/, bloqueados")
 check("edit_contact_preference" not in [w.key for w in at.selectbox], "cliente: sin preferencia de contacto")
@@ -174,7 +174,7 @@ check(at.session_state["me"]["address"] == "Av. Nueva 99", "la sesión se recarg
 
 # ---------- Mi perfil del profesional: preferencia, titular y presentación ----------
 PRO = "profesional1@demo.overol.cl"
-at = new_app(front, PRO, professional_navigation="👤 Mi perfil")
+at = new_app(front, PRO, professional_navigation="Mi perfil")
 at.selectbox(key="edit_contact_preference").select("Correo electrónico")
 at.text_input(key="edit_headline").input("Gasfiter certificado")
 at.text_area(key="edit_bio").input("Presentación nueva")
@@ -188,7 +188,7 @@ check(at.text_input(key="edit_headline").max_chars == 160 and at.text_area(key="
       "profesional: titular máx. 160 y presentación máx. 500, como el backend")
 
 # ---------- Cambiar contraseña ----------
-at = new_app(front, CLIENTE, client_navigation="👤 Mi perfil")
+at = new_app(front, CLIENTE, client_navigation="Mi perfil")
 at.text_input(key="pwd_current").input("equivocada")
 at.text_input(key="pwd_new").input("NuevaClave99")
 at.text_input(key="pwd_confirm").input("NuevaClave99")

@@ -14,7 +14,7 @@ import streamlit as st
 from core import api_client, requests_api
 from core.config import ADMIN_URL
 from core.constants import MAX_TEXTO, pantallas_visibles
-from ui.components import empty_state, flash, hero, metric_card, nav_bar, section, security_note, status_badge
+from ui.components import empty_state, flash, nav_bar, page_header, section, security_note, status_badge, summary_cards
 from views.about import about_page
 from views.shared import PROFILE_FOCUS_KEY, user_profile_page
 
@@ -23,44 +23,52 @@ def _state_chart(counts):
     """Barras horizontales por estado. Con Altair (labelLimit=0) las etiquetas largas, como
     «Respondido por el profesional», se leen completas; st.bar_chart las cortaba en celular."""
     data = alt.Data(values=[{"Estado": state, "Cantidad": n} for state, n in counts.items()])
-    chart = (
-        alt.Chart(data)
-        .mark_bar(color="#1B4F8A", cornerRadiusEnd=4)
-        .encode(
-            x=alt.X("Cantidad:Q", title=None, axis=alt.Axis(tickMinStep=1, format="d")),
-            y=alt.Y("Estado:N", title=None, sort="-x",
-                    axis=alt.Axis(labelLimit=0, labelPadding=8, labelFontSize=12)),
-            tooltip=[alt.Tooltip("Estado:N"), alt.Tooltip("Cantidad:Q")],
-        )
-        .properties(height=alt.Step(38), padding={"left": 8, "right": 12, "top": 4, "bottom": 4})
+    # Colores y tipografía del sistema de diseño (style.css): barras marino, texto en grises fríos
+    base = alt.Chart(data).encode(
+        y=alt.Y("Estado:N", title=None, sort="-x",
+                axis=alt.Axis(labelLimit=0, labelPadding=8, labelFontSize=12, labelColor="#334155",
+                              labelFont="Inter", domain=False, ticks=False)),
+        # Sin eje X: cada barra ya muestra su cantidad
+        x=alt.X("Cantidad:Q", title=None, axis=None),
+        tooltip=[alt.Tooltip("Estado:N"), alt.Tooltip("Cantidad:Q")],
     )
-    st.altair_chart(chart, use_container_width=True)
+    bars = base.mark_bar(color="#1B3A66", cornerRadiusEnd=6, height=22)
+    labels = base.mark_text(align="left", dx=6, color="#0F172A", font="Inter", fontWeight=700).encode(
+        text=alt.Text("Cantidad:Q", format="d"))
+    chart = (
+        (bars + labels)
+        .properties(height=alt.Step(40), padding={"left": 8, "right": 24, "top": 4, "bottom": 4})
+        .configure(background="#FFFFFF", font="Inter")
+        .configure_view(strokeWidth=0)
+    )
+    # theme=None: sin el tema de Streamlit, que en modo oscuro del navegador pinta el fondo negro
+    st.altair_chart(chart, use_container_width=True, theme=None)
 
 
 def admin_dashboard(user):
     options = pantallas_visibles("admin", [
-        "📊 Indicadores",
-        "🪪 Verificación",
-        "👥 Usuarios",
-        "⭐ Moderación",
-        "🛠️ Reclamos",
-        "🎓 Contenidos",
-        "📜 Trazabilidad",
-        "💬 Soporte",
-        "ℹ️ Quiénes somos",
+        "Indicadores",
+        "Verificación",
+        "Usuarios",
+        "Moderación",
+        "Reclamos",
+        "Contenidos",
+        "Trazabilidad",
+        "Soporte",
+        "Quiénes somos",
     ])
     badges = {}
     try:
-        badges["💬 Soporte"] = sum(1 for t in api_client.list_tickets() if t.get("status") != "RESOLVED")
-        badges["🛠️ Reclamos"] = sum(1 for c in requests_api.list_claims() if c["raw_status"] == "ESCALATED")
+        badges["Soporte"] = sum(1 for t in api_client.list_tickets() if t.get("status") != "RESOLVED")
+        badges["Reclamos"] = sum(1 for c in requests_api.list_claims() if c["raw_status"] == "ESCALATED")
     except api_client.ApiError:
         pass
 
     menu = nav_bar("admin_navigation", options, badges=badges)
 
-    hero(
+    page_header(
         "Panel de administración",
-        "Gestiona verificaciones, cuentas, reclamos y la bandeja de soporte.",
+        "Verificaciones, cuentas, reclamos y la bandeja de soporte.",
     )
 
     # Al cambiar de sección se olvida la opción elegida en el menú lateral
@@ -70,27 +78,27 @@ def admin_dashboard(user):
 
     # «Mi perfil», «Editar datos» y «Cambiar contraseña» del menú lateral (misma pantalla del resto)
     if st.session_state.get(PROFILE_FOCUS_KEY):
-        st.button("← Volver al panel", key="admin_account_back", on_click=st.session_state.pop,
+        st.button("Volver al panel", key="admin_account_back", icon=":material/arrow_back:", on_click=st.session_state.pop,
                   args=(PROFILE_FOCUS_KEY, None))
         user_profile_page(user)
         return
 
-    if menu == "📊 Indicadores":
+    if menu == "Indicadores":
         admin_summary()
 
-    elif menu == "🪪 Verificación":
+    elif menu == "Verificación":
         admin_verification(user)
 
-    elif menu == "👥 Usuarios":
+    elif menu == "Usuarios":
         admin_users(user)
 
-    elif menu == "🛠️ Reclamos":
+    elif menu == "Reclamos":
         admin_claims(user)
 
-    elif menu == "💬 Soporte":
+    elif menu == "Soporte":
         admin_support(user)
 
-    elif menu == "ℹ️ Quiénes somos":
+    elif menu == "Quiénes somos":
         about_page()
 
 
@@ -103,7 +111,7 @@ def _django_admin_note(what):
 
 def admin_summary():
     """Indicadores con lo que el backend entrega al admin: reclamos y tickets (todos)."""
-    section("📊 Indicadores de la plataforma")
+    section("Indicadores de la plataforma")
 
     try:
         claims = requests_api.list_claims()
@@ -115,24 +123,21 @@ def admin_summary():
     claim_states = Counter(c["status"] for c in claims)
     ticket_states = Counter(api_client.ESTADOS_TICKET.get(t.get("status"), t.get("status")) for t in tickets)
 
-    cols = st.columns(4)
-    for col, (icon, label, value) in zip(cols, [
-        ("🛠️", "Reclamos", len(claims)),
-        ("⚖️", "En mediación", claim_states.get("En mediación", 0)),
-        ("💬", "Tickets", len(tickets)),
-        ("📭", "Tickets abiertos", sum(v for k, v in ticket_states.items() if k != "Resuelto")),
-    ]):
-        with col:
-            metric_card(value, label, icon)
+    summary_cards([
+        ("Reclamos", len(claims)),
+        ("En mediación", claim_states.get("En mediación", 0)),
+        ("Tickets", len(tickets)),
+        ("Tickets abiertos", sum(v for k, v in ticket_states.items() if k != "Resuelto")),
+    ])
 
     c1, c2 = st.columns(2)
-    with c1:
+    with c1, st.container(key="admin_chart_claims"):
         st.markdown("#### Estado de reclamos")
         if claim_states:
             _state_chart(claim_states)
         else:
             st.caption("Sin reclamos.")
-    with c2:
+    with c2, st.container(key="admin_chart_tickets"):
         st.markdown("#### Estado de tickets")
         if ticket_states:
             _state_chart(ticket_states)
@@ -144,7 +149,7 @@ def admin_summary():
 
 def admin_verification(user):
     """Verificación de identidad: ver la cédula y aprobar o rechazar con motivo."""
-    section("🪪 Verificación de profesionales")
+    section("Verificación de profesionales")
     st.info(
         "El backend todavía no entrega la lista de verificaciones pendientes. Escribe el **id del perfil "
         "profesional** (lo ves en `/admin/` → Professional profiles) para revisar sus documentos."
@@ -185,9 +190,9 @@ def admin_verification(user):
         key=f"verif_reason_{pid}",
     )
     a1, a2 = st.columns(2)
-    if a1.button("✓ Aprobar verificación", type="primary", key=f"admin_approve_{pid}"):
+    if a1.button("Aprobar verificación", type="primary", key=f"admin_approve_{pid}", icon=":material/check:"):
         _decide(pid, "approve", reason)
-    if a2.button("✕ Rechazar verificación", key=f"admin_reject_{pid}"):
+    if a2.button("Rechazar verificación", key=f"admin_reject_{pid}", icon=":material/close:"):
         if not reason.strip():
             st.warning("Escribe el motivo del rechazo.")
         else:
@@ -211,7 +216,7 @@ def _decide(pid, decision, reason):
 
 def admin_users(user):
     """Cambiar el estado de una cuenta (POST /auth/admin/accounts/{id}/status/) con motivo."""
-    section("👥 Estado de cuentas")
+    section("Estado de cuentas")
     st.info(
         "El backend todavía no entrega el listado de usuarios. Escribe el **id del usuario** "
         "(lo ves en `/admin/` → Users) para cambiar el estado de su cuenta."
@@ -258,7 +263,7 @@ def admin_users(user):
 
 def admin_claims(user):
     """Reclamos de posventa (GET /api/claims/: todos) y resolución con mediación."""
-    section("🛠️ Reclamos y mediación")
+    section("Reclamos y mediación")
 
     try:
         claims = requests_api.list_claims()
@@ -267,7 +272,7 @@ def admin_claims(user):
         return
 
     if not claims:
-        empty_state("🛠️", "No existen reclamos", "Aquí aparecerán los reclamos de posventa de los clientes.")
+        empty_state("", "No existen reclamos", "Aquí aparecerán los reclamos de posventa de los clientes.")
         return
 
     for claim in claims:
@@ -303,7 +308,7 @@ def admin_claims(user):
 
 def admin_support(user):
     """Bandeja de soporte (GET /api/tickets/?status=) y respuesta (POST .../resolve/)."""
-    section("💬 Bandeja de soporte")
+    section("Bandeja de soporte")
 
     labels = {"Abiertos": "OPEN", "En revisión": "IN_REVIEW", "Resueltos": "RESOLVED", "Todos": None}
     chosen = st.radio("Mostrar", list(labels), horizontal=True, key="support_filter")
@@ -315,7 +320,7 @@ def admin_support(user):
         return
 
     if not tickets:
-        empty_state("💬", "No hay tickets", "Cuando un usuario abra un ticket desde una solicitud, aparecerá aquí.")
+        empty_state("", "No hay tickets", "Cuando un usuario abra un ticket desde una solicitud, aparecerá aquí.")
         return
 
     for ticket in tickets:
