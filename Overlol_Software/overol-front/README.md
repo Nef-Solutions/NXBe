@@ -1,4 +1,4 @@
-# 🦺 Overol — Front-end (Streamlit)
+# Overol — Front-end (Streamlit)
 
 **Proyecto de Título · DUOC UC · Equipo NXBe**
 

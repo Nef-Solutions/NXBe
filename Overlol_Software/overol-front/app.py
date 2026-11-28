@@ -114,8 +114,8 @@ def back_to_visitor():
     Se ejecuta antes de redibujar la página, por eso no depende de st.rerun()."""
     st.session_state.pop("show_login", None)
     st.session_state.pop(payments.RETURN_KEY, None)  # descarta una vuelta de Webpay sin sesión
-    st.session_state["visitor_navigation"] = "🏠 Inicio"
-    st.session_state["_visitor_prev_menu"] = "🏠 Inicio"
+    st.session_state["visitor_navigation"] = "Inicio"
+    st.session_state["_visitor_prev_menu"] = "Inicio"
     close_professional()
 
 
@@ -160,8 +160,9 @@ elif not st.session_state.authenticated:
     visitor_login_sidebar()
 
     st.button(
-        "← Volver a explorar",
+        "Volver a explorar",
         key="back_to_visitor",
+        icon=":material/arrow_back:",
         on_click=back_to_visitor,
     )
 

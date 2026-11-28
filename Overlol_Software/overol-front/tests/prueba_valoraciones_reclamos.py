@@ -15,7 +15,7 @@ streamlit.iframe = lambda html, **_: iframes.append(html)
 
 
 def client_requests():
-    return new_app(front, CLIENTE, client_navigation="📋 Mis solicitudes")
+    return new_app(front, CLIENTE, client_navigation="Mis solicitudes")
 
 
 def last_body(method, path):
@@ -39,13 +39,13 @@ at.button(key=f"send_rating_{VID}").click().run()
 check("Ya habías evaluado este servicio" in toasts(at) and "Ya evaluaste" in texts(at),
       "en una sesión nueva: el 400 del backend («ya fue calificado») se muestra como aviso")
 pid = backend.professional(PRO)["id"]
-at = new_app(front, CLIENTE, client_navigation="🔎 Buscar profesionales", _client_prev_menu="🔎 Buscar profesionales",
+at = new_app(front, CLIENTE, client_navigation="Buscar profesionales", _client_prev_menu="Buscar profesionales",
              selected_professional=pid)
 check("Llegó a la hora y dejó todo limpio" in md(at), "la opinión aparece en el perfil público")
 check(FEE_NOTE in md(at), "el perfil aclara que la tarifa se paga directo al profesional")
 
 # ---------- El profesional califica al cliente ----------
-at = new_app(front, PRO, professional_navigation="📋 Solicitudes")
+at = new_app(front, PRO, professional_navigation="Solicitudes")
 at.button(key=f"save_client_rating_{VID}").click().run()
 rating = backend.ratings[-1]
 check(rating["author"] == backend.by_email(PRO)["id"] and rating["target"] == backend.by_email(CLIENTE)["id"]
@@ -65,8 +65,8 @@ check(f"Abriste el reclamo #{claim['id']}" in texts(at) and not any(b.key == f"s
       "no permite reclamar dos veces el mismo servicio")
 
 # ---------- El profesional responde ----------
-at = new_app(front, PRO, professional_navigation="🛠️ Reclamos")
-check("🛠️ Reclamos (1)" in [b.label.replace(" ", " ") for b in at.button],
+at = new_app(front, PRO, professional_navigation="Reclamos")
+check("Reclamos (1)" in [b.label.replace(" ", " ") for b in at.button],
       "su menú lateral muestra el contador de reclamos abiertos")
 at.button(key=f"respond_claim_{claim['id']}").click().run()
 check("Escribe una respuesta" in texts(at), "la respuesta no puede ir vacía")
@@ -77,12 +77,12 @@ check(claim["status"] == "PROFESSIONAL_RESPONDED" and claim["professional_respon
 check(backend.notifications[-1]["title"] == "Respuesta de posventa", "el backend notifica al cliente")
 
 # ---------- El cliente lo ve y pide mediación ----------
-at = new_app(front, CLIENTE, client_navigation="🛠️ Mis reclamos")
+at = new_app(front, CLIENTE, client_navigation="Mis reclamos")
 check("Respondido por el profesional" in md(at) and "Voy el lunes sin costo" in texts(at), "«Mis reclamos» muestra la respuesta")
 at.button(key=f"escalate_claim_{claim['id']}").click().run()
 check(claim["status"] == "ESCALATED", "pide mediación (POST /claims/{id}/escalate/)")
 claim.update(status="RESOLVED", admin_resolution="Se coordinó una segunda visita")
-at = new_app(front, CLIENTE, client_navigation="🛠️ Mis reclamos")
+at = new_app(front, CLIENTE, client_navigation="Mis reclamos")
 check("Resuelto" in md(at) and "Se coordinó una segunda visita" in texts(at)
       and not any(b.key == f"escalate_claim_{claim['id']}" for b in at.button), "resuelto: muestra la resolución de Overol")
 
@@ -101,6 +101,6 @@ at.run()
 check(not at.exception and "_payment_return" not in at.session_state
       and not any("Pago confirmado" in s.value for s in at.success), "una vuelta de Webpay de visita se ignora")
 
-check("🛠️ Mis reclamos" in nav_labels(client_requests(), "client_navigation"), "«Mis reclamos» está en el menú lateral del cliente")
+check("Mis reclamos" in nav_labels(client_requests(), "client_navigation"), "«Mis reclamos» está en el menú lateral del cliente")
 
 terminar()

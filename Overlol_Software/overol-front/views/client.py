@@ -38,20 +38,20 @@ from views.shared import (
 
 def client_dashboard(user):
     # ?profesional=ID abre directamente el perfil de ese profesional
-    apply_deeplink("client_navigation", "🔎 Buscar profesionales", "_client_prev_menu")
+    apply_deeplink("client_navigation", "Buscar profesionales", "_client_prev_menu")
 
     options = pantallas_visibles("cliente", [
-        "🏠 Inicio",
-        "🔎 Buscar profesionales",
-        "📋 Mis solicitudes",
-        "🛠️ Mis reclamos",
-        "🔔 Notificaciones",
-        "👤 Mi perfil",
-        "ℹ️ Quiénes somos",
+        "Inicio",
+        "Buscar profesionales",
+        "Mis solicitudes",
+        "Mis reclamos",
+        "Notificaciones",
+        "Mi perfil",
+        "Quiénes somos",
     ])
     badges = {}
-    if "🔔 Notificaciones" in options:
-        badges["🔔 Notificaciones"] = api_client.unread_notifications()
+    if "Notificaciones" in options:
+        badges["Notificaciones"] = api_client.unread_notifications()
 
     menu = nav_bar("client_navigation", options, badges=badges)
 
@@ -68,25 +68,25 @@ def client_dashboard(user):
         st.session_state.pop(PROFILE_FOCUS_KEY, None)
         st.session_state["_client_prev_menu"] = menu
 
-    if menu == "🏠 Inicio":
+    if menu == "Inicio":
         client_home()
 
-    elif menu == "🔎 Buscar profesionales":
+    elif menu == "Buscar profesionales":
         client_search(user)
 
-    elif menu == "📋 Mis solicitudes":
+    elif menu == "Mis solicitudes":
         client_requests(user)
 
-    elif menu == "🛠️ Mis reclamos":
+    elif menu == "Mis reclamos":
         client_claims(user)
 
-    elif menu == "🔔 Notificaciones":
+    elif menu == "Notificaciones":
         notifications_page(user)
 
-    elif menu == "👤 Mi perfil":
+    elif menu == "Mi perfil":
         user_profile_page(user)
 
-    elif menu == "ℹ️ Quiénes somos":
+    elif menu == "Quiénes somos":
         about_page()
 
 
@@ -95,7 +95,7 @@ def client_home():
         "cliente",
         "client_navigation",
         "_client_prev_menu",
-        "🔎 Buscar profesionales",
+        "Buscar profesionales",
         show_hero=False,
     )
 
@@ -109,7 +109,7 @@ def _show_selected_profile(user):
     if not selected:
         return False
 
-    if st.button("← Volver a la lista de profesionales", key="back_from_profile"):
+    if st.button("Volver a la lista de profesionales", key="back_from_profile", icon=":material/arrow_back:"):
         close_professional()
         st.rerun()
 
@@ -157,7 +157,7 @@ def client_search(user):
 
     anonymous = user is None
 
-    section("🔎 Buscar profesionales")
+    section("Buscar profesionales")
 
     text = st.text_input(
         "Buscar por palabra clave",
@@ -253,7 +253,7 @@ def client_search(user):
             title = "No encontramos profesionales con esos filtros"
             hint = "Prueba ampliando la comuna o cambiando el oficio o la especialidad."
 
-        empty_state("🔍", title, hint)  # empty_state escapa el texto
+        empty_state("", title, hint)  # empty_state escapa el texto
 
         if text or filters_on:
             st.button("Limpiar búsqueda", key="search_clear", on_click=_clear_search)
@@ -264,7 +264,7 @@ def client_search(user):
 
 def client_requests(user):
     """Historias 010 a 013: solicitudes del cliente (GET /api/requests/)."""
-    section("📋 Mis solicitudes")
+    section("Mis solicitudes")
 
     try:
         requests = requests_api.list_requests()
@@ -276,7 +276,7 @@ def client_requests(user):
 
     if not requests:
         empty_state(
-            "📋",
+            "",
             "Todavía no tienes solicitudes",
             "Busca un profesional y envía tu primera solicitud de visita.",
         )
@@ -337,7 +337,7 @@ def _client_request_card(user, request, claims, tickets):
 
         if raw == "PENDING":
             st.caption(
-                "⏳ Esperando la respuesta del profesional"
+                "Esperando la respuesta del profesional"
                 + (f" · vence el {request['expires_at']}" if request["expires_at"] else "")
             )
 
@@ -362,7 +362,7 @@ def _client_request_card(user, request, claims, tickets):
         # ---------- Confirmar finalización (ambas partes) ----------
         if raw in ("ACCEPTED", "PROFESSIONAL_FINISHED"):
             if request["client_confirmed"]:
-                st.info("✓ Ya confirmaste la finalización. Falta la confirmación del profesional.")
+                st.info("Ya confirmaste la finalización. Falta la confirmación del profesional.")
             else:
                 if request["professional_confirmed"]:
                     st.info("El profesional informó que terminó el servicio. Falta tu confirmación.")
@@ -375,7 +375,7 @@ def _client_request_card(user, request, claims, tickets):
 
         # ---------- Aceptada: el servicio se paga directo al profesional ----------
         if raw == "ACCEPTED":
-            st.caption(f"💰 {FEE_NOTE}")
+            st.caption(f"{FEE_NOTE}")
 
         # ---------- Finalizada: evaluar y posventa ----------
         if raw == "COMPLETED":
@@ -411,7 +411,7 @@ def _cancel_flow(request):
         return
 
     st.warning(
-        "⚠️ **¿Estás seguro de que quieres cancelar la hora?** "
+        "**¿Estás seguro de que quieres cancelar la hora?** "
         "El profesional será informado y la solicitud quedará cancelada. "
         "Esta acción no se puede deshacer."
     )
@@ -435,10 +435,10 @@ def _rating_block(request):
     rated = st.session_state.setdefault("_rated_visits", set())
 
     if rid in rated:
-        st.success("✓ Ya evaluaste este servicio. ¡Gracias!")
+        st.success("Ya evaluaste este servicio. ¡Gracias!")
         return
 
-    with st.expander("⭐ Evaluar el servicio"):
+    with st.expander("Evaluar el servicio"):
         c1, c2, c3 = st.columns(3)
         quality = c1.slider("Calidad", 1, 5, 5, key=f"rate_quality_{rid}")
         punctuality = c2.slider("Puntualidad", 1, 5, 5, key=f"rate_punctuality_{rid}")
@@ -465,10 +465,10 @@ def _claim_block(request, claim):
     rid = request["id"]
 
     if claim:
-        st.info(f"Abriste el reclamo #{claim['id']} ({claim['status']}). Síguelo en «🛠️ Mis reclamos».")
+        st.info(f"Abriste el reclamo #{claim['id']} ({claim['status']}). Síguelo en «Mis reclamos».")
         return
 
-    with st.expander("🛠️ Abrir un reclamo de posventa"):
+    with st.expander("Abrir un reclamo de posventa"):
         description = st.text_area(
             "¿Qué problema tuviste con el servicio?",
             max_chars=MAX_TEXTO,
@@ -492,14 +492,14 @@ NEW_TICKET_KEY = "_client_new_ticket"
 
 def _ticket_created(ticket):
     """Tras abrir un ticket desde una solicitud: lleva al cliente a «Mis reclamos», donde lo ve."""
-    st.session_state["client_navigation"] = "🛠️ Mis reclamos"
+    st.session_state["client_navigation"] = "Mis reclamos"
     st.session_state[NEW_TICKET_KEY] = ticket.get("id")
     return f"Ticket #{ticket.get('id')} enviado a soporte (solicitud #{ticket.get('visit')})."
 
 
 def _go_to_requests():
     # Callback: vuelve a «Mis solicitudes» desde un ticket o un reclamo
-    st.session_state["client_navigation"] = "📋 Mis solicitudes"
+    st.session_state["client_navigation"] = "Mis solicitudes"
 
 
 def _client_tickets():
@@ -514,14 +514,14 @@ def _client_tickets():
         return
 
     new_id = st.session_state.pop(NEW_TICKET_KEY, None)
-    st.markdown("#### 💬 Tickets de soporte")
+    st.markdown("#### Tickets de soporte")
     for ticket in tickets:
         tid = ticket.get("id")
         with st.container(border=True, key=f"client_ticket_{tid}"):
             top = st.columns([4, 1])
             with top[0]:
                 st.markdown(f"**Ticket #{tid} · {ticket.get('subject') or ''}**"
-                            + ("  ·  🆕 recién enviado" if tid == new_id else ""))
+                            + ("  ·  recién enviado" if tid == new_id else ""))
                 st.caption(f"Solicitud #{ticket.get('visit')} · {_when(ticket.get('created_at'))}")
             with top[1]:
                 status_badge(api_client.ESTADOS_TICKET.get(ticket.get("status"), ticket.get("status")))
@@ -536,7 +536,7 @@ def client_claims(user):
     """Historia 009: reclamos del cliente (GET /api/claims/) y escalar a Overol. También muestra
     sus tickets de soporte (GET /api/tickets/): se abren desde cualquier solicitud, mientras que
     un reclamo solo se puede abrir sobre un servicio finalizado."""
-    section("🛠️ Mis reclamos")
+    section("Mis reclamos")
 
     _client_tickets()
 
@@ -546,9 +546,9 @@ def client_claims(user):
         st.error(f"No se pudieron cargar tus reclamos. {error}")
         return
 
-    st.markdown("#### 🛠️ Reclamos de posventa")
+    st.markdown("#### Reclamos de posventa")
     if not claims:
-        empty_state("🛠️", "No tienes reclamos registrados", "Si un servicio no salió bien, puedes abrir un reclamo desde «Mis solicitudes».")
+        empty_state("", "No tienes reclamos registrados", "Si un servicio no salió bien, puedes abrir un reclamo desde «Mis solicitudes».")
         return
 
     for claim in claims:

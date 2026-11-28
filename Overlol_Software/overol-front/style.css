@@ -912,6 +912,15 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * {
     color: #FFFFFF; font-size: 22px; font-weight: 800;
     box-shadow: 0 3px 10px rgba(17,24,39,.15);
 }
+/* Avatar del profesional anónimo (ui.components.AVATAR_ANONIMO): silueta con el color del texto */
+.avatar-anon {
+    display: block;
+    width: 55%;
+    height: 55%;
+    background-color: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5Z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
 .pro-card-body h3 { margin: 0; font-size: 18px; }
 .pro-headline { color: var(--slate); font-weight: 600; font-size: 14px; margin-bottom: 2px; }
 

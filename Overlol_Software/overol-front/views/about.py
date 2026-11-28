@@ -15,29 +15,29 @@ def about_page():
         "que necesitan un servicio para el hogar y profesionales que lo ofrecen.",
     )
 
-    section("🎯 El problema que resolvemos")
+    section("El problema que resolvemos")
 
     left, right = st.columns(2)
 
     with left:
         st.markdown(
-            """<div class="card"><h3>🏠 Para quienes necesitan un servicio</h3><div class="muted">Cuando algo falla en casa, no siempre es fácil encontrar a alguien calificado y de confianza. Eso lleva a contrataciones poco informadas, trabajos mal terminados o cobros excesivos.</div></div>""",
+            """<div class="card"><h3>Para quienes necesitan un servicio</h3><div class="muted">Cuando algo falla en casa, no siempre es fácil encontrar a alguien calificado y de confianza. Eso lleva a contrataciones poco informadas, trabajos mal terminados o cobros excesivos.</div></div>""",
             unsafe_allow_html=True,
         )
 
     with right:
         st.markdown(
-            """<div class="card"><h3>🛠️ Para quienes ofrecen su oficio</h3><div class="muted">Muchos profesionales independientes solo cuentan con canales informales para conseguir clientes, lo que los lleva a trabajos mal remunerados o a depender de intermediarios.</div></div>""",
+            """<div class="card"><h3>Para quienes ofrecen su oficio</h3><div class="muted">Muchos profesionales independientes solo cuentan con canales informales para conseguir clientes, lo que los lleva a trabajos mal remunerados o a depender de intermediarios.</div></div>""",
             unsafe_allow_html=True,
         )
 
-    section("💡 Nuestra propuesta")
+    section("Nuestra propuesta")
 
     cols = st.columns(3)
     pillars = [
-        ("🔎", "Buscar y comparar", "Encuentra profesionales por oficio, especialidad y zona de cobertura, con su experiencia y valoraciones a la vista."),
-        ("✅", "Confianza", "Los profesionales acreditan su identidad y cada oficio tiene su propia valoración, construida con opiniones reales."),
-        ("🤝", "Contacto directo", "Cuando el profesional acepta tu solicitud, ambos pueden coordinar el servicio directamente."),
+        ("", "Buscar y comparar", "Encuentra profesionales por oficio, especialidad y zona de cobertura, con su experiencia y valoraciones a la vista."),
+        ("", "Confianza", "Los profesionales acreditan su identidad y cada oficio tiene su propia valoración, construida con opiniones reales."),
+        ("", "Contacto directo", "Cuando el profesional acepta tu solicitud, ambos pueden coordinar el servicio directamente."),
     ]
     for col, (icon, title, text) in zip(cols, pillars):
         with col:
@@ -46,7 +46,7 @@ def about_page():
                 unsafe_allow_html=True,
             )
 
-    section("👥 Nuestro equipo")
+    section("Nuestro equipo")
 
     cols = st.columns(len(EQUIPO))
     for col, (name, role, description) in zip(cols, EQUIPO):

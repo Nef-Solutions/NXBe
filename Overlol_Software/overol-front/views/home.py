@@ -51,16 +51,16 @@ def home_page(role, nav_key, prev_key, search_target, show_hero=True):
         for col, (icon, label, value) in zip(
             cols,
             [
-                ("👷", "Profesionales verificados", len(professionals)),
-                ("🧰", "Oficios disponibles", len(trades)),
-                ("📍", "Comunas con cobertura", len(communes)),
+                ("", "Profesionales verificados", len(professionals)),
+                ("", "Oficios disponibles", len(trades)),
+                ("", "Comunas con cobertura", len(communes)),
             ],
         ):
             with col:
                 metric_card(value, label, icon)
 
     # ---------------- Categorías ----------------
-    section("🧰 ¿Qué necesitas arreglar?")
+    section("¿Qué necesitas arreglar?")
     st.caption("Elige un oficio para ver a los profesionales disponibles.")
     category_buttons(nav_key, search_target)
 
@@ -79,7 +79,7 @@ def home_page(role, nav_key, prev_key, search_target, show_hero=True):
     featured = sorted(professionals, key=lambda p: catalog_api.rating(p)[1], reverse=True)[:3]
 
     if featured:
-        section("⭐ Profesionales destacados")
+        section("Profesionales destacados")
 
         with st.container(key=f"pro_grid_home_{nav_key}"):
             cols = st.columns(3)

@@ -10,7 +10,7 @@ pro = backend.professional(PRO)
 
 
 def profile(email=PRO):
-    return new_app(front, email, professional_navigation="👤 Mi perfil")
+    return new_app(front, email, professional_navigation="Mi perfil")
 
 
 def last_body(method, prefix):
@@ -66,22 +66,22 @@ at.button(key=f"trade_off_{new_tid}").click().run()
 check(calls("DELETE", f"/professionals/me/trades/{new_tid}/") and not next(t for t in pro["trades"] if t["id"] == new_tid)["is_active"],
       "desactiva un oficio (DELETE)")
 at = profile()
-check("⛔ desactivado" in md(at) and "no permite reactivar" in texts(at), "lo muestra desactivado (sin reactivar: no hay endpoint)")
-cat = new_app(front, CLIENTE, client_navigation="🔎 Buscar profesionales")
+check("desactivado" in md(at) and "no permite reactivar" in texts(at), "lo muestra desactivado (sin reactivar: no hay endpoint)")
+cat = new_app(front, CLIENTE, client_navigation="Buscar profesionales")
 cat.selectbox(key="search_trade").select("Electricidad").run()
 check(pro["id"] not in card_ids(cat), "el oficio desactivado ya no aparece en el catálogo")
 
 # ---------- Centro de desarrollo profesional ----------
-at = new_app(front, PRO, professional_navigation="🎓 Desarrollo profesional")
+at = new_app(front, PRO, professional_navigation="Desarrollo profesional")
 check(not at.exception and calls("GET", "/professional-center/content/") and "Tributario" in md(at) and "Seguridad" in md(at),
       "lista los contenidos por módulo")
 check(any("Trabajo seguro en altura" in m.value for m in at.markdown) and len(at.get("link_button")) == 3,
       "cada contenido tiene su enlace")
 at.button(key="content_done_2").click().run()
-check(last_body("POST", "/professional-center/progress/") == {"content": 2} and "✅ completado" in md(at),
+check(last_body("POST", "/professional-center/progress/") == {"content": 2} and "completado" in md(at),
       "marca un contenido como completado (POST /progress/)")
-at = new_app(front, PRO, professional_navigation="🎓 Desarrollo profesional")
+at = new_app(front, PRO, professional_navigation="Desarrollo profesional")
 at.button(key="content_done_2").click().run()
-check(not at.exception and "✅ completado" in md(at), "en otra sesión, el 400 «ya registrado» lo deja como completado")
+check(not at.exception and "completado" in md(at), "en otra sesión, el 400 «ya registrado» lo deja como completado")
 
 terminar()

@@ -32,9 +32,9 @@ MINUTOS_BLOQUEO = 5
 # OVEROL_MODO_DEMO=1 (core.config.modo_demo); en producción no aparecen en ninguna pantalla.
 DEMO_PASSWORD = "OverolDemo123!"
 DEMO_USERS = [
-    ("🏠 Cliente", "cliente1@demo.overol.cl", "demo_cliente"),
-    ("🛠️ Profesional", "profesional1@demo.overol.cl", "demo_profesional"),
-    ("🛡️ Administrador", "admin@demo.overol.cl", "demo_admin"),
+    ("Cliente", "cliente1@demo.overol.cl", "demo_cliente"),
+    ("Profesional", "profesional1@demo.overol.cl", "demo_profesional"),
+    ("Administrador", "admin@demo.overol.cl", "demo_admin"),
 ]
 
 
@@ -86,7 +86,7 @@ def _demo_accounts():
             )
 
     st.code(
-        "\n".join(f"{label.split(' ', 1)[1]:<15}{demo_email}" for label, demo_email, _ in DEMO_USERS)
+        "\n".join(f"{label:<15}{demo_email}" for label, demo_email, _ in DEMO_USERS)
         + f"\nContraseña     {DEMO_PASSWORD}"
     )
 
@@ -116,7 +116,7 @@ def login_screen():
             st.session_state.pop(key, None)
 
     login_tab, register_tab = st.tabs(
-        ["🔑 Iniciar sesión", "📝 Crear cuenta"]
+        ["Iniciar sesión", "Crear cuenta"]
     )
 
     with login_tab:

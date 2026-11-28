@@ -39,20 +39,20 @@ def _state_chart(counts):
 
 def admin_dashboard(user):
     options = pantallas_visibles("admin", [
-        "📊 Indicadores",
-        "🪪 Verificación",
-        "👥 Usuarios",
-        "⭐ Moderación",
-        "🛠️ Reclamos",
-        "🎓 Contenidos",
-        "📜 Trazabilidad",
-        "💬 Soporte",
-        "ℹ️ Quiénes somos",
+        "Indicadores",
+        "Verificación",
+        "Usuarios",
+        "Moderación",
+        "Reclamos",
+        "Contenidos",
+        "Trazabilidad",
+        "Soporte",
+        "Quiénes somos",
     ])
     badges = {}
     try:
-        badges["💬 Soporte"] = sum(1 for t in api_client.list_tickets() if t.get("status") != "RESOLVED")
-        badges["🛠️ Reclamos"] = sum(1 for c in requests_api.list_claims() if c["raw_status"] == "ESCALATED")
+        badges["Soporte"] = sum(1 for t in api_client.list_tickets() if t.get("status") != "RESOLVED")
+        badges["Reclamos"] = sum(1 for c in requests_api.list_claims() if c["raw_status"] == "ESCALATED")
     except api_client.ApiError:
         pass
 
@@ -70,27 +70,27 @@ def admin_dashboard(user):
 
     # «Mi perfil», «Editar datos» y «Cambiar contraseña» del menú lateral (misma pantalla del resto)
     if st.session_state.get(PROFILE_FOCUS_KEY):
-        st.button("← Volver al panel", key="admin_account_back", on_click=st.session_state.pop,
+        st.button("Volver al panel", key="admin_account_back", icon=":material/arrow_back:", on_click=st.session_state.pop,
                   args=(PROFILE_FOCUS_KEY, None))
         user_profile_page(user)
         return
 
-    if menu == "📊 Indicadores":
+    if menu == "Indicadores":
         admin_summary()
 
-    elif menu == "🪪 Verificación":
+    elif menu == "Verificación":
         admin_verification(user)
 
-    elif menu == "👥 Usuarios":
+    elif menu == "Usuarios":
         admin_users(user)
 
-    elif menu == "🛠️ Reclamos":
+    elif menu == "Reclamos":
         admin_claims(user)
 
-    elif menu == "💬 Soporte":
+    elif menu == "Soporte":
         admin_support(user)
 
-    elif menu == "ℹ️ Quiénes somos":
+    elif menu == "Quiénes somos":
         about_page()
 
 
@@ -103,7 +103,7 @@ def _django_admin_note(what):
 
 def admin_summary():
     """Indicadores con lo que el backend entrega al admin: reclamos y tickets (todos)."""
-    section("📊 Indicadores de la plataforma")
+    section("Indicadores de la plataforma")
 
     try:
         claims = requests_api.list_claims()
@@ -117,10 +117,10 @@ def admin_summary():
 
     cols = st.columns(4)
     for col, (icon, label, value) in zip(cols, [
-        ("🛠️", "Reclamos", len(claims)),
-        ("⚖️", "En mediación", claim_states.get("En mediación", 0)),
-        ("💬", "Tickets", len(tickets)),
-        ("📭", "Tickets abiertos", sum(v for k, v in ticket_states.items() if k != "Resuelto")),
+        ("", "Reclamos", len(claims)),
+        ("", "En mediación", claim_states.get("En mediación", 0)),
+        ("", "Tickets", len(tickets)),
+        ("", "Tickets abiertos", sum(v for k, v in ticket_states.items() if k != "Resuelto")),
     ]):
         with col:
             metric_card(value, label, icon)
@@ -144,7 +144,7 @@ def admin_summary():
 
 def admin_verification(user):
     """Verificación de identidad: ver la cédula y aprobar o rechazar con motivo."""
-    section("🪪 Verificación de profesionales")
+    section("Verificación de profesionales")
     st.info(
         "El backend todavía no entrega la lista de verificaciones pendientes. Escribe el **id del perfil "
         "profesional** (lo ves en `/admin/` → Professional profiles) para revisar sus documentos."
@@ -185,9 +185,9 @@ def admin_verification(user):
         key=f"verif_reason_{pid}",
     )
     a1, a2 = st.columns(2)
-    if a1.button("✓ Aprobar verificación", type="primary", key=f"admin_approve_{pid}"):
+    if a1.button("Aprobar verificación", type="primary", key=f"admin_approve_{pid}", icon=":material/check:"):
         _decide(pid, "approve", reason)
-    if a2.button("✕ Rechazar verificación", key=f"admin_reject_{pid}"):
+    if a2.button("Rechazar verificación", key=f"admin_reject_{pid}", icon=":material/close:"):
         if not reason.strip():
             st.warning("Escribe el motivo del rechazo.")
         else:
@@ -211,7 +211,7 @@ def _decide(pid, decision, reason):
 
 def admin_users(user):
     """Cambiar el estado de una cuenta (POST /auth/admin/accounts/{id}/status/) con motivo."""
-    section("👥 Estado de cuentas")
+    section("Estado de cuentas")
     st.info(
         "El backend todavía no entrega el listado de usuarios. Escribe el **id del usuario** "
         "(lo ves en `/admin/` → Users) para cambiar el estado de su cuenta."
@@ -258,7 +258,7 @@ def admin_users(user):
 
 def admin_claims(user):
     """Reclamos de posventa (GET /api/claims/: todos) y resolución con mediación."""
-    section("🛠️ Reclamos y mediación")
+    section("Reclamos y mediación")
 
     try:
         claims = requests_api.list_claims()
@@ -267,7 +267,7 @@ def admin_claims(user):
         return
 
     if not claims:
-        empty_state("🛠️", "No existen reclamos", "Aquí aparecerán los reclamos de posventa de los clientes.")
+        empty_state("", "No existen reclamos", "Aquí aparecerán los reclamos de posventa de los clientes.")
         return
 
     for claim in claims:
@@ -303,7 +303,7 @@ def admin_claims(user):
 
 def admin_support(user):
     """Bandeja de soporte (GET /api/tickets/?status=) y respuesta (POST .../resolve/)."""
-    section("💬 Bandeja de soporte")
+    section("Bandeja de soporte")
 
     labels = {"Abiertos": "OPEN", "En revisión": "IN_REVIEW", "Resueltos": "RESOLVED", "Todos": None}
     chosen = st.radio("Mostrar", list(labels), horizontal=True, key="support_filter")
@@ -315,7 +315,7 @@ def admin_support(user):
         return
 
     if not tickets:
-        empty_state("💬", "No hay tickets", "Cuando un usuario abra un ticket desde una solicitud, aparecerá aquí.")
+        empty_state("", "No hay tickets", "Cuando un usuario abra un ticket desde una solicitud, aparecerá aquí.")
         return
 
     for ticket in tickets:

@@ -17,16 +17,16 @@ ADDRESS = backend.by_email(CLIENTE)["address"]
 
 def profile(pro_email):
     pid = backend.professional(pro_email)["id"]
-    return new_app(front, CLIENTE, client_navigation="🔎 Buscar profesionales", _client_prev_menu="🔎 Buscar profesionales",
+    return new_app(front, CLIENTE, client_navigation="Buscar profesionales", _client_prev_menu="Buscar profesionales",
                    selected_professional=pid), pid
 
 
 def client_requests():
-    return new_app(front, CLIENTE, client_navigation="📋 Mis solicitudes")
+    return new_app(front, CLIENTE, client_navigation="Mis solicitudes")
 
 
 def pro_requests(email=PRO):
-    return new_app(front, email, professional_navigation="📋 Solicitudes")
+    return new_app(front, email, professional_navigation="Solicitudes")
 
 
 def status(vid):
@@ -198,7 +198,7 @@ at = pro_requests(PRO3)
 check(any(t.label.startswith("Rechazadas / Canceladas / Vencidas (2)") for t in at.tabs), "pestaña de cerradas del profesional")
 
 # ---------- Perfil del cliente: cifras desde /requests/ ----------
-at = new_app(front, CLIENTE, client_navigation="👤 Mi perfil")
+at = new_app(front, CLIENTE, client_navigation="Mi perfil")
 total = sum(1 for v in backend.visits.values() if v["client"] == backend.by_email(CLIENTE)["id"])
 check(f'pstat-n">{total}<' in md(at), f"Mi perfil: {total} solicitudes")
 
