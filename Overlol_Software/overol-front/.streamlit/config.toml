@@ -2,10 +2,11 @@
 # Esto elimina la necesidad de forzar colores con !important en el CSS.
 [theme]
 base = "light"
-primaryColor = "#F59E0B"
-backgroundColor = "#F6F7F9"
+# Colores alineados con los tokens de style.css (sistema de diseño)
+primaryColor = "#D97706"
+backgroundColor = "#F8FAFC"
 secondaryBackgroundColor = "#FFFFFF"
-textColor = "#111827"
+textColor = "#0F172A"
 # Borde de campos, selectores, fecha, números, expanders y contenedores: gris azulado con
 # contraste 3,6:1 sobre blanco (antes casi blanco); el foco sigue usando primaryColor.
 borderColor = "#7C8899"
