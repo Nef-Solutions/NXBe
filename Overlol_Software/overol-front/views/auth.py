@@ -67,28 +67,29 @@ REGISTER_KEYS = [
 
 
 def _demo_accounts():
-    """Botones y listado de las cuentas de demostración (solo con OVEROL_MODO_DEMO=1)."""
-    st.markdown("---")
-    st.caption(
-        "Usuarios de demostración del backend (`python manage.py seed_demo`): "
-        "elige uno y pulsa «Ingresar»."
-    )
+    """Botones y listado de las cuentas de demostración (solo con OVEROL_MODO_DEMO=1), en un
+    desplegable cerrado para que no compitan con el formulario."""
+    with st.expander("Cuentas de demostración", icon=":material/science:"):
+        st.caption(
+            "Usuarios de demostración del backend (`python manage.py seed_demo`): "
+            "elige uno y pulsa «Ingresar»."
+        )
 
-    cols = st.columns(len(DEMO_USERS))
-    for col, (label, demo_email, key) in zip(cols, DEMO_USERS):
-        with col:
-            st.button(
-                label,
-                key=key,
-                use_container_width=True,
-                on_click=_fill_demo,
-                args=(demo_email, DEMO_PASSWORD),
-            )
+        cols = st.columns(len(DEMO_USERS))
+        for col, (label, demo_email, key) in zip(cols, DEMO_USERS):
+            with col:
+                st.button(
+                    label,
+                    key=key,
+                    use_container_width=True,
+                    on_click=_fill_demo,
+                    args=(demo_email, DEMO_PASSWORD),
+                )
 
-    st.code(
-        "\n".join(f"{label:<15}{demo_email}" for label, demo_email, _ in DEMO_USERS)
-        + f"\nContraseña     {DEMO_PASSWORD}"
-    )
+        st.code(
+            "\n".join(f"{label:<15}{demo_email}" for label, demo_email, _ in DEMO_USERS)
+            + f"\nContraseña     {DEMO_PASSWORD}"
+        )
 
 
 def _fill_demo(email, password):
@@ -102,8 +103,8 @@ def login_screen():
         """
         <div class="login-head">
             <div class="logo">🦺 OVEROL</div>
-            <h1>Conecta con profesionales</h1>
-            <p>Plataforma de servicios para el hogar.</p>
+            <h1>Te damos la bienvenida</h1>
+            <p>Ingresa a tu cuenta o crea una nueva para solicitar visitas u ofrecer tus servicios.</p>
         </div>
         """,
         unsafe_allow_html=True,

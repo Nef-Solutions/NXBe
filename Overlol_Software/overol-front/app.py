@@ -169,14 +169,14 @@ elif not st.session_state.authenticated:
     if payments.pending_return():
         st.info("Volviste de Webpay. Inicia sesión para ver el resultado de tu pago.")
 
-    login_screen()
+    # Ingreso y registro centrados, con ancho máximo (estilo «st-key-auth_card»)
+    with st.container(key="auth_card"):
+        login_screen()
 
-    st.markdown("---")
-
-    security_note(
-        "Las cuentas se validan en el backend de Overol mediante tokens JWT. "
-        "Los tokens nunca se guardan en el navegador."
-    )
+        security_note(
+            "La sesión se valida en el servidor de Overol. "
+            "Tu contraseña y tus credenciales nunca se guardan en el navegador."
+        )
 
 else:
     user = _session_user

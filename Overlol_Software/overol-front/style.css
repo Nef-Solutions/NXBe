@@ -1027,6 +1027,16 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5Z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
+/* Ingreso y registro: bloque centrado con ancho máximo (app.py, «auth_card») */
+.st-key-auth_card {
+    max-width: 580px;
+    width: 100% !important;
+    margin: 0 auto;
+}
+.st-key-auth_card [data-testid="stTabs"] [role="tablist"] { justify-content: center; }
+.st-key-auth_card h3 { text-align: left; }
+.st-key-auth_card .security-box { margin-top: var(--s-3); }
+
 /* Ingreso y registro */
 .login-head { text-align: center; margin: var(--s-4) 0 var(--s-3); }
 .login-head h1 { color: var(--n-900); font-family: var(--font-head); font-size: var(--fs-3xl); font-weight: 800; margin: var(--s-1) 0; letter-spacing: -.02em; }
