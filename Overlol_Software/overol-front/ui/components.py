@@ -112,6 +112,36 @@ def status_badge(status):
     )
 
 
+# Ciclo de una solicitud (estados del backend) y finales anticipados
+LINEA_TIEMPO = [
+    ("PENDING", "Enviada"),
+    ("ACCEPTED", "Aceptada"),
+    ("PROFESSIONAL_FINISHED", "Trabajo realizado"),
+    ("COMPLETED", "Finalizada"),
+]
+FINALES = {"REJECTED": "Rechazada", "CANCELLED": "Cancelada", "EXPIRED": "Vencida", "FORCED_CLOSED": "Cerrada por Overol"}
+
+
+def status_timeline(raw_status):
+    """Pasos del servicio con el actual destacado. Cada paso tiene texto (no depende del color)."""
+    if raw_status in FINALES:
+        steps = [("Enviada", "done"), (FINALES[raw_status], "stop")]
+    else:
+        keys = [key for key, _ in LINEA_TIEMPO]
+        current = keys.index(raw_status) if raw_status in keys else 0
+        steps = [
+            (label, "done" if i < current or raw_status == "COMPLETED" else "current" if i == current else "todo")
+            for i, (_, label) in enumerate(LINEA_TIEMPO)
+        ]
+    current_attr = ' aria-current="step"'
+    items = "".join(
+        f'<li class="tl-{state}"{current_attr if state in ("current", "stop") else ""}>'
+        f'<span class="tl-dot"></span><span class="tl-label">{escape(label)}</span></li>'
+        for label, state in steps
+    )
+    st.markdown(_html(f'<ol class="timeline" aria-label="Estado de la solicitud">{items}</ol>'), unsafe_allow_html=True)
+
+
 def security_note(text):
     st.markdown(
         _html(

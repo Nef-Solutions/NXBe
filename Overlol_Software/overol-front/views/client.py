@@ -20,6 +20,7 @@ from ui.components import (
     notifications_page,
     section,
     status_badge,
+    status_timeline,
     support_box,
 )
 from views.about import about_page
@@ -308,6 +309,8 @@ def _client_request_card(user, request, claims, tickets):
 
         with top[1]:
             status_badge(request["status"])
+
+        status_timeline(raw)
 
         d1, d2 = st.columns(2)
 

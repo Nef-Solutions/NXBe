@@ -262,6 +262,8 @@ hr { border-color: var(--n-100) !important; }
 .stApp h1 { font-weight: 800; line-height: var(--lh-tight); }
 .stApp h2, .stApp h3 { font-weight: 800; line-height: var(--lh-snug); }
 .stApp h4 { font-weight: 700; line-height: var(--lh-snug); }
+/* Títulos de tarjetas de Streamlit («### Solicitud #N · …») a una escala más sobria */
+[data-testid="stMarkdownContainer"] h3 { font-size: 1.35rem; }
 [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { color: var(--n-500); }
 .stApp label, [data-testid="stWidgetLabel"] p { color: var(--n-700); font-weight: 600; font-size: var(--fs-sm); }
 
@@ -822,6 +824,63 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
     background: var(--amber-50);
     box-shadow: var(--sh-2);
 }
+
+/* Línea de tiempo del estado de una solicitud (ui.components.status_timeline) */
+.timeline {
+    list-style: none;
+    display: flex;
+    margin: var(--s-1) 0 var(--s-2);
+    padding: 0;
+}
+.timeline li {
+    flex: 1 1 0;
+    min-width: 0;
+    position: relative;
+    text-align: center;
+    padding-top: 24px;
+    font-size: var(--fs-xs);
+    color: var(--n-500);
+    margin: 0;
+}
+.timeline li::before {           /* tramo que une este paso con el anterior */
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: -50%;
+    width: 100%;
+    height: 2px;
+    background: var(--n-200);
+}
+.timeline li:first-child::before { display: none; }
+.tl-dot {
+    position: absolute;
+    top: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--n-0);
+    border: 2px solid var(--n-300);
+    z-index: 1;
+    box-sizing: border-box;
+}
+.tl-label { display: block; font-weight: 600; line-height: 1.3; padding: 0 2px; }
+.tl-done, .tl-current { color: var(--n-900); }
+.tl-done::before, .tl-current::before { background: var(--navy-900); }
+.tl-done .tl-dot { background: var(--navy-900); border-color: var(--navy-900); }
+.tl-done .tl-dot::after {        /* visto blanco dentro del punto */
+    content: "";
+    position: absolute;
+    left: 5px; top: 2px;
+    width: 4px; height: 8px;
+    border: solid #FFFFFF;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+.tl-current .tl-dot { background: var(--amber-500); border-color: var(--amber-600); box-shadow: 0 0 0 4px rgba(245,158,11,.25); }
+.tl-current .tl-label { font-weight: 800; }
+.tl-stop { color: var(--err-text); }
+.tl-stop .tl-dot { background: var(--err-text); border-color: var(--err-text); }
+.tl-stop .tl-label { font-weight: 800; }
 
 /* Catálogo: buscador y filtros en un panel */
 .st-key-catalog_filters {

@@ -26,6 +26,7 @@ from ui.components import (
     notifications_page,
     section,
     status_badge,
+    status_timeline,
     support_box,
 )
 from ui.profile import profile_header, profile_reviews, profile_sections
@@ -193,6 +194,8 @@ def _request_card(user, request, tickets):
 
         with top[1]:
             status_badge(request["status"])
+
+        status_timeline(raw)
 
         d1, d2 = st.columns(2)
 
