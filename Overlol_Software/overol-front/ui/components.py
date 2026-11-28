@@ -70,16 +70,29 @@ def show_flash():
 # Bloques visuales
 # ------------------------------------------------------------
 
-def hero(title, text):
+def hero(title, text, eyebrow="", highlight=""):
+    """Bloque principal oscuro. `eyebrow`: antetítulo corto; `highlight`: final del título en ámbar."""
+    eyebrow_html = f'<div class="eyebrow">{escape(eyebrow)}</div>' if eyebrow else ""
+    highlight_html = f" <em>{escape(highlight)}</em>" if highlight else ""
     st.markdown(
         _html(
             f"""
             <div class="hero">
-                <h1>{escape(title)}</h1>
+                {eyebrow_html}
+                <h1>{escape(title)}{highlight_html}</h1>
                 <p>{escape(text)}</p>
             </div>
             """
         ),
+        unsafe_allow_html=True,
+    )
+
+
+def page_header(title, text=""):
+    """Encabezado compacto de un panel (en vez de repetir el bloque grande en cada sección)."""
+    text_html = f"<p>{escape(text)}</p>" if text else ""
+    st.markdown(
+        _html(f'<div class="page-header"><h1>{escape(title)}</h1>{text_html}</div>'),
         unsafe_allow_html=True,
     )
 

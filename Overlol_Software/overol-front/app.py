@@ -220,8 +220,9 @@ st.divider()
 st.markdown(
     """
     <div class="overol-footer">
-        OVEROL · Proyecto de Título · Equipo NXBe<br>
-        Prototipo funcional para demostración de requisitos
+        <div class="footer-brand">OVEROL</div>
+        <div>Profesionales de oficios para el hogar · Contacto directo, sin comisión por trabajo</div>
+        <div class="footer-small">Proyecto de Título · Equipo NXBe · Prototipo funcional para demostración</div>
     </div>
     """,
     unsafe_allow_html=True,

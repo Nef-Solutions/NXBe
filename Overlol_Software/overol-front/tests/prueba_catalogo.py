@@ -124,7 +124,7 @@ check(not at.exception and len(OFICIOS_PORTADA) == 54 and len(trade_buttons) == 
 check(not any(b.key.split("_", 3)[-1] in OFICIOS_EXCLUIDOS for b in trade_buttons)
       and "Cuidado de personas y mascotas" not in md(at),
       "portada: sin los oficios retirados ni la categoría que quedó vacía")
-check(all(f"{title} <span>({len(oficios)})</span>" in md(at) for title, oficios in GRUPOS_OFICIOS),
+check(all(f"{title} <span>{len(oficios)} oficios</span>" in md(at) for title, oficios in GRUPOS_OFICIOS),
       f"portada: los oficios van agrupados en {len(GRUPOS_OFICIOS)} categorías con su cantidad")
 labels = {b.label for b in trade_buttons}
 check({"Instalador de malla anticaída", "Impermeabilizador", "Papel mural",

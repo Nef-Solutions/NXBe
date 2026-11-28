@@ -289,22 +289,23 @@ def category_buttons(nav_key, target):
     lleva al catálogo filtrado por ese oficio (nombre del backend). Estilo en style.css
     («st-key-cat_grid_»): una grilla que se acomoda sola al ancho de la pantalla."""
     for g, (title, oficios) in enumerate(GRUPOS_OFICIOS):
-        st.markdown(
-            f'<div class="cat-group-title">{escape(title)} <span>({len(oficios)})</span></div>',
-            unsafe_allow_html=True,
-        )
-        with st.container(key=f"cat_grid_{nav_key}_{g}"):
-            cols = st.columns(len(oficios))
+        with st.container(key=f"cat_box_{nav_key}_{g}"):
+            st.markdown(
+                f'<div class="cat-group-title">{escape(title)} <span>{len(oficios)} oficios</span></div>',
+                unsafe_allow_html=True,
+            )
+            with st.container(key=f"cat_grid_{nav_key}_{g}"):
+                cols = st.columns(len(oficios))
 
-            for col, (label, trade) in zip(cols, oficios):
-                with col:
-                    st.button(
-                        label,
-                        key=f"cat_{nav_key}_{trade}",
-                        on_click=_go_category,
-                        args=(nav_key, target, trade),
-                        use_container_width=True,
-                    )
+                for col, (label, trade) in zip(cols, oficios):
+                    with col:
+                        st.button(
+                            label,
+                            key=f"cat_{nav_key}_{trade}",
+                            on_click=_go_category,
+                            args=(nav_key, target, trade),
+                            use_container_width=True,
+                        )
 
 
 def go_login_button(key, label="Iniciar sesión o registrarme"):

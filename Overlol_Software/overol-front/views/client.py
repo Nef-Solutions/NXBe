@@ -15,7 +15,6 @@ from ui.components import (
     empty_state,
     flash,
     format_professional_card,
-    hero,
     hold_to_confirm,
     nav_bar,
     notifications_page,
@@ -55,12 +54,6 @@ def client_dashboard(user):
 
     menu = nav_bar("client_navigation", options, badges=badges)
 
-    hero(
-        "Encuentra al profesional que necesitas para tu hogar",
-        "Busca por especialidad y ubicación, revisa perfiles verificados, "
-        "solicita una visita y evalúa el servicio.",
-    )
-
     # Al cambiar de sección se descarta el perfil abierto, para que no
     # "aparezca" solo en otra pantalla.
     if st.session_state.get("_client_prev_menu") != menu:
@@ -96,7 +89,7 @@ def client_home():
         "client_navigation",
         "_client_prev_menu",
         "Buscar profesionales",
-        show_hero=False,
+        show_hero=True,
     )
 
 

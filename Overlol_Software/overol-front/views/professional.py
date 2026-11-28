@@ -21,8 +21,8 @@ from ui.components import (
     contact_box,
     empty_state,
     flash,
-    hero,
     nav_bar,
+    page_header,
     notifications_page,
     section,
     status_badge,
@@ -71,10 +71,9 @@ def professional_dashboard(user):
         st.session_state.pop(PROFILE_FOCUS_KEY, None)
         st.session_state["_pro_prev_menu"] = menu
 
-    hero(
+    page_header(
         "Panel del profesional",
-        "Gestiona solicitudes, perfil, disponibilidad, cobertura, reputación "
-        "y capacitación profesional.",
+        "Solicitudes, perfil, disponibilidad, suscripción y reputación en un solo lugar.",
     )
 
     if menu == "Solicitudes":

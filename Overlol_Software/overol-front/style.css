@@ -668,6 +668,115 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
     margin: 0;
 }
 .hero .eyebrow { color: var(--amber-500); }
+/* Deja espacio abajo para la tarjeta del buscador, que se superpone */
+.hero { padding-bottom: calc(var(--s-8) + var(--s-3)); }
+
+/* Tarjeta del buscador bajo el bloque principal (views/home.py) */
+.st-key-hero_actions {
+    position: relative;
+    z-index: 2;
+    margin: calc(-1 * (var(--s-8) + var(--s-1))) var(--s-5) var(--s-3);
+    background: var(--n-0);
+    border: var(--b-card);
+    border-radius: var(--r-lg);
+    box-shadow: var(--sh-3);
+    padding: var(--s-3);
+    gap: var(--s-1);
+    width: auto !important;          /* el 100 % de Streamlit + márgenes laterales se salía del borde */
+    box-sizing: border-box;
+}
+.st-key-hero_actions [data-testid="stForm"] { padding: 0; box-shadow: none; background: transparent; border: none; }
+.st-key-hero_actions div.stFormSubmitButton > button { min-height: 48px; font-size: var(--fs-base); }
+.st-key-hero_actions div.stFormSubmitButton p { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; }
+
+/* Encabezado compacto de los paneles (ui.components.page_header) */
+.page-header {
+    background: var(--n-0);
+    border: var(--b-card);
+    border-left: 4px solid var(--amber-500);
+    border-radius: var(--r-lg);
+    padding: var(--s-2) var(--s-3);
+    margin-bottom: var(--s-2);
+    box-shadow: var(--sh-1);
+}
+.page-header h1 { font-size: var(--fs-xl) !important; margin: 0 !important; padding: 0 !important; }
+.page-header p { color: var(--n-600); margin: var(--s-half) 0 0; font-size: var(--fs-sm); }
+
+/* Franja de confianza: 4 puntos con una marca de verificado dibujada con CSS */
+.trust-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--s-2);
+    background: var(--n-0);
+    border: var(--b-card);
+    border-radius: var(--r-lg);
+    padding: var(--s-3);
+    margin: var(--s-3) 0 var(--s-1);
+    box-shadow: var(--sh-1);
+}
+.trust-item { display: flex; gap: 12px; align-items: flex-start; }
+.trust-mark {
+    flex: 0 0 auto;
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    background: var(--navy-900);
+    position: relative;
+}
+.trust-mark::after {   /* visto: dos bordes de un rectángulo girado */
+    content: "";
+    position: absolute;
+    left: 11px; top: 7px;
+    width: 8px; height: 14px;
+    border: solid var(--amber-500);
+    border-width: 0 3px 3px 0;
+    transform: rotate(45deg);
+}
+.trust-title { font-family: var(--font-head); font-weight: 800; color: var(--n-900); font-size: var(--fs-base); line-height: 1.3; }
+.trust-text { color: var(--n-600); font-size: var(--fs-sm); line-height: 1.5; margin-top: 2px; }
+
+/* Cómo funciona: 4 pasos numerados */
+.steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: var(--s-2);
+    counter-reset: paso;
+}
+.step-card {
+    background: var(--n-0);
+    border: var(--b-card);
+    border-radius: var(--r-lg);
+    padding: var(--s-3);
+    box-shadow: var(--sh-1);
+}
+.step-card h3 { margin: 0 0 var(--s-half) !important; padding: 0 !important; font-size: var(--fs-lg) !important; }
+
+/* Oficios: una tarjeta por categoría */
+[class*="st-key-cat_box_"] {
+    background: var(--n-0);
+    border: var(--b-card);
+    border-radius: var(--r-lg);
+    padding: var(--s-2) var(--s-3) var(--s-3);
+    box-shadow: var(--sh-1);
+    margin-bottom: var(--s-1);
+}
+[class*="st-key-cat_box_"] .cat-group-title { margin-top: 0; }
+[class*="st-key-cat_box_"] [class*="st-key-cat_grid_"] div.stButton > button { box-shadow: none; background: var(--n-25); }
+[class*="st-key-cat_box_"] [class*="st-key-cat_grid_"] div.stButton > button:hover { background: var(--amber-50); }
+
+/* Llamada a la acción final: banda oscura */
+.st-key-home_cta {
+    background:
+        radial-gradient(500px 220px at 95% 0%, rgba(245,158,11,.25), rgba(245,158,11,0) 70%),
+        linear-gradient(135deg, var(--navy-950), var(--navy-800));
+    border-radius: var(--r-xl);
+    padding: var(--s-5) var(--s-5);
+    margin-top: var(--s-4);
+    box-shadow: var(--sh-3);
+}
+.st-key-home_cta h2 { color: #FFFFFF !important; margin: 0 0 var(--s-1) !important; padding: 0 !important; font-size: var(--fs-2xl) !important; }
+.st-key-home_cta .cta-band-text p { color: #CBD5E1 !important; margin: 0; max-width: 620px; }
+.st-key-home_cta .eyebrow { color: var(--amber-500); }
+.st-key-home_cta div.stButton { max-width: 320px; margin-top: var(--s-2); }
 
 /* Grilla de oficios por categoría */
 .cat-group-title {
@@ -804,11 +913,13 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
 /* Pie de página */
 .overol-footer {
     text-align: center;
-    color: var(--n-500);
-    font-size: var(--fs-xs);
+    color: var(--n-600);
+    font-size: var(--fs-sm);
     padding: var(--s-3) 0 var(--s-half) 0;
     line-height: 1.7;
 }
+.footer-brand { font-family: var(--font-head); font-weight: 800; letter-spacing: .14em; color: var(--n-900); margin-bottom: var(--s-half); }
+.footer-small { color: var(--n-500); font-size: var(--fs-xs); margin-top: var(--s-half); }
 
 /* ============================================================
    11. PERFILES
@@ -1015,7 +1126,9 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
 
 @media (max-width: 800px) {
     :root { --margen-lateral: var(--s-2); }
-    .hero { padding: var(--s-4) var(--s-3); border-radius: var(--r-lg); }
+    .hero { padding: var(--s-4) var(--s-3) calc(var(--s-8) + var(--s-3)); border-radius: var(--r-lg); }
+    .st-key-hero_actions { margin-left: var(--s-1); margin-right: var(--s-1); padding: var(--s-2); }
+    .st-key-home_cta { padding: var(--s-4) var(--s-3); }
     .hero p { font-size: var(--fs-base); }
     .navbar { flex-wrap: wrap; padding: 12px var(--s-2); }
     .profile-body { padding: 0 var(--s-2) var(--s-3) var(--s-2); }

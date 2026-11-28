@@ -14,7 +14,7 @@ import streamlit as st
 from core import api_client, requests_api
 from core.config import ADMIN_URL
 from core.constants import MAX_TEXTO, pantallas_visibles
-from ui.components import empty_state, flash, hero, metric_card, nav_bar, section, security_note, status_badge
+from ui.components import empty_state, flash, metric_card, nav_bar, page_header, section, security_note, status_badge
 from views.about import about_page
 from views.shared import PROFILE_FOCUS_KEY, user_profile_page
 
@@ -58,9 +58,9 @@ def admin_dashboard(user):
 
     menu = nav_bar("admin_navigation", options, badges=badges)
 
-    hero(
+    page_header(
         "Panel de administración",
-        "Gestiona verificaciones, cuentas, reclamos y la bandeja de soporte.",
+        "Verificaciones, cuentas, reclamos y la bandeja de soporte.",
     )
 
     # Al cambiar de sección se olvida la opción elegida en el menú lateral
