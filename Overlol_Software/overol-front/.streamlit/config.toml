@@ -13,7 +13,10 @@ textColor = "#0F172A"
 # contraste 3,6:1 sobre blanco (antes casi blanco); el foco sigue usando primaryColor.
 borderColor = "#7C8899"
 showWidgetBorder = true
-font = "sans serif"
+# Tipografías del sistema de diseño: Inter para el texto y Manrope para los títulos. Se
+# declaran aquí (además de style.css) porque Streamlit aplica la fuente del tema a cada widget.
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "Manrope:https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&display=swap"
 
 [browser]
 # Sin telemetría de Streamlit

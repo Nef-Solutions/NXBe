@@ -14,7 +14,7 @@ import streamlit as st
 from core import api_client, requests_api
 from core.config import ADMIN_URL
 from core.constants import MAX_TEXTO, pantallas_visibles
-from ui.components import empty_state, flash, metric_card, nav_bar, page_header, section, security_note, status_badge
+from ui.components import empty_state, flash, nav_bar, page_header, section, security_note, status_badge, summary_cards
 from views.about import about_page
 from views.shared import PROFILE_FOCUS_KEY, user_profile_page
 
@@ -23,18 +23,26 @@ def _state_chart(counts):
     """Barras horizontales por estado. Con Altair (labelLimit=0) las etiquetas largas, como
     «Respondido por el profesional», se leen completas; st.bar_chart las cortaba en celular."""
     data = alt.Data(values=[{"Estado": state, "Cantidad": n} for state, n in counts.items()])
-    chart = (
-        alt.Chart(data)
-        .mark_bar(color="#1B4F8A", cornerRadiusEnd=4)
-        .encode(
-            x=alt.X("Cantidad:Q", title=None, axis=alt.Axis(tickMinStep=1, format="d")),
-            y=alt.Y("Estado:N", title=None, sort="-x",
-                    axis=alt.Axis(labelLimit=0, labelPadding=8, labelFontSize=12)),
-            tooltip=[alt.Tooltip("Estado:N"), alt.Tooltip("Cantidad:Q")],
-        )
-        .properties(height=alt.Step(38), padding={"left": 8, "right": 12, "top": 4, "bottom": 4})
+    # Colores y tipografía del sistema de diseño (style.css): barras marino, texto en grises fríos
+    base = alt.Chart(data).encode(
+        y=alt.Y("Estado:N", title=None, sort="-x",
+                axis=alt.Axis(labelLimit=0, labelPadding=8, labelFontSize=12, labelColor="#334155",
+                              labelFont="Inter", domain=False, ticks=False)),
+        # Sin eje X: cada barra ya muestra su cantidad
+        x=alt.X("Cantidad:Q", title=None, axis=None),
+        tooltip=[alt.Tooltip("Estado:N"), alt.Tooltip("Cantidad:Q")],
     )
-    st.altair_chart(chart, use_container_width=True)
+    bars = base.mark_bar(color="#1B3A66", cornerRadiusEnd=6, height=22)
+    labels = base.mark_text(align="left", dx=6, color="#0F172A", font="Inter", fontWeight=700).encode(
+        text=alt.Text("Cantidad:Q", format="d"))
+    chart = (
+        (bars + labels)
+        .properties(height=alt.Step(40), padding={"left": 8, "right": 24, "top": 4, "bottom": 4})
+        .configure(background="#FFFFFF", font="Inter")
+        .configure_view(strokeWidth=0)
+    )
+    # theme=None: sin el tema de Streamlit, que en modo oscuro del navegador pinta el fondo negro
+    st.altair_chart(chart, use_container_width=True, theme=None)
 
 
 def admin_dashboard(user):
@@ -115,24 +123,21 @@ def admin_summary():
     claim_states = Counter(c["status"] for c in claims)
     ticket_states = Counter(api_client.ESTADOS_TICKET.get(t.get("status"), t.get("status")) for t in tickets)
 
-    cols = st.columns(4)
-    for col, (icon, label, value) in zip(cols, [
-        ("", "Reclamos", len(claims)),
-        ("", "En mediación", claim_states.get("En mediación", 0)),
-        ("", "Tickets", len(tickets)),
-        ("", "Tickets abiertos", sum(v for k, v in ticket_states.items() if k != "Resuelto")),
-    ]):
-        with col:
-            metric_card(value, label, icon)
+    summary_cards([
+        ("Reclamos", len(claims)),
+        ("En mediación", claim_states.get("En mediación", 0)),
+        ("Tickets", len(tickets)),
+        ("Tickets abiertos", sum(v for k, v in ticket_states.items() if k != "Resuelto")),
+    ])
 
     c1, c2 = st.columns(2)
-    with c1:
+    with c1, st.container(key="admin_chart_claims"):
         st.markdown("#### Estado de reclamos")
         if claim_states:
             _state_chart(claim_states)
         else:
             st.caption("Sin reclamos.")
-    with c2:
+    with c2, st.container(key="admin_chart_tickets"):
         st.markdown("#### Estado de tickets")
         if ticket_states:
             _state_chart(ticket_states)

@@ -264,6 +264,9 @@ hr { border-color: var(--n-100) !important; }
 .stApp h4 { font-weight: 700; line-height: var(--lh-snug); }
 /* Títulos de tarjetas de Streamlit («### Solicitud #N · …») a una escala más sobria */
 [data-testid="stMarkdownContainer"] h3 { font-size: 1.35rem; }
+/* Streamlit 1.63 aplica opacity:.6 a st.caption: el gris quedaba en ~2,4:1. Se usa el color del
+   token (n-500, 4,8:1 sobre el fondo) con opacidad completa para cumplir AA. */
+[data-testid="stCaptionContainer"] { opacity: 1; }
 [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { color: var(--n-500); }
 .stApp label, [data-testid="stWidgetLabel"] p { color: var(--n-700); font-weight: 600; font-size: var(--fs-sm); }
 
@@ -836,7 +839,8 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
 .summary-card .metric-number { font-size: var(--fs-2xl); }
 
 /* Cobertura del profesional: zona, días y horario, tarifa en tarjetas */
-[class*="st-key-cov_box_"] {
+[class*="st-key-cov_box_"],
+[class*="st-key-admin_chart_"] {
     background: var(--n-0);
     border: var(--b-card);
     border-radius: var(--r-lg);
@@ -844,7 +848,8 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
     box-shadow: var(--sh-1);
     margin-bottom: var(--s-1);
 }
-[class*="st-key-cov_box_"] h4 { margin-top: 0 !important; font-size: var(--fs-lg) !important; }
+[class*="st-key-cov_box_"] h4,
+[class*="st-key-admin_chart_"] h4 { margin-top: 0 !important; font-size: var(--fs-lg) !important; }
 
 /* Línea de tiempo del estado de una solicitud (ui.components.status_timeline) */
 .timeline {
