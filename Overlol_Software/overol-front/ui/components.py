@@ -142,6 +142,17 @@ def status_timeline(raw_status):
     st.markdown(_html(f'<ol class="timeline" aria-label="Estado de la solicitud">{items}</ol>'), unsafe_allow_html=True)
 
 
+def summary_cards(items):
+    """Tarjetas de resumen (cifra grande con etiqueta) en una grilla que se acomoda al ancho.
+    `items`: [(etiqueta, valor)]."""
+    cards = "".join(
+        f'<div class="metric-card summary-card"><div class="metric-number">{escape(str(value))}</div>'
+        f'<div class="metric-label">{escape(label)}</div></div>'
+        for label, value in items
+    )
+    st.markdown(_html(f'<div class="summary-grid">{cards}</div>'), unsafe_allow_html=True)
+
+
 def security_note(text):
     st.markdown(
         _html(

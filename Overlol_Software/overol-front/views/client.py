@@ -21,6 +21,7 @@ from ui.components import (
     section,
     status_badge,
     status_timeline,
+    summary_cards,
     support_box,
 )
 from views.about import about_page
@@ -281,6 +282,16 @@ def client_requests(user):
             "Busca un profesional y envía tu primera solicitud de visita.",
         )
         return
+
+    def count(*states):
+        return sum(1 for r in requests if r["raw_status"] in states)
+
+    summary_cards([
+        ("Pendientes de respuesta", count("PENDING")),
+        ("En curso", count("ACCEPTED", "PROFESSIONAL_FINISHED")),
+        ("Finalizadas", count("COMPLETED")),
+        ("Total de solicitudes", len(requests)),
+    ])
 
     status_filter = st.selectbox(
         "Filtrar por estado",

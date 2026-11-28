@@ -2,8 +2,10 @@
 # Esto elimina la necesidad de forzar colores con !important en el CSS.
 [theme]
 base = "light"
-# Colores alineados con los tokens de style.css (sistema de diseño)
-primaryColor = "#D97706"
+# Colores alineados con los tokens de style.css (sistema de diseño). primaryColor es el ámbar
+# oscuro (--amber-700): Streamlit lo usa de fondo con texto blanco (etiquetas del selector
+# múltiple, casillas), y con #B45309 ese texto cumple AA (5,0:1); con #D97706 no (3,2:1).
+primaryColor = "#B45309"
 backgroundColor = "#F8FAFC"
 secondaryBackgroundColor = "#FFFFFF"
 textColor = "#0F172A"

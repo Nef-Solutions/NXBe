@@ -27,6 +27,7 @@ from ui.components import (
     section,
     status_badge,
     status_timeline,
+    summary_cards,
     support_box,
 )
 from ui.profile import profile_header, profile_reviews, profile_sections
@@ -147,6 +148,13 @@ def professional_requests(user):
         "Finalizadas": ["COMPLETED"],
         "Rechazadas / Canceladas / Vencidas": ["REJECTED", "CANCELLED", "EXPIRED", "FORCED_CLOSED"],
     }
+
+    summary_cards([
+        ("Pendientes de respuesta", sum(1 for r in requests if r["raw_status"] == "PENDING")),
+        ("En curso", sum(1 for r in requests if r["raw_status"] in ("ACCEPTED", "PROFESSIONAL_FINISHED"))),
+        ("Finalizadas", sum(1 for r in requests if r["raw_status"] == "COMPLETED")),
+        ("Cerradas sin servicio", sum(1 for r in requests if r["raw_status"] in groups["Rechazadas / Canceladas / Vencidas"])),
+    ])
 
     tabs = st.tabs(
         [
@@ -318,22 +326,26 @@ def professional_coverage(user):
     if not current["work_start"] or not current["work_days"]:
         st.warning("Todavía no configuras tus días y horario: los clientes no pueden pedirte visitas hasta que lo hagas.")
 
-    st.markdown("#### Comunas donde trabajas")
-    coverage = st.multiselect(
+    zona = st.container(key="cov_box_zona")
+    horario = st.container(key="cov_box_horario")
+    tarifa = st.container(key="cov_box_tarifa")
+
+    zona.markdown("#### Zona de trabajo")
+    coverage = zona.multiselect(
         "Comunas donde realizas servicios",
         list(dict.fromkeys(COMUNAS + current["coverage_communes"])),
         default=current["coverage_communes"],
         key="cov_communes",
     )
 
-    availability = st.toggle(
+    availability = zona.toggle(
         "Disponible para recibir solicitudes",
         value=current["is_available"],
         key="cov_available",
     )
 
-    st.markdown("#### Días disponibles para trabajar")
-    days = st.multiselect(
+    horario.markdown("#### Días y horario")
+    days = horario.multiselect(
         "Días de la semana en que trabajas",
         DIAS_SEMANA,
         default=current["work_days"],
@@ -341,13 +353,12 @@ def professional_coverage(user):
         key="cov_days",
     )
 
-    st.markdown("#### Horas disponibles")
-    h1, h2 = st.columns(2)
+    h1, h2 = horario.columns(2)
     start = h1.selectbox("Desde", HORAS, index=HORAS.index(saved_start) if saved_start in HORAS else 3, key="cov_start")
     end = h2.selectbox("Hasta", HORAS, index=HORAS.index(saved_end) if saved_end in HORAS else 12, key="cov_end")
 
-    st.markdown("#### Tarifa")
-    fee = st.number_input(
+    tarifa.markdown("#### Tarifa de visita")
+    fee = tarifa.number_input(
         "Monto de la visita (CLP)",
         min_value=0,
         max_value=500000,

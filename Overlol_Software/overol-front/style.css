@@ -825,6 +825,27 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
     box-shadow: var(--sh-2);
 }
 
+/* Tarjetas de resumen de los paneles (ui.components.summary_cards) */
+.summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: var(--s-2);
+    margin: 0 0 var(--s-3);
+}
+.summary-card { padding: var(--s-2) var(--s-3); }
+.summary-card .metric-number { font-size: var(--fs-2xl); }
+
+/* Cobertura del profesional: zona, días y horario, tarifa en tarjetas */
+[class*="st-key-cov_box_"] {
+    background: var(--n-0);
+    border: var(--b-card);
+    border-radius: var(--r-lg);
+    padding: var(--s-2) var(--s-3) var(--s-3);
+    box-shadow: var(--sh-1);
+    margin-bottom: var(--s-1);
+}
+[class*="st-key-cov_box_"] h4 { margin-top: 0 !important; font-size: var(--fs-lg) !important; }
+
 /* Línea de tiempo del estado de una solicitud (ui.components.status_timeline) */
 .timeline {
     list-style: none;
