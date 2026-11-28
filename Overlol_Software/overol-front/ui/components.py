@@ -183,21 +183,6 @@ def empty_state(icon, title, text=""):
     )
 
 
-def metric_card(value, label, icon=""):
-    st.markdown(
-        _html(
-            f"""
-            <div class="metric-card">
-                {f'<div class="metric-icon">{icon}</div>' if icon else ''}
-                <div class="metric-number">{escape(str(value))}</div>
-                <div class="metric-label">{escape(label)}</div>
-            </div>
-            """
-        ),
-        unsafe_allow_html=True,
-    )
-
-
 def stars(average):
     """Convierte un promedio (0-5) en estrellas: 4.4 -> ★★★★☆"""
     full = max(0, min(5, round(average)))

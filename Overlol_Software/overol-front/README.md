@@ -102,7 +102,7 @@ Los crea `python manage.py seed_demo`. La contraseña de todos es `OverolDemo123
 
 | Rol | Pantallas |
 |---|---|
-| Visitante | Portada con buscador, cifras, pasos y destacados, catálogo con tarjetas anónimas, perfil público sin datos personales, registro e ingreso |
+| Visitante | Portada con buscador, franja de confianza, pasos y destacados, catálogo con tarjetas anónimas, perfil público sin datos personales, registro e ingreso |
 | Cliente | Buscar profesionales (oficio, especialidad, comuna y palabra clave), solicitar visita, Mis solicitudes (cancelar, confirmar, evaluar, reclamar, soporte), Mis reclamos (tickets y reclamos), Notificaciones, Mi perfil, asistente Overil |
 | Profesional | Solicitudes (aceptar, rechazar con motivo, cancelar, finalizar, calificar al cliente, soporte), Notificaciones, Mi perfil (datos, vista pública con reputación, oficios), Cobertura (días, horario, comunas, tarifa), Suscripción con Webpay, Verificación (cédula y mensajes), Reclamos, Desarrollo profesional, asistente Overil |
 | Administrador | Indicadores de reclamos y tickets, Verificación (ver la cédula, aprobar o rechazar), estado de cuentas, Reclamos (resolver) y Bandeja de soporte |
