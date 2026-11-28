@@ -1,11 +1,11 @@
 # Base de datos de Overol (PostgreSQL + PostGIS).
 #
 # - Solo la base, para trabajar el backend con su venv:   docker compose up -d   (desde backend/)
-# - Todo el proyecto (base + backend + front):           docker compose up      (desde la raíz)
-#   El docker-compose.yml de la raíz incluye este archivo, así que ambos usan la misma
-#   base y los mismos datos. Ver DOCKER.md en la raíz del repositorio.
+# - Todo el proyecto (base + backend + front):           docker compose up      (desde ../overol-front/)
+#   El docker-compose.yml de ../overol-front incluye este archivo, así que ambos usan la misma
+#   base y los mismos datos. Ver documentacion/DOCKER.md.
 #
-# Las credenciales se leen de backend/.env (copiado desde .env.example).
+# Las credenciales se leen de .env (copiado desde .env.example).
 name: overol-backend
 
 services:

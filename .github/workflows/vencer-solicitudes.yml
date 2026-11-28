@@ -3,7 +3,7 @@
 # De paso mantiene activa la base gratuita de Supabase, que se pausa tras 7 días sin uso.
 #
 # Necesita el secret DATABASE_URL en el repositorio (Settings > Secrets and variables > Actions).
-# Sin ese secret, el trabajo termina sin hacer nada. Ver HOSTING.md.
+# Sin ese secret, el trabajo termina sin hacer nada. Ver Overlol_Software/backend/documentacion/HOSTING.md.
 name: Vencer solicitudes pendientes
 
 on:
@@ -17,13 +17,13 @@ jobs:
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: backend
+        working-directory: Overlol_Software/backend
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       DEBUG: "False"
       SECRET_KEY: solo-para-comandos-de-mantenimiento
     steps:
-      # Primero el código: los pasos siguientes corren dentro de backend/
+      # Primero el código: los pasos siguientes corren dentro de Overlol_Software/backend/
       - uses: actions/checkout@v4
 
       - name: Revisar configuración
@@ -41,7 +41,7 @@ jobs:
         with:
           python-version: "3.14"
           cache: pip
-          cache-dependency-path: backend/documentacion/requirements.txt
+          cache-dependency-path: Overlol_Software/backend/documentacion/requirements.txt
 
       - name: Instalar dependencias
         if: steps.config.outputs.listo == 'si'

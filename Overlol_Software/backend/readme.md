@@ -21,10 +21,10 @@ imagen Docker), pero no instala Python ni los servicios Docker.
 
 ## Puesta en marcha con Docker (recomendado)
 
-Desde la **raíz** del repositorio:
+Desde `Overlol_Software/overol-front/` (la carpeta que contiene el Compose del proyecto completo):
 
 ```powershell
-Copy-Item backend\.env.example backend\.env
+Copy-Item ..\backend\.env.example ..\backend\.env
 docker compose up --build
 docker compose exec backend python manage.py seed_demo
 ```
@@ -32,7 +32,7 @@ docker compose exec backend python manage.py seed_demo
 El contenedor aplica las migraciones al arrancar y recarga el servidor al
 guardar un archivo. Los comandos de Django se ejecutan con
 `docker compose exec backend python manage.py <comando>`. La guía completa está
-en [`DOCKER.md`](../DOCKER.md).
+en [`DOCKER.md`](documentacion/DOCKER.md).
 
 La imagen se define en [`Dockerfile`](Dockerfile): Python 3.14, Gunicorn,
 archivos estáticos servidos con WhiteNoise y migraciones al iniciar. Respeta la
@@ -96,11 +96,11 @@ Para producción, el backend acepta `DATABASE_URL` (tiene prioridad sobre
 fotos y certificaciones en un bucket público y cédulas en uno privado. Con
 `DEBUG=False` activa cookies seguras y confía en el https del proxy. La
 publicación gratuita (Render + Supabase + Streamlit Cloud) está descrita paso a
-paso en [`HOSTING.md`](../HOSTING.md).
+paso en [`HOSTING.md`](documentacion/HOSTING.md).
 
 **Publicado en:** <https://overol-backend.onrender.com> (API en `/api/`, admin
 en `/admin/`), servicio `overol-backend` de Render, con la base y los archivos
-en el proyecto `overol` de Supabase. Cada push a `main` que toque `backend/`
+en el proyecto `overol` de Supabase. Cada push a `main` que toque `Overlol_Software/backend/`
 vuelve a desplegar y aplica las migraciones al arrancar. El plan gratuito no
 tiene consola: los comandos de Django contra producción (por ejemplo
 `createsuperuser`) se ejecutan desde un PC con
@@ -108,8 +108,8 @@ tiene consola: los comandos de Django contra producción (por ejemplo
 
 ## Pruebas y verificaciones
 
-Desde `backend/` (con Docker, antepón `docker compose exec backend` a cada
-comando, desde la raíz):
+Desde esta carpeta (con Docker, antepón `docker compose exec backend` a cada
+comando, ejecutándolo desde `../overol-front/`):
 
 ```powershell
 python manage.py test

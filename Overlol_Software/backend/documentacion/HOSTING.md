@@ -22,7 +22,7 @@ Guía de cómo está publicado Overol sin costo y cómo volver a hacerlo paso a 
 | Parte | Plan | Se actualiza solo con… |
 |---|---|---|
 | Front | Gratis | push a `main` |
-| Backend | Free | push a `main` que toque `backend/` |
+| Backend | Free | push a `main` que toque `Overlol_Software/backend/` |
 | Base de datos y archivos | Free | No depende del código. Las migraciones las aplica el backend al arrancar. |
 | Tarea diaria | Gratis | Se ejecuta todos los días a las 09:00 UTC |
 
@@ -83,7 +83,7 @@ Ninguno de los servicios pidió tarjeta de crédito, y en todos se entra con la 
 1. Entra a <https://dashboard.render.com> con GitHub.
 2. **New** → **Blueprint**. Si GitHub no está conectado, haz clic **tú** en **GitHub → Connect account**: se abre una ventana emergente de autorización que los navegadores automatizados bloquean.
 3. Si aparece "No repositories found", haz clic en **Configure account** y, en **Repository access** de GitHub, marca `NXBe` (o *All repositories*) → **Save**.
-4. Elige `Nef-Solutions/NXBe`. Render lee [`render.yaml`](render.yaml) y propone el servicio `overol-backend` en la rama `main`.
+4. Elige `Nef-Solutions/NXBe` y selecciona `Overlol_Software/overol-front/render.yaml` como archivo Blueprint. Render propone el servicio `overol-backend` en la rama `main`.
    - **Blueprint Name:** `overol`
    - Valores que Render pide:
 
@@ -101,8 +101,8 @@ Ninguno de los servicios pidió tarjeta de crédito, y en todos se entra con la 
 
    Al salir de cada casilla, Render oculta el valor con puntos (`••••`). Es normal y el valor queda guardado.
 
-   `SECRET_KEY` lo genera Render solo. `DEBUG=False`, `WEB_CONCURRENCY` y los nombres de los buckets ya vienen en `render.yaml`.
-5. **Deploy Blueprint.** El primer despliegue construye la imagen de `backend/Dockerfile` y aplica todas las migraciones en Supabase. El log termina con `Your service is live 🎉`.
+   `SECRET_KEY` lo genera Render solo. `DEBUG=False`, `WEB_CONCURRENCY` y los nombres de los buckets ya vienen en [`render.yaml`](../../overol-front/render.yaml).
+5. **Deploy Blueprint.** El primer despliegue construye la imagen de `Overlol_Software/backend/Dockerfile` y aplica todas las migraciones en Supabase. El log termina con `Your service is live 🎉`.
 6. Comprueba que esta dirección devuelve la lista de oficios en JSON:
 
    ```text
@@ -115,7 +115,7 @@ Ninguno de los servicios pidió tarjeta de crédito, y en todos se entra con la 
 
 El plan gratuito de Render no tiene consola. El superusuario se crea **una sola vez** desde un PC, conectándote a la base de Supabase con Docker. Queda guardado en Supabase y sirve desde cualquier computador.
 
-Desde la raíz del repositorio, con Docker Desktop abierto:
+Desde `Overlol_Software/overol-front/`, con Docker Desktop abierto:
 
 1. **Guardar la conexión solo en esa ventana**, para que la contraseña no quede en los comandos. Reemplaza `TU-CONTRASEÑA`:
    - En **PowerShell** (el prompt empieza con `PS`):
@@ -152,7 +152,7 @@ Con `DATABASE_URL`, el contenedor ignora la base local y escribe en la de Supaba
 2. **Create app** → **Deploy a public app from GitHub**:
    - **Repository:** `Nef-Solutions/NXBe`
    - **Branch:** `main`
-   - **Main file path:** `overol-front/app.py`
+   - **Main file path:** `Overlol_Software/overol-front/app.py`
    - **App URL:** `overol-nxbe`, que da `https://overol-nxbe.streamlit.app`.
 3. **Advanced settings**:
    - **Python version:** **3.11**, la misma de la imagen Docker del front y de sus pruebas. Streamlit propone 3.14 por defecto.
@@ -169,7 +169,9 @@ Con `DATABASE_URL`, el contenedor ignora la base local y escribe en la de Supaba
      - `OVEROL_API_TIMEOUT = "60"`: el backend gratuito de Render se duerme y tarda hasta un minuto en despertar. Con el valor por defecto (10 segundos), la primera visita mostraría un error.
      - `OVEROL_STREAMLIT_STARTED = "1"`: evita que `app.py` intente lanzar otra instancia de Streamlit. `app.py` también lo detecta solo; este secret es una protección adicional.
    - **Save.** Espera a que se cierre el cuadro antes de presionar **Deploy**: si se presiona con el cuadro abierto, la app no se crea.
-4. **Deploy.** Streamlit instala `overol-front/requirements.txt` y publica en uno o dos minutos.
+4. **Deploy.** Streamlit instala `Overlol_Software/overol-front/requirements.txt` y publica en uno o dos minutos.
+
+Si ya existía una app que apuntaba a `overol-front/app.py`, cambia su archivo principal a `Overlol_Software/overol-front/app.py`; si Streamlit no permite editar esa ruta, vuelve a crear la app con la ruta nueva.
 
 **Cambiar los secrets después:** en <https://share.streamlit.io>, menú **⋮** de la app → **Settings** → **Secrets**.
 
@@ -194,7 +196,7 @@ En Render, servicio **overol-backend** → **Environment** → **Edit**:
 
 ## Paso 5. Tarea diaria en GitHub Actions
 
-El flujo [`.github/workflows/vencer-solicitudes.yml`](.github/workflows/vencer-solicitudes.yml) vence cada día las solicitudes pendientes con más de 30 días. Además mantiene activa la base de Supabase, que en el plan gratuito se pausa tras 7 días sin uso.
+El flujo [vencer-solicitudes.yml](../../../.github/workflows/vencer-solicitudes.yml) vence cada día las solicitudes pendientes con más de 30 días. Además mantiene activa la base de Supabase, que en el plan gratuito se pausa tras 7 días sin uso.
 
 1. En GitHub: repositorio → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**.
    - **Name:** `DATABASE_URL`
@@ -231,8 +233,8 @@ Pendiente de probar:
 
 | Cambio | Qué pasa |
 |---|---|
-| Push a `main` en `overol-front/` | Streamlit Cloud publica la nueva versión en segundos. Las sesiones abiertas se cierran. |
-| Push a `main` en `backend/` | Render reconstruye la imagen y la publica (unos minutos). Si hay migraciones nuevas, se aplican al arrancar. |
+| Push a `main` en `Overlol_Software/overol-front/` | Streamlit Cloud publica la nueva versión en segundos. Las sesiones abiertas se cierran. |
+| Push a `main` en `Overlol_Software/backend/` | Render reconstruye la imagen y la publica (unos minutos). Si hay migraciones nuevas, se aplican al arrancar. |
 | Cambio de dependencias | Igual que el anterior: ambos servicios reinstalan sus `requirements.txt` solos. |
 | Push en otras ramas | No se publica nada. Prueben en local con Docker ([DOCKER.md](DOCKER.md)) y fusionen a `main` con un Pull Request. |
 
@@ -247,7 +249,7 @@ Pendiente de probar:
 | Render: "Connect account" no abre nada | Ventana emergente bloqueada | Hacer el clic a mano, fuera de la automatización |
 | Streamlit: "Error installing requirements" | Espacio en la ruta del front | Carpeta sin espacios (`overol-front`) y crear la app de nuevo |
 | Streamlit: la app no aparece después de Deploy | Se presionó Deploy con el cuadro de Advanced settings abierto | Guardar, esperar a que se cierre el cuadro y volver a presionar Deploy |
-| Actions: `No such file or directory` en `backend` | El flujo entraba a `backend/` antes de descargar el código | Ya corregido: el primer paso descarga el código |
+| Actions: `No such file or directory` en `Overlol_Software/backend` | El flujo entraba al directorio del backend antes de descargar el código | Ya corregido: el primer paso descarga el código |
 | `$env:DATABASE_URL = ...` da "La sintaxis … no es correcta" | La ventana es CMD, no PowerShell | En CMD se usa `set "DATABASE_URL=..."` |
 | `User matching query does not exist` al asignar el rol | El comando tenía un correo de ejemplo | Usar el comando que actualiza a todos los superusuarios (paso 3 de "Crear el administrador") |
 
@@ -265,7 +267,7 @@ Pendiente de probar:
 
 ## Variables de entorno de producción del backend
 
-Además de las de [`backend/.env.example`](backend/.env.example):
+Además de las de [`.env.example`](../.env.example):
 
 | Variable | Para qué sirve |
 |---|---|

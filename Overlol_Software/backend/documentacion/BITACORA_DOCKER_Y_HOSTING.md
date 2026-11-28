@@ -47,11 +47,11 @@ Todos se trabajaron en ramas aparte y llegaron a `main` por Pull Request, porque
 
 | Archivo | Qué hace |
 |---|---|
-| [`docker-compose.yml`](docker-compose.yml) (raíz, nuevo) | Levanta `db`, `backend` y `front`. Incluye `backend/docker-compose.yml` para que ambas formas de trabajo usen la misma base. |
-| [`docker-compose.override.yml`](docker-compose.override.yml) (nuevo) | Modo desarrollo, que Compose aplica solo: monta el código, usa `runserver` y Streamlit con recarga, y muestra las cuentas de demostración en el login. |
-| [`backend/Dockerfile`](backend/Dockerfile) (nuevo) | Imagen del backend: Python 3.14, Gunicorn, `collectstatic`, usuario sin privilegios y migraciones al arrancar. Respeta `PORT`. |
-| [`backend/.dockerignore`](backend/.dockerignore) (nuevo) | Deja fuera `.env`, `media/`, `private_media/` y `.venv`. |
-| [`backend/docker-compose.yml`](backend/docker-compose.yml) | Credenciales con valores por defecto y *healthcheck* `pg_isready`, para que el backend espere a la base. |
+| [`docker-compose.yml`](../../overol-front/docker-compose.yml) (antes en la raíz) | Levanta `db`, `backend` y `front`. Incluye `../backend/docker-compose.yml` para compartir la base. |
+| [`docker-compose.override.yml`](../../overol-front/docker-compose.override.yml) | Modo desarrollo, que Compose aplica solo: monta el código, usa `runserver` y Streamlit con recarga. |
+| [`Dockerfile`](../Dockerfile) | Imagen del backend: Python 3.14, Gunicorn, `collectstatic`, usuario sin privilegios y migraciones al arrancar. Respeta `PORT`. |
+| [`.dockerignore`](../.dockerignore) | Deja fuera `.env`, `media/`, `private_media/` y `.venv`. |
+| [`docker-compose.yml`](../docker-compose.yml) | Credenciales con valores por defecto y *healthcheck* `pg_isready`, para que el backend espere a la base. |
 
 Se probó en local:
 - El backend y el front arrancan.
@@ -63,10 +63,10 @@ Se probó en local:
 
 | Archivo | Cambio |
 |---|---|
-| [`backend/core/settings.py`](backend/core/settings.py) | Ver la lista detallada abajo. |
-| [`backend/apps/authentication/storage.py`](backend/apps/authentication/storage.py) | Las cédulas van a un bucket S3 **privado** si `S3_PRIVATE_BUCKET` está definido, o al disco local si no. Siguen leyéndose solo a través de la API. |
-| [`backend/documentacion/requirements.txt`](backend/documentacion/requirements.txt) | Nuevas dependencias: `gunicorn`, `whitenoise`, `dj-database-url` y `django-storages[s3]`. |
-| [`backend/.env.example`](backend/.env.example) | `PAYMENT_RESULT_URL` apunta al front real (`http://localhost:8501/`). Antes apuntaba al puerto 3000. |
+| [`settings.py`](../core/settings.py) | Ver la lista detallada abajo. |
+| [`storage.py`](../apps/authentication/storage.py) | Las cédulas van a un bucket S3 **privado** si `S3_PRIVATE_BUCKET` está definido, o al disco local si no. Siguen leyéndose solo a través de la API. |
+| [`requirements.txt`](requirements.txt) | Nuevas dependencias: `gunicorn`, `whitenoise`, `dj-database-url` y `django-storages[s3]`. |
+| [`.env.example`](../.env.example) | `PAYMENT_RESULT_URL` apunta al front real (`http://localhost:8501/`). Antes apuntaba al puerto 3000. |
 
 Cambios en `settings.py`:
 - Lee la base desde `DATABASE_URL`, que tiene prioridad sobre `POSTGRES_*`.
@@ -82,26 +82,26 @@ Sin las variables nuevas, el backend se comporta igual que antes en local.
 
 | Archivo | Cambio |
 |---|---|
-| [`overol-front/app.py`](overol-front/app.py) | No lanza una segunda instancia de Streamlit si ya corre dentro de Streamlit (`streamlit.runtime.exists()`). |
-| [`overol-front/core/config.py`](overol-front/core/config.py) | Lee la configuración de las variables de entorno o, si no están, de `st.secrets`, que es como la entrega Streamlit Cloud. |
+| [`app.py`](../../overol-front/app.py) | No lanza una segunda instancia de Streamlit si ya corre dentro de Streamlit (`streamlit.runtime.exists()`). |
+| [`config.py`](../../overol-front/core/config.py) | Lee la configuración de las variables de entorno o, si no están, de `st.secrets`, que es como la entrega Streamlit Cloud. |
 | Carpeta `overol-front/` | Renombrada desde `Overol Front`. |
 
 ### 3.4 Publicación y tareas
 
 | Archivo | Qué hace |
 |---|---|
-| [`render.yaml`](render.yaml) | Blueprint del backend en Render: plan gratuito, región Virginia, Docker, publicación automática solo cuando cambia `backend/`, y las variables (los secretos se escriben en el panel). |
-| [`.github/workflows/vencer-solicitudes.yml`](.github/workflows/vencer-solicitudes.yml) | Todos los días a las 09:00 UTC ejecuta `expire_visit_requests` contra la base de producción, lo que además evita que Supabase pause la base. Si falta el secret `DATABASE_URL`, no hace nada. |
-| [`.gitignore`](.gitignore) | Ignora `private_media/` y `.streamlit/secrets.toml`. |
+| [`render.yaml`](../../overol-front/render.yaml) | Blueprint del backend en Render: plan gratuito, región Virginia, Docker, publicación automática solo cuando cambia `Overlol_Software/backend/`, y las variables (los secretos se escriben en el panel). |
+| [`vencer-solicitudes.yml`](../../../.github/workflows/vencer-solicitudes.yml) | Todos los días a las 09:00 UTC ejecuta `expire_visit_requests` contra la base de producción, lo que además evita que Supabase pause la base. Si falta el secret `DATABASE_URL`, no hace nada. |
+| [`.gitignore`](../../../.gitignore) | Ignora `private_media/` y `.streamlit/secrets.toml`. |
 
 ### 3.5 Documentación
 
 - **Nuevos:** [`DOCKER.md`](DOCKER.md), [`HOSTING.md`](HOSTING.md) y esta bitácora.
-- **Reescrito:** [`README.md`](README.md).
+- **Reescrito:** [`README.md`](../../../README.md).
   - Antes mencionaba una carpeta `Overol/` que no existe y Redis, que no se usa.
   - Tenía 8 enlaces a documentos inexistentes.
   - Decía que los pagos y el asistente no estaban implementados, aunque sí lo están.
-- **Actualizados:** [`backend/readme.md`](backend/readme.md), el [manual técnico](backend/documentacion/manual-tecnico-integral-backend.md), [`overol-front/README.md`](overol-front/README.md), [`overol-front/DESPLIEGUE.md`](overol-front/DESPLIEGUE.md) y la guía de pruebas del front.
+- **Actualizados:** [`readme.md`](../readme.md), el [manual técnico](manual-tecnico-integral-backend.md), [`README.md`](../../overol-front/README.md), [`DESPLIEGUE.md`](../../overol-front/DESPLIEGUE.md) y la guía de pruebas del front.
 
 ---
 
@@ -219,6 +219,6 @@ Detalle de cada caso en [HOSTING.md](HOSTING.md#problemas-encontrados-y-cómo-se
 | Trabajar en local con Docker | [DOCKER.md](DOCKER.md) |
 | Publicar o cambiar la configuración publicada | [HOSTING.md](HOSTING.md) |
 | Crear o dar rol a un administrador | [HOSTING.md](HOSTING.md#crear-el-administrador) |
-| Variables del front | [overol-front/DESPLIEGUE.md](overol-front/DESPLIEGUE.md) |
-| Variables y detalles del backend | [backend/readme.md](backend/readme.md) y el [manual técnico](backend/documentacion/manual-tecnico-integral-backend.md) |
+| Variables del front | [DESPLIEGUE.md](../../overol-front/DESPLIEGUE.md) |
+| Variables y detalles del backend | [readme.md](../readme.md) y el [manual técnico](manual-tecnico-integral-backend.md) |
 | Cambiar secretos | Paneles de Render (**Environment**), Streamlit (**Settings → Secrets**), GitHub (**Settings → Secrets → Actions**) y Supabase |

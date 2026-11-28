@@ -51,7 +51,7 @@ backend/
 │   └── payments/         transacciones de visita y suscripciones sandbox
 ├── core/                 configuración Django y enrutamiento raíz
 ├── documentacion/        documentación del backend
-├── docker-compose.yml    PostgreSQL/PostGIS (incluido por el compose de la raíz)
+├── docker-compose.yml    PostgreSQL/PostGIS (incluido por el compose del front)
 ├── Dockerfile            imagen del backend (Gunicorn + WhiteNoise)
 └── manage.py
 ```
@@ -81,13 +81,13 @@ soporte de zona horaria.
 
 ### Con Docker
 
-Desde la raíz del repositorio, `docker compose up --build` levanta la base
+Desde `Overlol_Software/overol-front/`, `docker compose up --build` levanta la base
 (`db`), el backend (`backend`, puerto 8000) y el front (`front`, puerto 8501).
 El contenedor del backend lee `backend/.env`, reemplaza `POSTGRES_HOST` por
 `db`, agrega `backend` a `ALLOWED_HOSTS` y aplica las migraciones al arrancar.
 En desarrollo usa `runserver` con el código montado; la imagen de producción usa
 Gunicorn y `collectstatic` (destino `STATIC_ROOT = backend/staticfiles`). Detalle
-en [`DOCKER.md`](../../DOCKER.md).
+en [`DOCKER.md`](DOCKER.md).
 
 ### Sin Docker para el código
 
@@ -138,7 +138,7 @@ con `python-dotenv`.
 
 Con `DEBUG=False` se activan `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` y
 `SECURE_PROXY_SSL_HEADER`. En Render, `RENDER_EXTERNAL_HOSTNAME` se agrega solo a
-`ALLOWED_HOSTS` y `CSRF_TRUSTED_ORIGINS`. Ver [`HOSTING.md`](../../HOSTING.md).
+`ALLOWED_HOSTS` y `CSRF_TRUSTED_ORIGINS`. Ver [`HOSTING.md`](HOSTING.md).
 
 Los límites diarios de Overil y la cantidad máxima de tokens se definen en
 `core/settings.py`, no en variables de entorno: 10 consultas por usuario/día,

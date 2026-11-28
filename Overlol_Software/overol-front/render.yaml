@@ -1,8 +1,8 @@
 # Blueprint de Render para el backend de Overol (plan gratuito).
 # Render lo lee al crear el servicio con "New > Blueprint". Guía completa: HOSTING.md
 #
-# - Se construye con backend/Dockerfile y se vuelve a publicar solo con cada push a main
-#   que toque la carpeta backend/.
+# - Se construye con Overlol_Software/backend/Dockerfile y se vuelve a publicar solo
+#   con cada push a main que toque Overlol_Software/backend/.
 # - Los valores marcados con sync: false se escriben a mano en el panel de Render
 #   (nunca en este archivo): Render los pide al crear el Blueprint.
 services:
@@ -12,13 +12,13 @@ services:
     plan: free
     region: virginia   # misma zona que la base de Supabase (East US) para menor latencia
     branch: main
-    dockerfilePath: ./backend/Dockerfile
-    dockerContext: ./backend
+    dockerfilePath: ./Overlol_Software/backend/Dockerfile
+    dockerContext: ./Overlol_Software/backend
     healthCheckPath: /api/catalog/categories/
     autoDeploy: true
     buildFilter:
       paths:
-        - backend/**
+        - Overlol_Software/backend/**
     envVars:
       - key: DEBUG
         value: "False"

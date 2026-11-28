@@ -8,23 +8,23 @@
 # para ver los cambios al guardar. Para probar las imágenes tal como se publican:
 #   docker compose -f docker-compose.yml up --build
 #
-# Instrucciones completas en DOCKER.md.
+# Instrucciones completas en ../backend/documentacion/DOCKER.md.
 
-# Mismo nombre que backend/docker-compose.yml: así las dos formas de trabajo comparten
+# Mismo nombre que ../backend/docker-compose.yml: así las dos formas de trabajo comparten
 # el contenedor y el volumen de la base (no se pierden los datos al cambiar de una a otra).
 name: overol-backend
 
 include:
-  - backend/docker-compose.yml   # servicio "db" (PostgreSQL + PostGIS)
+  - ../backend/docker-compose.yml   # servicio "db" (PostgreSQL + PostGIS)
 
 services:
   backend:
-    build: ./backend
+    build: ../backend
     image: overol-backend
     container_name: overol_backend
     restart: unless-stopped
     env_file:
-      - path: backend/.env
+      - path: ../backend/.env
         required: false
     environment:
       # Dentro de Docker la base se llama por el nombre del servicio, no "localhost"
@@ -43,7 +43,7 @@ services:
         condition: service_healthy
 
   front:
-    build: "./overol-front"
+    build: .
     image: overol-front
     container_name: overol_front
     restart: unless-stopped

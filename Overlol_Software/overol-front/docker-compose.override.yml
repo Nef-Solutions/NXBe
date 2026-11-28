@@ -1,6 +1,6 @@
 # Ajustes de DESARROLLO que Docker Compose aplica automáticamente sobre docker-compose.yml.
 #
-# - Monta el código de backend/ y "overol-front/" dentro de los contenedores:
+# - Monta el código de ../backend/ y el directorio actual dentro de los contenedores:
 #   al guardar un archivo, Django y Streamlit recargan solos (no hace falta --build).
 # - Usa el servidor de desarrollo de Django y muestra el detalle de los errores en Streamlit.
 #
@@ -14,7 +14,7 @@ services:
       sh -c "python manage.py migrate --noinput &&
              python manage.py runserver 0.0.0.0:8000"
     volumes:
-      - ./backend:/app
+      - ../backend:/app
 
   front:
     command: >
@@ -26,4 +26,4 @@ services:
       STREAMLIT_CLIENT_TOOLBAR_MODE: developer
       STREAMLIT_CLIENT_SHOW_ERROR_DETAILS: full
     volumes:
-      - "./overol-front:/app"
+      - .:/app

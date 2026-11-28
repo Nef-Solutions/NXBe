@@ -6,7 +6,7 @@ Overol es un marketplace que conecta a clientes con profesionales de oficios del
 
 > La versión anterior, que funcionaba sola con SQLite, quedó en el tag `front-modo-local-final`.
 
-**Publicado en:** <https://overol-nxbe.streamlit.app> (Streamlit Community Cloud). Se actualiza solo con cada push a `main` que toque esta carpeta. Configuración en [`DESPLIEGUE.md`](DESPLIEGUE.md) y [`HOSTING.md`](../HOSTING.md).
+**Publicado en:** <https://overol-nxbe.streamlit.app> (Streamlit Community Cloud). Se actualiza solo con cada push a `main` que toque esta carpeta. Configuración en [`DESPLIEGUE.md`](DESPLIEGUE.md) y [`HOSTING.md`](../backend/documentacion/HOSTING.md).
 
 ---
 
@@ -14,17 +14,17 @@ Overol es un marketplace que conecta a clientes con profesionales de oficios del
 
 ### Con Docker (recomendado)
 
-Desde la **raíz** del repositorio, con Docker Desktop abierto:
+Desde esta carpeta, con Docker Desktop abierto:
 
 ```powershell
-Copy-Item backend\.env.example backend\.env
+Copy-Item ..\backend\.env.example ..\backend\.env
 docker compose up --build                                  # base + backend + front
 docker compose exec backend python manage.py seed_demo     # usuarios de demostración, una vez
 ```
 
 El front queda en `http://localhost:8501` y se recarga solo al guardar un archivo de esta carpeta. Si solo quieres la API en Docker y el front en tu PC, usa `docker compose up -d db backend` y luego `python app.py`.
 
-La guía completa para quien trabaja el front o el backend está en [`DOCKER.md`](../DOCKER.md).
+La guía completa para quien trabaja el front o el backend está en [`DOCKER.md`](../backend/documentacion/DOCKER.md).
 
 ### Requisitos (sin Docker)
 
@@ -39,7 +39,7 @@ pip install -r requirements.txt
 ### Con el script (Windows)
 
 ```powershell
-cd "overol-front"
+cd "Overlol_Software\overol-front"
 powershell -ExecutionPolicy Bypass -File scripts\demo_api.ps1             # backend + front
 powershell -ExecutionPolicy Bypass -File scripts\demo_api.ps1 -DemoListo  # además prepara a los profesionales de demo
 ```
@@ -58,7 +58,7 @@ Con `-DemoListo`, deja a `profesional1` a `profesional3@demo.overol.cl` con hora
 |---|---|
 | `OVEROL_FRONT_PYTHON` | `python` del PATH |
 | `OVEROL_BACKEND_PYTHON` | `py -3.12` (solo para crear el entorno del backend) |
-| `OVEROL_BACKEND_DIR` | `backend` junto a `app.py`; si no existe, `..\backend` (la del repositorio) |
+| `OVEROL_BACKEND_DIR` | `backend` junto a `app.py`; si no existe, `..\backend` (carpeta hermana en `Overlol_Software`) |
 | `OVEROL_BACKEND_VENV` | `%LOCALAPPDATA%\Overol\backend_venv` |
 
 ### A mano
