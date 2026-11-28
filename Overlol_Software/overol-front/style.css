@@ -928,6 +928,8 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
 /* Tarjeta de profesional (catálogo) */
 .pro-card-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s-1); }
 .pro-card-head .badge { margin-bottom: var(--s-1); }
+/* En columnas angostas (tablet) el estado puede pasar a dos líneas en vez de desbordar */
+[data-testid="stColumn"] .badge { white-space: normal; max-width: 100%; }
 .meta-label {
     display: inline-block;
     min-width: 76px;

@@ -313,7 +313,7 @@ def _client_request_card(user, request, claims, tickets):
     raw = request["raw_status"]
 
     with st.container(border=True):
-        top = st.columns([4, 1])
+        top = st.columns([3, 1.3])
 
         with top[0]:
             st.markdown(f"### Solicitud #{rid} · {request['professional_name']}")

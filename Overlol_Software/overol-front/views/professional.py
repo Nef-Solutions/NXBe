@@ -195,7 +195,7 @@ def _request_card(user, request, tickets):
     raw = request["raw_status"]
 
     with st.container(border=True):
-        top = st.columns([4, 1])
+        top = st.columns([3, 1.3])
 
         with top[0]:
             st.markdown(f"### Solicitud #{rid} · {request['client_name']}")
