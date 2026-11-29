@@ -65,13 +65,15 @@ def from_api(data, anonymous=False):
     trades = [
         {
             "trade": t.get("category") or "",
+            "category_id": t.get("category_id"),
             # Palabras clave del oficio en el backend, para la búsqueda del front
             "keywords": keywords.get(t.get("category_id"), []),
             "specialties": ",".join(s.get("name", "") for s in t.get("specialties") or []),
             # Para solicitar una visita: el backend exige una especialidad del profesional
             "specialty_list": [{"id": s["id"], "name": s.get("name", "")} for s in t.get("specialties") or []],
             "years_experience": t.get("years_experience"),
-            "certifications": "",
+            # URL completa del archivo de certificación del oficio (PDF o imagen), o ""
+            "certification_url": api_client.media_url(t.get("certification")),
         }
         for t in data.get("trades") or []
         if oficio_visible(t.get("category"))  # los oficios retirados no se muestran
@@ -106,6 +108,12 @@ def from_api(data, anonymous=False):
         "verified": 1,
         "availability": 1,
         "trades": trades,
+        # Fotos de trabajos realizados (máximo 3), con URL completa
+        "work_photos": [
+            {"id": p.get("id"), "url": api_client.media_url(p.get("image"))}
+            for p in data.get("work_photos") or []
+            if p.get("image")
+        ],
         "rating_avg": round(float(data.get("rating_avg") or 0), 2),
         "opinions": opinions,
     }

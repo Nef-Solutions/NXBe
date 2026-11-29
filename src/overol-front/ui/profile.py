@@ -167,6 +167,22 @@ def profile_sections(professional, owner=False):
     if entries:
         _section("Experiencia", "", entries)
 
+    # ---------- Trabajos realizados (fotos del profesional, máximo 3) ----------
+    photos = professional.get("work_photos") or []
+    if photos:
+        items = "".join(
+            f'<a class="work-photo" href="{escape(p["url"], quote=True)}" target="_blank" rel="noopener" '
+            f'title="Abrir la foto en una pestaña nueva">'
+            f'<img src="{escape(p["url"], quote=True)}" alt="Trabajo realizado {n}" loading="lazy"></a>'
+            for n, p in enumerate(photos, 1)
+        )
+        _section("Trabajos realizados", "", f'<div class="work-gallery">{items}</div>')
+    elif owner:
+        _section(
+            "Trabajos realizados", "",
+            '<p class="muted">Aún no subes fotos de tus trabajos. Agrégalas en «Mi perfil → Fotos de trabajos».</p>',
+        )
+
     # ---------- Especialidades (aptitudes) ----------
     skills = []
     for trade in trades:
@@ -182,11 +198,14 @@ def profile_sections(professional, owner=False):
     # ---------- Certificaciones ----------
     certs = ""
     for trade in trades:
-        if trade["certifications"]:
+        url = trade.get("certification_url")
+        if url:
+            kind = "PDF" if url.lower().split("?")[0].endswith(".pdf") else "Imagen"
             certs += (
                 '<div class="cert-item">'
-                f'<div><div class="exp-title">{escape(trade["certifications"])}</div>'
-                f'<div class="exp-sub">{escape(trade["trade"])}</div></div>'
+                f'<div><div class="exp-title">Certificación de {escape(trade["trade"])}</div>'
+                f'<div class="exp-sub">{kind} adjunta por el profesional</div></div>'
+                f'<a class="cert-link" href="{escape(url, quote=True)}" target="_blank" rel="noopener">Ver certificación</a>'
                 "</div>"
             )
     if certs:

@@ -1,5 +1,6 @@
 """Etapa G: panel del admin con lo que tiene endpoint (indicadores de reclamos y tickets,
-verificación con cédula, estado de cuentas, reclamos y bandeja de soporte); el resto oculto."""
+verificación con cédula, estado de cuentas, reclamos y bandeja de soporte); el resto oculto.
+Las listas paginadas de verificaciones y cuentas están en prueba_admin_listas.py."""
 
 from comun import backend, calls, check, errors, md, nav_labels, new_app, preparar, terminar, texts, toasts
 
@@ -56,19 +57,28 @@ check(backend.professional(PENDING)["verification_status"] == "APPROVED" and "Pr
 # ---------- Estado de cuentas ----------
 target = backend.by_email("cliente2@demo.overol.cl")
 at = admin("Usuarios")
-at.number_input(key="account_user_id").set_value(target["id"])
-at.selectbox(key="account_status").select("SUSPENDED")
-next(b for b in at.button if b.label == "Cambiar estado").click().run()
+at.number_input(key="account_user_id").set_value(target["id"]).run()
+check(calls("GET", f"/auth/admin/accounts/{target['id']}/") and "Activa" in md(at), "ve la cuenta y su estado actual")
+
+
+def change(status, reason="", confirm=False):
+    at.selectbox(key="account_status").select(status)
+    if reason:
+        at.text_area(key="account_reason").input(reason)
+    if confirm:
+        at.checkbox(key="account_confirm").check()
+    next(b for b in at.button if b.label == "Cambiar estado").click().run()
+
+
+change("SUSPENDED")
 check("Escribe el motivo" in texts(at) and target["account_status"] == "ACTIVE", "sin motivo: no cambia")
-at.number_input(key="account_user_id").set_value(target["id"])
-at.selectbox(key="account_status").select("SUSPENDED")
-at.text_area(key="account_reason").input("Reportes de mal trato")
-next(b for b in at.button if b.label == "Cambiar estado").click().run()
-check(target["account_status"] == "SUSPENDED" and "Suspendida" in toasts(at), "suspende la cuenta con motivo")
-at.number_input(key="account_user_id").set_value(admin_user["id"])
-at.text_area(key="account_reason").input("Prueba")
-next(b for b in at.button if b.label == "Cambiar estado").click().run()
-check("No puedes cambiar el estado de tu propia cuenta" in texts(at), "no puede cambiarse a sí mismo")
+change("SUSPENDED", "Reportes de mal trato")
+check("Marca la confirmación" in texts(at) and target["account_status"] == "ACTIVE", "sin confirmación: no cambia")
+change("SUSPENDED", "Reportes de mal trato", confirm=True)
+check(target["account_status"] == "SUSPENDED" and "Suspendida" in toasts(at), "suspende la cuenta con motivo y confirmación")
+at.number_input(key="account_user_id").set_value(admin_user["id"]).run()
+check("Es tu propia cuenta" in texts(at) and not any(b.label == "Cambiar estado" for b in at.button),
+      "no puede cambiarse a sí mismo")
 target["account_status"] = "ACTIVE"
 
 # ---------- Reclamos ----------

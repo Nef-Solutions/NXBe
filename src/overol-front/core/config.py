@@ -52,8 +52,12 @@ def _int(name, default, minimum=1):
 API_BASE_URL = (_get("OVEROL_API_URL", "").strip() or _API_URL_LOCAL).rstrip("/") + "/"
 API_TIMEOUT = _int("OVEROL_API_TIMEOUT", 10)
 
+# Dominio del backend (sin /api/): base de las URLs relativas de fotos y certificaciones
+# («/media/...») y del administrador de Django
+BACKEND_URL = API_BASE_URL[: -len("api/")] if API_BASE_URL.endswith("/api/") else API_BASE_URL
+
 # Administrador de Django del mismo backend (se muestra al admin como referencia)
-ADMIN_URL = (API_BASE_URL[: -len("api/")] if API_BASE_URL.endswith("/api/") else API_BASE_URL) + "admin/"
+ADMIN_URL = BACKEND_URL + "admin/"
 
 
 def modo_demo():

@@ -50,8 +50,8 @@ docker run -d --name overol-front -p 8501:8501 \
 - La imagen usa Python 3.11, instala `requirements.txt` (versiones fijas, las mismas de las pruebas), corre con un usuario sin privilegios y expone el puerto **8501**.
 - Tiene un *healthcheck* en `http://127.0.0.1:8501/_stcore/health`.
 - No incluye pruebas, scripts, `.git`, bases locales, documentos subidos, `.env`, claves ni `__pycache__` (ver `.dockerignore`).
-- **Streamlit Community Cloud** (la opción gratuita elegida) no usa esta imagen: instala `requirements.txt` y ejecuta `app.py` directamente. Las variables de la sección 1 se escriben como *secrets* en su panel (`core/config.py` las lee de las variables de entorno o, si no están, de `st.secrets`). La ruta configurada para la app debe ser `Overlol_Software/overol-front/app.py`. Paso a paso en [`HOSTING.md`](../backend/documentacion/HOSTING.md).
-- Si la app existente todavía apunta a `overol-front/app.py`, actualiza la ruta principal a `Overlol_Software/overol-front/app.py` en Streamlit Community Cloud; si no permite cambiarla, crea de nuevo la app usando la ruta nueva.
+- **Streamlit Community Cloud** (la opción gratuita elegida) no usa esta imagen: instala `requirements.txt` y ejecuta `app.py` directamente. Las variables de la sección 1 se escriben como *secrets* en su panel (`core/config.py` las lee de las variables de entorno o, si no están, de `st.secrets`). La ruta configurada para la app debe ser `src/overol-front/app.py` (la carpeta `Overlol_Software` se renombró a `src` el 28-11-2026). Paso a paso en [`HOSTING.md`](../backend/documentacion/HOSTING.md).
+- Si la app existente todavía apunta a `overol-front/app.py` o a `Overlol_Software/overol-front/app.py`, actualiza la ruta principal a `src/overol-front/app.py` en Streamlit Community Cloud; si no permite cambiarla, crea de nuevo la app usando la ruta nueva.
 - Para probar en local esta misma imagen junto al backend, sin el modo desarrollo, desde esta carpeta: `docker compose -f docker-compose.yml up --build` (ver [`DOCKER.md`](../backend/documentacion/DOCKER.md)).
 
 ### Proxy https delante
@@ -104,7 +104,8 @@ El contenedor habla http. Delante debe ir un proxy inverso con https (Nginx, Cad
 - **Sesiones en memoria:** un reinicio cierra las sesiones; con varias instancias hacen falta sesiones pegajosas.
 - **Webpay:** está en modo de pruebas (sandbox) hasta que el backend configure las credenciales de producción. Overol solo cobra la suscripción del profesional; no hay pago de visitas.
 - **Asistente Overil:** depende de la clave de Gemini del backend. Sin ella, avisa que no está disponible. Tiene límite de consultas por hora y por día. Se abre con el círculo del borde derecho (panel lateral derecho hecho con contenedores y CSS fijo: si una versión nueva de Streamlit cambia su estructura, revisar `style.css`).
-- **Panel del administrador:** no hay listados de verificaciones pendientes ni de usuarios en la API, así que se trabaja con el id. Moderación, contenidos y bitácora se hacen en el `/admin/` de Django.
+- **Panel del administrador:** las listas de verificaciones pendientes y de cuentas exigen el rol ADMIN; la descarga de la cédula exige además `is_staff`. Moderación, contenidos y bitácora se hacen en el `/admin/` de Django.
+- **Fotos y certificaciones:** el front las muestra con el dominio de `OVEROL_API_URL` y el navegador las pide al backend. Con `DEBUG=False`, Django no sirve `/media/`: hace falta un bucket público (`S3_MEDIA_BUCKET` del backend) o que el servidor web publique esa carpeta; si no, las imágenes salen rotas.
 - **Vencimiento de solicitudes:** lo fija el backend (hoy 30 días).
 - **Fuentes:** Inter y Manrope se descargan de `fonts.googleapis.com` (en `style.css` y `.streamlit/config.toml`). Si el servidor tiene una política de contenido (CSP) o los usuarios no tienen acceso a Google Fonts, se usan las fuentes del sistema y el diseño se ve algo distinto.
 - **Cuentas de demostración:** si en el servidor existen las cuentas de `seed_demo`, su clave es pública (está en el repositorio). En un servidor público no se debe ejecutar `seed_demo`, o hay que cambiar esas claves.
