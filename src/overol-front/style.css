@@ -375,6 +375,8 @@ button[kind]:disabled {
 }
 [data-testid^="stBaseButton"]:disabled *, button[kind]:disabled * { color: var(--n-500) !important; }
 [data-testid="stSpinner"] i { border-top-color: var(--amber-600) !important; }
+/* El área principal de Streamlit (tabindex=0, para desplazarse con el teclado) recibía el foco sin marca */
+[data-testid="stMain"]:focus-visible { outline: 3px solid var(--amber-500); outline-offset: -3px; }
 
 /* Radio en forma de pastillas (filtros de estado) */
 div[data-testid="stRadio"] div[role="radiogroup"] { gap: var(--s-1); flex-wrap: wrap; }
@@ -438,6 +440,9 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
 }
 .st-key-search_text input::placeholder,
 .st-key-hero_search_text input::placeholder { color: var(--n-500); opacity: 1; }
+/* La sombra de los buscadores tapaba el anillo de foco general: se repone al enfocarlos */
+.st-key-search_text [data-testid="stTextInputRootElement"]:focus-within,
+.st-key-hero_search_text [data-testid="stTextInputRootElement"]:focus-within { box-shadow: var(--focus-ring); }
 
 /* Contenedores con borde, formularios y expanders */
 [data-testid="stVerticalBlock"],
@@ -1186,7 +1191,7 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
     min-width: 46px; text-align: center;
     padding: 6px 10px; border-radius: var(--r-sm);
     font-size: var(--fs-xs); font-weight: 700;
-    background: var(--n-50); color: var(--n-500);
+    background: var(--n-50); color: var(--n-600);  /* n-500 quedaba en 4,3:1 sobre el fondo */
     border: 1px solid var(--n-100);
     text-decoration: line-through;
 }
@@ -1319,7 +1324,9 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
     [data-testid="stCode"] pre, [data-testid="stCode"] code { white-space: pre-wrap !important; word-break: break-word; }
 }
 @media (max-width: 640px) {
-    /* Objetivos táctiles de al menos 44 px */
+    /* Objetivos táctiles de al menos 44 px (botones y también campos y selectores, que medían 40) */
+    [data-testid="stTextInputRootElement"], [data-testid="stNumberInputContainer"], [data-testid="stDateInputField"],
+    [data-testid="stSelectbox"] [role="group"], [data-testid="stMultiSelect"] [role="group"] { min-height: var(--tap); }
     div.stButton > button, div.stFormSubmitButton > button, a[data-testid^="stBaseLinkButton"],
     .st-key-side_menu div.stButton > button, .st-key-side_sections div.stButton > button { min-height: var(--tap); }
     .st-key-overil_panel { width: calc(100vw - 12px); padding-left: 12px; padding-right: 12px; }
