@@ -89,6 +89,10 @@ def create_professional_subscription_payment(user, return_url):
         )
         if professional is None:
             return None, 'No se encontró el perfil profesional.'
+        if user.account_status != User.AccountStatus.ACTIVE:
+            return None, 'La cuenta debe estar activa para contratar una suscripción.'
+        if professional.verification_status != ProfessionalProfile.VerificationStatus.APPROVED:
+            return None, 'Debes estar verificado para contratar una suscripción.'
         PaymentTransaction.objects.filter(
             professional=professional,
             status=PaymentTransaction.Status.PENDING,

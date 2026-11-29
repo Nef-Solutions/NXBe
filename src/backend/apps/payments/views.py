@@ -92,7 +92,7 @@ class ProfessionalSubscriptionView(APIView):
                 status.HTTP_404_NOT_FOUND
                 if error.startswith('No se encontró')
                 else status.HTTP_403_FORBIDDEN
-                if error.startswith('Solo un profesional')
+                if error.startswith(('Solo un profesional', 'Debes estar verificado', 'La cuenta debe estar activa'))
                 else status.HTTP_409_CONFLICT
             )
             return Response({'detail': error}, status=response_status)

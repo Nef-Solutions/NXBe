@@ -1,5 +1,50 @@
 import re
 from django.core.exceptions import ValidationError
+from PIL import Image, UnidentifiedImageError
+
+
+MAX_PUBLIC_UPLOAD_SIZE = 5 * 1024 * 1024
+MAX_PUBLIC_IMAGE_PIXELS = 25_000_000
+
+
+def uploaded_file_error(upload, allowed_extensions, max_size=MAX_PUBLIC_UPLOAD_SIZE):
+    extension = upload.name.rsplit('.', 1)[-1].lower() if '.' in upload.name else ''
+    expected_format = allowed_extensions.get(extension)
+    if expected_format is None:
+        return 'Formato no permitido. Usa PDF, JPG o PNG.'
+    if upload.size == 0:
+        return 'El archivo no puede estar vacío.'
+    if upload.size > max_size:
+        return 'El archivo no puede superar 5 MB.'
+
+    try:
+        upload.seek(0)
+        if expected_format == 'PDF':
+            header = upload.read(1024)
+            upload.seek(max(0, upload.size - 2048))
+            trailer = upload.read()
+            if b'%PDF-' not in header or b'%%EOF' not in trailer:
+                return 'El archivo no es un PDF válido.'
+            return None
+
+        with Image.open(upload) as image:
+            image_format = image.format
+            width, height = image.size
+            if width * height > MAX_PUBLIC_IMAGE_PIXELS:
+                return 'La imagen supera la resolución permitida.'
+            image.verify()
+        if image_format != expected_format:
+            return 'El formato del contenido no coincide con la extensión del archivo.'
+        return None
+    except (
+        OSError,
+        UnidentifiedImageError,
+        ValueError,
+        Image.DecompressionBombError,
+    ):
+        return 'El archivo debe ser un PDF, JPG o PNG válido.'
+    finally:
+        upload.seek(0)
 
 def validate_rut_chileno(rut: str) -> str:
     """

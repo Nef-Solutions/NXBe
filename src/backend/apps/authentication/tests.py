@@ -298,6 +298,58 @@ class AuthenticationBusinessRulesTestCase(TestCase):
         }, format='json')
         self.assertEqual(response.status_code, 401)
 
+    def test_admin_can_list_and_view_pending_verifications_and_accounts(self):
+        pending_user = User.objects.create_user(
+            username='pending_admin_list',
+            email='pending.admin.list@overol.cl',
+            password='PasswordSegura123!',
+            role=User.Role.PROFESSIONAL,
+            rut='33333333-3',
+        )
+        pending_profile = ProfessionalProfile.objects.create(
+            user=pending_user,
+            rut=pending_user.rut,
+        )
+        self.client.force_authenticate(self.user)
+        self.assertEqual(
+            self.client.get('/api/auth/admin/verifications/').status_code,
+            403,
+        )
+        self.assertEqual(self.client.get('/api/auth/admin/accounts/').status_code, 403)
+
+        admin = User.objects.create_superuser(
+            username='admin_list',
+            email='admin.list@overol.cl',
+            password='PasswordSegura123!',
+        )
+        admin.role = User.Role.ADMIN
+        admin.save(update_fields=['role'])
+        self.client.force_authenticate(admin)
+
+        verifications = self.client.get('/api/auth/admin/verifications/')
+        self.assertEqual(verifications.status_code, 200)
+        self.assertEqual([item['id'] for item in verifications.data['results']], [pending_profile.pk])
+        detail = self.client.get(f'/api/auth/admin/verifications/{pending_profile.pk}/')
+        self.assertEqual(detail.status_code, 200)
+        self.assertFalse(detail.data['has_id_card_front'])
+
+        accounts = self.client.get('/api/auth/admin/accounts/')
+        self.assertEqual(accounts.status_code, 200)
+        self.assertIn(
+            pending_user.pk,
+            [item['id'] for item in accounts.data['results']],
+        )
+        account = self.client.get(f'/api/auth/admin/accounts/{pending_user.pk}/')
+        self.assertEqual(account.status_code, 200)
+        self.assertEqual(account.data['account_status'], User.AccountStatus.ACTIVE)
+
+        pending_profile.verification_status = ProfessionalProfile.VerificationStatus.APPROVED
+        pending_profile.save(update_fields=['verification_status'])
+        self.assertEqual(
+            self.client.get(f'/api/auth/admin/verifications/{pending_profile.pk}/').status_code,
+            404,
+        )
+
     def test_logout_blacklists_refresh_token(self):
         response = self.client.post('/api/auth/token/', {
             'email': self.user.email,

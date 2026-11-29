@@ -19,7 +19,9 @@ from django.utils import timezone
 from django.conf import settings
 import mimetypes
 from rest_framework import status
-from rest_framework.permissions import AllowAny, IsAuthenticated, IsAdminUser
+from rest_framework.generics import ListAPIView, RetrieveAPIView
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated, IsAdminUser
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError as DRFValidationError
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
@@ -37,11 +39,13 @@ from apps.visits.serializers import ClaimSerializer, ContentProgressSerializer, 
 
 from .serializers import (
     LoginSerializer,
+    AdminAccountSerializer,
     OverolTokenObtainPairSerializer,
     PasswordChangeSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
     ProfileSerializer,
+    PendingVerificationSerializer,
     RegistrationSerializer,
     VerificationCaseMessageSerializer,
     VerificationDocumentsSerializer,
@@ -62,6 +66,51 @@ class PasswordResetEmailUnavailable(APIException):
 
 class OverolTokenObtainPairView(TokenObtainPairView):
 	serializer_class = OverolTokenObtainPairSerializer
+
+
+class IsRoleAdmin(BasePermission):
+	message = 'Solo un administrador puede acceder a este recurso.'
+
+	def has_permission(self, request, view):
+		return bool(request.user and request.user.is_authenticated and request.user.role == User.Role.ADMIN)
+
+
+class AdminListPagination(PageNumberPagination):
+	page_size = 20
+	page_size_query_param = 'page_size'
+	max_page_size = 100
+
+
+class PendingVerificationListView(ListAPIView):
+	permission_classes = [IsAuthenticated, IsRoleAdmin]
+	serializer_class = PendingVerificationSerializer
+	pagination_class = AdminListPagination
+	queryset = ProfessionalProfile.objects.filter(
+		verification_status=ProfessionalProfile.VerificationStatus.PENDING,
+		user__role=User.Role.PROFESSIONAL,
+	).select_related('user').prefetch_related('trades__category', 'specialties').order_by('pk')
+
+
+class PendingVerificationDetailView(RetrieveAPIView):
+	permission_classes = [IsAuthenticated, IsRoleAdmin]
+	serializer_class = PendingVerificationSerializer
+	queryset = ProfessionalProfile.objects.filter(
+		verification_status=ProfessionalProfile.VerificationStatus.PENDING,
+		user__role=User.Role.PROFESSIONAL,
+	).select_related('user').prefetch_related('trades__category', 'specialties').order_by('pk')
+
+
+class AdminAccountListView(ListAPIView):
+	permission_classes = [IsAuthenticated, IsRoleAdmin]
+	serializer_class = AdminAccountSerializer
+	pagination_class = AdminListPagination
+	queryset = User.objects.all().order_by('id')
+
+
+class AdminAccountDetailView(RetrieveAPIView):
+	permission_classes = [IsAuthenticated, IsRoleAdmin]
+	serializer_class = AdminAccountSerializer
+	queryset = User.objects.all()
 
 
 @staff_member_required
@@ -471,11 +520,9 @@ class VerificationMessageListCreateView(APIView):
 
 
 class VerificationDecisionView(APIView):
-	permission_classes = [IsAuthenticated]
+	permission_classes = [IsAuthenticated, IsRoleAdmin]
 
 	def post(self, request, pk, decision):
-		if request.user.role != request.user.Role.ADMIN:
-			raise PermissionDenied('Solo un administrador puede resolver verificaciones.')
 		profile = ProfessionalProfile.objects.get(pk=pk)
 		reason = request.data.get('reason', '').strip()
 		if decision not in ('approve', 'reject') or decision == 'reject' and not reason:
@@ -509,11 +556,9 @@ class VerificationDecisionView(APIView):
 
 
 class AccountStatusView(APIView):
-	permission_classes = [IsAuthenticated]
+	permission_classes = [IsAuthenticated, IsRoleAdmin]
 
 	def post(self, request, pk):
-		if request.user.role != request.user.Role.ADMIN:
-			raise PermissionDenied('Solo un administrador puede cambiar estados de cuenta.')
 		from apps.visits.models import AdminAuditLog, Notification
 		target = User.objects.get(pk=pk)
 		status_value = request.data.get('status')

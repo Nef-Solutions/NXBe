@@ -279,8 +279,11 @@ await apiRequest("/auth/me/", {
 ```
 
 `profile_photo`: JPG/PNG hasta 5 MB. `certifications`: PDF/JPG/PNG hasta 5 MB.
-El resto de campos se puede enviar en el mismo `PATCH`. Una imagen de cédula
-privada no es un campo editable de este endpoint.
+El resto de campos se puede enviar en el mismo `PATCH`. Las certificaciones por
+oficio se adjuntan en el endpoint de oficios descrito abajo. El backend valida
+la extensión y el contenido real del archivo; una extensión o formato
+incorrectos se rechazan con `400`. Una imagen de cédula privada no es un campo
+editable de este endpoint.
 
 ### Carga de documentos de cédula profesional
 
@@ -446,8 +449,10 @@ La respuesta paginada DRF tiene esta forma:
 
 El ejemplo ilustra la forma, no datos garantizados. `trades` contiene elementos
 con `id`, `category_id`, `category`, `years_experience`, `description` y
-`specialties` (`id`, `name`). `profile_photo` puede ser una URL absoluta o
-relativa según la configuración de Django. Los campos `commune`, `rut` y
+`specialties` (`id`, `name`) y `certification` (URL o `null`). `work_photos`
+es una lista de objetos `{id,image,created_at}`; `image` es la URL pública de
+la foto. `profile_photo` puede ser una URL absoluta o relativa según la
+configuración de Django. Los campos `commune`, `rut` y
 `address` son `null` para el público; no construir UI suponiendo que estos datos
 se exponen.
 
@@ -473,6 +478,9 @@ disponibles:
 | `POST /api/professionals/me/trades/` | Crea oficio; respuesta `201`. |
 | `PATCH /api/professionals/me/trades/{trade_id}/` | Actualiza años, descripción y especialidades. |
 | `DELETE /api/professionals/me/trades/{trade_id}/` | Desactiva el oficio; respuesta `204`, no lo borra físicamente. |
+| `GET /api/professionals/me/work-photos/` | Lista las fotos propias. |
+| `POST /api/professionals/me/work-photos/` | Sube una foto con `multipart/form-data`, campo `image`; máximo tres fotos. |
+| `DELETE /api/professionals/me/work-photos/{photo_id}/` | Elimina una foto propia; respuesta `204`. |
 
 Payload de disponibilidad:
 
@@ -505,10 +513,17 @@ Crear oficio:
 ```
 
 Respuesta incluye `id`, `category_id`, `years_experience`, `description`,
-`certification`, `certification_verified`, `is_active`. `specialties` se acepta
-en escritura y es lista de IDs. Las especialidades deben pertenecer a la
-categoría seleccionada para ser asociadas. Un profesional no puede crear una
-segunda relación para la misma categoría.
+`certification`, `certification_verified`, `is_active`. Enviar `certification`
+como archivo en `multipart/form-data`; se acepta PDF/JPG/PNG válido de hasta
+5 MB. `specialties` se acepta en escritura y es lista de IDs; en `PATCH`,
+reemplaza las especialidades asociadas a ese oficio. Deben pertenecer a la
+categoría seleccionada. Un profesional no puede crear una segunda relación
+para la misma categoría.
+
+Las fotos de trabajos admiten JPG/PNG válido de hasta 5 MB por archivo. El
+servidor rechaza contenido inválido, extensiones incompatibles y una cuarta
+foto con un mensaje de validación. Al borrar una foto se libera también el
+archivo almacenado.
 
 ## 6. Solicitudes de visita
 
@@ -728,8 +743,9 @@ ser `null`.
 importe no es una constante del frontend.
 
 - `POST /api/payments/professional-subscription/transbank/` con `{}` inicia
-  un pago del plan activo; solo profesionales. El cliente no envía monto ni
-  duración. Respuesta `201`:
+  un pago del plan activo; solo profesionales con cuenta activa y verificación
+  `APPROVED`. Si la verificación está pendiente o rechazada, responde `403`.
+  El cliente no envía monto ni duración. Respuesta `201`:
 
 ```json
 {
@@ -826,8 +842,12 @@ otros roles, pero el backend también valida permiso.
 
 | Método/ruta | Cuerpo / respuesta |
 |---|---|
+| `GET /api/auth/admin/verifications/` | Lista profesionales con verificación pendiente; admite `page` y `page_size` (máximo 100). |
+| `GET /api/auth/admin/verifications/{profile_id}/` | Detalle del profesional pendiente, oficios y presencia de documentos. Para descargar cédula, usar la ruta privada de abajo. |
 | `POST /api/auth/verification/{profile_id}/approve/` | Cuerpo opcional `{"reason":"..."}`; respuesta `{"status":"APPROVED"}`. |
 | `POST /api/auth/verification/{profile_id}/reject/` | `{"reason":"Motivo obligatorio"}`; respuesta `{"status":"REJECTED"}`. |
+| `GET /api/auth/admin/accounts/` | Lista usuarios; admite `page` y `page_size` (máximo 100). |
+| `GET /api/auth/admin/accounts/{user_id}/` | Consulta datos básicos y estado de una cuenta. |
 | `POST /api/auth/admin/accounts/{user_id}/status/` | `{"status":"ACTIVE|SUSPENDED|BLOCKED|DEACTIVATED","reason":"..."}`; devuelve `id` y `account_status`. |
 | `GET /api/admin/verifications/{profile_id}/document/?side=front` | Descarga privada como adjunto; `side=front` por defecto o `back`. Requiere admin y `is_staff`. |
 
@@ -900,8 +920,9 @@ funciones inexistentes:
 7. Los endpoints de API permiten CORS global en la configuración actual de
    desarrollo. Antes de despliegue, backend debe limitar CORS a los orígenes
    reales del frontend y servir HTTPS.
-8. La carga de fotos de perfil/certificaciones existe vía `PATCH /auth/me/`;
-   no usarla como reemplazo para la carga de cédula privada.
+8. La carga de foto de perfil existe vía `PATCH /auth/me/`; las certificaciones
+   por oficio y las fotos de trabajos tienen rutas propias. No usar ninguna de
+   ellas como reemplazo para la carga de cédula privada.
 
 ## 13. Checklist de integración y pruebas manuales
 
@@ -915,7 +936,8 @@ funciones inexistentes:
   cuando no hay coordenadas/PostGIS.
 - [ ] Probar solicitud válida y cada transición con los roles correctos e
   incorrectos.
-- [ ] Probar carga de foto/certificación y ambos lados de cédula con
+- [ ] Probar carga de foto de perfil, certificación por oficio, hasta tres
+  fotos de trabajos y ambos lados de cédula con
   `FormData`, imágenes inválidas/mayores de 5 MB, PDFs inválidos/mayores de
   10 MB y descarga administrativa privada.
 - [ ] Probar inicio de recuperación con correo existente e inexistente y

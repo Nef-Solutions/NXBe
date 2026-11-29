@@ -1,6 +1,10 @@
+from io import BytesIO
+
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test import TestCase
 from django.utils import timezone
+from PIL import Image
 from datetime import timedelta
 from rest_framework.exceptions import ValidationError
 from apps.authentication.models import User, ProfessionalProfile
@@ -181,6 +185,149 @@ class CatalogSearchTestCase(TestCase):
         )
         self.assertEqual(response.status_code, 201)
         self.assertEqual(self.pro_aprobado.trades.count(), 1)
+
+    def test_professional_can_replace_trade_experience_and_specialties(self):
+        second_specialty = Specialty.objects.create(
+            category=self.cat_gasfiteria,
+            name='Instalaciones',
+        )
+        client = APIClient()
+        client.force_authenticate(self.user_aprobado)
+        trade = self.pro_aprobado.trades.create(category=self.cat_gasfiteria)
+        self.pro_aprobado.specialties.add(self.especialidad_fugas)
+
+        response = client.patch(
+            f'/api/professionals/me/trades/{trade.pk}/',
+            {'years_experience': 8, 'specialties': [second_specialty.pk]},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        trade.refresh_from_db()
+        self.assertEqual(trade.years_experience, 8)
+        self.assertEqual(
+            list(self.pro_aprobado.specialties.values_list('pk', flat=True)),
+            [second_specialty.pk],
+        )
+
+    def test_trade_rejects_specialties_from_another_category(self):
+        other_category = TradeCategory.objects.create(
+            name='Electricidad de prueba',
+            keywords='cableado',
+        )
+        other_specialty = Specialty.objects.create(
+            category=other_category,
+            name='Instalación eléctrica',
+        )
+        client = APIClient()
+        client.force_authenticate(self.user_aprobado)
+
+        response = client.post(
+            '/api/professionals/me/trades/',
+            {
+                'category_id': self.cat_gasfiteria.pk,
+                'years_experience': 4,
+                'specialties': [other_specialty.pk],
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('specialties', response.data)
+
+    def test_professional_can_upload_pdf_certification_for_a_trade(self):
+        client = APIClient()
+        client.force_authenticate(self.user_aprobado)
+        certificate = SimpleUploadedFile(
+            'certificacion.pdf',
+            b'%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n',
+            content_type='application/pdf',
+        )
+
+        response = client.post(
+            '/api/professionals/me/trades/',
+            {
+                'category_id': self.cat_gasfiteria.pk,
+                'years_experience': 4,
+                'certification': certificate,
+            },
+            format='multipart',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        trade = self.pro_aprobado.trades.get()
+        self.assertTrue(trade.certification)
+        trade.certification.storage.delete(trade.certification.name)
+
+        invalid = client.post(
+            '/api/professionals/me/trades/',
+            {
+                'category_id': TradeCategory.objects.create(
+                    name='Pintura de prueba',
+                    keywords='pintura',
+                ).pk,
+                'certification': SimpleUploadedFile(
+                    'certificacion.exe',
+                    b'%PDF-1.4\n%%EOF',
+                    content_type='application/pdf',
+                ),
+            },
+            format='multipart',
+        )
+        self.assertEqual(invalid.status_code, 400)
+        self.assertIn('Formato no permitido', str(invalid.data))
+
+    @staticmethod
+    def make_photo(name='trabajo.png'):
+        content = BytesIO()
+        Image.new('RGB', (12, 12), color='blue').save(content, format='PNG')
+        return SimpleUploadedFile(name, content.getvalue(), content_type='image/png')
+
+    def test_professional_can_upload_three_work_photos_for_public_profile(self):
+        client = APIClient()
+        client.force_authenticate(self.user_aprobado)
+        for index in range(3):
+            response = client.post(
+                '/api/professionals/me/work-photos/',
+                {'image': self.make_photo(f'trabajo-{index}.png')},
+                format='multipart',
+            )
+            self.assertEqual(response.status_code, 201)
+
+        limited_response = client.post(
+            '/api/professionals/me/work-photos/',
+            {'image': self.make_photo('trabajo-extra.png')},
+            format='multipart',
+        )
+        self.assertEqual(limited_response.status_code, 400)
+        self.assertIn('hasta 3 fotos', limited_response.data['detail'])
+
+        public_response = APIClient().get(
+            f'/api/catalog/professionals/{self.pro_aprobado.pk}/'
+        )
+        self.assertEqual(public_response.status_code, 200)
+        self.assertEqual(len(public_response.data['work_photos']), 3)
+        for photo in self.pro_aprobado.work_photos.all():
+            photo.image.storage.delete(photo.image.name)
+
+    def test_work_photo_upload_rejects_invalid_format_and_oversized_file(self):
+        client = APIClient()
+        client.force_authenticate(self.user_aprobado)
+        invalid = client.post(
+            '/api/professionals/me/work-photos/',
+            {'image': SimpleUploadedFile('fake.gif', b'not an image', content_type='image/gif')},
+            format='multipart',
+        )
+        self.assertEqual(invalid.status_code, 400)
+        self.assertIn('JPG o PNG', str(invalid.data))
+
+        oversized = client.post(
+            '/api/professionals/me/work-photos/',
+            {'image': SimpleUploadedFile('large.png', b'x' * (5 * 1024 * 1024 + 1))},
+            format='multipart',
+        )
+        self.assertEqual(oversized.status_code, 400)
+        self.assertIn('5 MB', str(oversized.data))
 
     def test_client_cannot_manage_professional_availability(self):
         client_user = User.objects.create_user(

@@ -80,6 +80,20 @@ class PaymentApiTests(APITestCase):
         )
         self.assertEqual(response.status_code, 403)
 
+    def test_unverified_professional_cannot_start_subscription_payment(self):
+        self.professional.verification_status = ProfessionalProfile.VerificationStatus.PENDING
+        self.professional.save(update_fields=['verification_status'])
+        self.client.force_authenticate(self.professional_user)
+
+        response = self.client.post(
+            '/api/payments/professional-subscription/transbank/',
+            {},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(PaymentTransaction.objects.filter(professional=self.professional).exists())
+
     def test_professional_can_check_subscription_status(self):
         self.client.force_authenticate(self.professional_user)
         response = self.client.get('/api/payments/professional-subscription/')

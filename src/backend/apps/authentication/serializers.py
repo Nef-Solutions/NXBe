@@ -21,7 +21,7 @@ class AccountLocked(APIException):
     status_code = 429
     default_detail = 'La cuenta está temporalmente bloqueada.'
     default_code = 'account_locked'
-from .validators import validate_rut_chileno
+from .validators import MAX_PUBLIC_UPLOAD_SIZE, uploaded_file_error, validate_rut_chileno
 
 
 class RegistrationSerializer(serializers.ModelSerializer):
@@ -206,14 +206,74 @@ class ProfileSerializer(serializers.ModelSerializer):
         return value
 
     def validate_profile_photo(self, value):
-        if value and (value.size > 5 * 1024 * 1024 or value.content_type not in ('image/jpeg', 'image/png')):
-            raise serializers.ValidationError('La foto debe ser JPG o PNG y no superar 5 MB.')
+        if value:
+            error = uploaded_file_error(value, {'jpg': 'JPEG', 'jpeg': 'JPEG', 'png': 'PNG'})
+            if error:
+                raise serializers.ValidationError(error)
         return value
 
     def validate_certifications(self, value):
-        if value and (value.size > 5 * 1024 * 1024 or value.content_type not in ('application/pdf', 'image/jpeg', 'image/png')):
-            raise serializers.ValidationError('La certificación debe ser PDF, JPG o PNG y no superar 5 MB.')
+        if value:
+            error = uploaded_file_error(
+                value,
+                {'pdf': 'PDF', 'jpg': 'JPEG', 'jpeg': 'JPEG', 'png': 'PNG'},
+                max_size=MAX_PUBLIC_UPLOAD_SIZE,
+            )
+            if error:
+                raise serializers.ValidationError(error)
         return value
+
+
+class AdminAccountSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = (
+            'id', 'email', 'username', 'first_name', 'last_name', 'phone',
+            'rut', 'role', 'account_status', 'date_joined', 'last_login',
+        )
+        read_only_fields = fields
+
+
+class PendingVerificationSerializer(serializers.ModelSerializer):
+    email = serializers.EmailField(source='user.email', read_only=True)
+    first_name = serializers.CharField(source='user.first_name', read_only=True)
+    last_name = serializers.CharField(source='user.last_name', read_only=True)
+    phone = serializers.CharField(source='user.phone', read_only=True)
+    address = serializers.CharField(source='user.address', read_only=True)
+    commune = serializers.CharField(source='user.commune', read_only=True)
+    has_id_card_front = serializers.SerializerMethodField()
+    has_id_card_back = serializers.SerializerMethodField()
+    trades = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ProfessionalProfile
+        fields = (
+            'id', 'email', 'first_name', 'last_name', 'phone', 'address',
+            'commune', 'rut', 'bio', 'headline', 'coverage_communes',
+            'verification_status', 'has_id_card_front', 'has_id_card_back', 'trades',
+        )
+
+    def get_has_id_card_front(self, obj):
+        return bool(obj.id_card_front)
+
+    def get_has_id_card_back(self, obj):
+        return bool(obj.id_card_back)
+
+    def get_trades(self, obj):
+        return [
+            {
+                'id': trade.pk,
+                'category_id': trade.category_id,
+                'category': trade.category.name,
+                'years_experience': trade.years_experience,
+                'description': trade.description,
+                'certification': trade.certification.url if trade.certification else None,
+                'specialties': list(
+                    obj.specialties.filter(category=trade.category).values_list('name', flat=True)
+                ),
+            }
+            for trade in obj.trades.filter(is_active=True).select_related('category')
+        ]
 
 
 class PasswordChangeSerializer(serializers.Serializer):

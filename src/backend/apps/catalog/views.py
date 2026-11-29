@@ -1,16 +1,20 @@
 from decimal import Decimal, InvalidOperation
 
+from django.db import transaction
+from django.shortcuts import get_object_or_404
 from rest_framework.generics import ListAPIView, RetrieveAPIView
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.exceptions import NotFound, PermissionDenied
 from django.utils import timezone
 
-from apps.authentication.models import ProfessionalProfile, User
+from apps.authentication.models import ProfessionalProfile, ProfessionalWorkPhoto, User
 from .models import HomeZone, ProfessionalTrade, Specialty, TradeCategory
-from .serializers import CategorySerializer, HomeZoneSerializer, ProfessionalDetailSerializer, ProfessionalResultSerializer, SpecialtySerializer, TradeSerializer
+from .serializers import CategorySerializer, HomeZoneSerializer, ProfessionalDetailSerializer, ProfessionalResultSerializer, ProfessionalWorkPhotoSerializer, SpecialtySerializer, TradeSerializer
 from .services import ProfessionalSearchService
 
 
@@ -169,6 +173,57 @@ class TradeDetailView(APIView):
 		trade = self.get_object(request, pk)
 		trade.is_active = False
 		trade.save(update_fields=['is_active'])
+		return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ProfessionalWorkPhotoListCreateView(APIView):
+	permission_classes = [IsAuthenticated]
+	parser_classes = [MultiPartParser, FormParser]
+
+	def get_profile(self, request):
+		if request.user.role != User.Role.PROFESSIONAL:
+			raise PermissionDenied('Solo los profesionales pueden gestionar sus fotos de trabajos.')
+		try:
+			return request.user.professional_profile
+		except ProfessionalProfile.DoesNotExist:
+			raise NotFound('No se encontró el perfil profesional.')
+
+	def get(self, request):
+		profile = self.get_profile(request)
+		photos = profile.work_photos.all()
+		return Response(ProfessionalWorkPhotoSerializer(photos, many=True).data)
+
+	def post(self, request):
+		profile = self.get_profile(request)
+		serializer = ProfessionalWorkPhotoSerializer(data=request.data)
+		serializer.is_valid(raise_exception=True)
+		with transaction.atomic():
+			ProfessionalProfile.objects.select_for_update().get(pk=profile.pk)
+			if profile.work_photos.count() >= 3:
+				return Response(
+					{'detail': 'Solo puedes subir hasta 3 fotos de trabajos realizados.'},
+					status=status.HTTP_400_BAD_REQUEST,
+				)
+			photo = serializer.save(professional=profile)
+		return Response(
+			ProfessionalWorkPhotoSerializer(photo).data,
+			status=status.HTTP_201_CREATED,
+		)
+
+
+class ProfessionalWorkPhotoDetailView(APIView):
+	permission_classes = [IsAuthenticated]
+
+	def delete(self, request, pk):
+		if request.user.role != User.Role.PROFESSIONAL:
+			raise PermissionDenied('Solo los profesionales pueden gestionar sus fotos de trabajos.')
+		photo = get_object_or_404(
+			ProfessionalWorkPhoto,
+			pk=pk,
+			professional__user=request.user,
+		)
+		photo.image.storage.delete(photo.image.name)
+		photo.delete()
 		return Response(status=status.HTTP_204_NO_CONTENT)
 from django.shortcuts import render
 

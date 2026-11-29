@@ -130,6 +130,19 @@ class ProfessionalProfile(models.Model):
         return f"Profesional: {self.user.get_full_name()} - RUT: {self.rut} [{self.verification_status}]"
 
 
+class ProfessionalWorkPhoto(models.Model):
+    professional = models.ForeignKey(
+        ProfessionalProfile,
+        on_delete=models.CASCADE,
+        related_name='work_photos',
+    )
+    image = models.ImageField(upload_to='professional-work/')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ('created_at', 'pk')
+
+
 class VerificationCaseMessage(models.Model):
     professional = models.ForeignKey(ProfessionalProfile, on_delete=models.CASCADE, related_name='case_messages')
     message = models.TextField()
