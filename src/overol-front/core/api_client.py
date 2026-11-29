@@ -10,7 +10,7 @@ Si una petición protegida responde 401, se renueva el acceso una vez y se reint
 import requests
 import streamlit as st
 
-from core.constants import API_BASE_URL, API_TIMEOUT, DIAS_COMPLETOS
+from core.constants import API_BASE_URL, API_TIMEOUT, BACKEND_URL, DIAS_COMPLETOS
 
 ACCESS_KEY = "api_access"
 REFRESH_KEY = "api_refresh"
@@ -53,6 +53,12 @@ FIELD_LABELS = {
     "id_card_front": "Cédula (frente)",
     "id_card_back": "Cédula (reverso)",
     "message": "Mensaje",
+    "image": "Foto",
+    "certification": "Certificación",
+    "specialties": "Especialidades",
+    "years_experience": "Años de experiencia",
+    "description": "Descripción",
+    "status": "Estado",
 }
 
 # Claves de la respuesta de error que no son mensajes para el usuario
@@ -408,8 +414,48 @@ def add_trade(category_id, years, description, specialties):
 
 
 def update_trade(trade_id, **fields):
-    """PATCH: years_experience, description y specialties (el backend solo agrega especialidades)."""
+    """PATCH JSON: years_experience, description y specialties. `specialties` REEMPLAZA las del
+    oficio (omitirla las conserva; [] las quita todas)."""
     return request("PATCH", f"professionals/me/trades/{int(trade_id)}/", fields)
+
+
+def upload_trade_certification(trade_id, file):
+    """PATCH multipart solo con la certificación del oficio. `file`: (nombre, bytes, tipo).
+    PDF, JPG o PNG de hasta 5 MB; el backend valida el contenido real."""
+    return request("PATCH", f"professionals/me/trades/{int(trade_id)}/", files={"certification": file})
+
+
+# ------------------------------------------------------------
+# Fotos de trabajos realizados (máximo 3 por profesional)
+# ------------------------------------------------------------
+
+MAX_FOTOS_TRABAJO = 3
+
+
+def media_url(value):
+    """URL pública de una foto o certificación. El backend las entrega relativas («/media/...»)
+    cuando no usa un bucket: se completan con el dominio del backend (OVEROL_API_URL)."""
+    value = (value or "").strip()
+    if not value or value.startswith(("http://", "https://")):
+        return value
+    return BACKEND_URL.rstrip("/") + "/" + value.lstrip("/")
+
+
+def list_work_photos():
+    """GET /professionals/me/work-photos/: [{id, image, created_at}] (image con URL completa)."""
+    data = request("GET", "professionals/me/work-photos/") or []
+    items = data.get("results", []) if isinstance(data, dict) else data
+    return [{**p, "image": media_url(p.get("image"))} for p in items]
+
+
+def upload_work_photo(file):
+    """POST multipart, campo image (JPG o PNG hasta 5 MB). La cuarta foto responde 400."""
+    return request("POST", "professionals/me/work-photos/", files={"image": file})
+
+
+def delete_work_photo(photo_id):
+    """DELETE: responde 204 y libera el cupo."""
+    return request("DELETE", f"professionals/me/work-photos/{int(photo_id)}/")
 
 
 def deactivate_trade(trade_id):
@@ -432,6 +478,38 @@ def complete_content(content_id):
 # ------------------------------------------------------------
 
 ESTADOS_CUENTA = {"ACTIVE": "Activa", "SUSPENDED": "Suspendida", "BLOCKED": "Bloqueada", "DEACTIVATED": "Desactivada"}
+
+
+def _page(path, page, page_size):
+    """Lista paginada del admin: {count, next, previous, results} (page_size máximo 100)."""
+    sep = "&" if "?" in path else "?"
+    data = request("GET", f"{path}{sep}page={int(page)}&page_size={min(int(page_size), 100)}") or {}
+    if isinstance(data, list):  # por si el backend la entrega sin paginar
+        return {"count": len(data), "next": None, "previous": None, "results": data}
+    return {"count": data.get("count", 0), "next": data.get("next"), "previous": data.get("previous"),
+            "results": data.get("results") or []}
+
+
+def list_pending_verifications(page=1, page_size=10):
+    """GET /auth/admin/verifications/: profesionales con verificación pendiente (rol ADMIN)."""
+    return _page("auth/admin/verifications/", page, page_size)
+
+
+def get_pending_verification(professional_profile_id):
+    """Detalle de un pendiente: datos, oficios (con certificación) y has_id_card_front/back."""
+    data = request("GET", f"auth/admin/verifications/{int(professional_profile_id)}/") or {}
+    data["trades"] = [{**t, "certification": media_url(t.get("certification"))} for t in data.get("trades") or []]
+    return data
+
+
+def list_accounts(page=1, page_size=20):
+    """GET /auth/admin/accounts/: todas las cuentas, paginadas (rol ADMIN)."""
+    return _page("auth/admin/accounts/", page, page_size)
+
+
+def get_account(user_id):
+    """GET /auth/admin/accounts/{id}/: datos básicos y estado de la cuenta."""
+    return request("GET", f"auth/admin/accounts/{int(user_id)}/") or {}
 
 
 def decide_verification(professional_profile_id, decision, reason=""):

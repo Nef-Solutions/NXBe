@@ -363,6 +363,17 @@ div.stFormSubmitButton > button:disabled {
     cursor: not-allowed;
     box-shadow: none !important;
 }
+/* Deshabilitado de verdad gris (el ámbar del primario va con !important y lo tapaba) */
+[data-testid^="stBaseButton"]:disabled,
+button[kind]:disabled {
+    background: var(--n-100) !important;
+    border-color: var(--n-200) !important;
+    color: var(--n-500) !important;
+    box-shadow: none !important;
+    cursor: not-allowed;
+    opacity: 1;
+}
+[data-testid^="stBaseButton"]:disabled *, button[kind]:disabled * { color: var(--n-500) !important; }
 [data-testid="stSpinner"] i { border-top-color: var(--amber-600) !important; }
 
 /* Radio en forma de pastillas (filtros de estado) */
@@ -517,6 +528,8 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
     box-shadow: var(--sh-1);
 }
 [data-testid="stMetricValue"] { font-family: var(--font-head); font-weight: 800; color: var(--n-900); }
+/* Valores largos («Sin suscripción») pasan a dos líneas en vez de cortarse con «…» */
+[data-testid="stMetricValue"], [data-testid="stMetricValue"] * { white-space: normal !important; text-overflow: clip !important; overflow-wrap: anywhere; }
 [data-testid="stMetricLabel"] p { color: var(--n-600); font-weight: 600; }
 
 /* Estado vacío: forma dibujada con CSS (caja con tapa) y mensaje amable */
@@ -1140,6 +1153,34 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
 .exp-title { font-weight: 800; color: var(--n-900); font-size: var(--fs-base); }
 .exp-sub { color: var(--n-500); font-size: var(--fs-sm); margin-bottom: 2px; }
 .exp-rating { font-size: var(--fs-sm); margin: 2px 0 6px 0; }
+
+/* Certificación por oficio: título a la izquierda, enlace al archivo a la derecha (baja en celular) */
+.cert-item { align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.cert-link {
+    display: inline-flex; align-items: center; min-height: var(--tap);
+    font-weight: 700; color: var(--amber-700); text-decoration: underline; text-underline-offset: 3px;
+}
+.cert-link:focus-visible, .work-photo:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r-md); }
+
+/* Galería de trabajos realizados (perfil público y «Fotos de trabajos» del profesional) */
+.work-gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: var(--s-2);
+}
+.work-photo {
+    display: block; overflow: hidden;
+    aspect-ratio: 4 / 3;
+    border: var(--b-card); border-radius: var(--r-md);
+    background: var(--n-50);
+}
+.work-photo img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform var(--t-base); }
+.work-photo:hover img { transform: scale(1.03); }
+.photo-count { font-weight: 700; color: var(--n-700); font-size: var(--fs-sm); }
+
+/* Admin: fila de una verificación pendiente o una cuenta */
+.admin-row-meta { color: var(--n-500); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.doc-flags { display: flex; flex-wrap: wrap; gap: var(--s-1); margin-top: var(--s-1); }
 .dpills { display: flex; flex-wrap: wrap; gap: var(--s-1); }
 .dpill {
     min-width: 46px; text-align: center;
@@ -1255,6 +1296,8 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
    13. ACCESIBILIDAD, MOVIMIENTO Y CELULAR
    ============================================================ */
 @media (prefers-reduced-motion: reduce) {
+    .work-photo img { transition: none; }
+    .work-photo:hover img { transform: none; }
     *, *::before, *::after {
         animation-duration: .01ms !important;
         animation-iteration-count: 1 !important;

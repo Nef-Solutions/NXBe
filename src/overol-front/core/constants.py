@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from core.config import API_BASE_URL, API_TIMEOUT  # noqa: F401  (se leen de variables de entorno)
+from core.config import API_BASE_URL, API_TIMEOUT, BACKEND_URL  # noqa: F401  (se leen de variables de entorno)
 
 # Carpeta raíz del proyecto (proyecto_overol/), un nivel sobre core/
 APP_DIR = Path(__file__).resolve().parent.parent

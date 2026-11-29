@@ -2,6 +2,7 @@
 
 import re
 from datetime import datetime
+from html import escape as html_escape
 from pathlib import Path
 
 import streamlit as st
@@ -33,7 +34,7 @@ from ui.components import (
 from ui.profile import profile_header, profile_reviews, profile_sections
 from views import payments
 from views.about import about_page
-from views.shared import PROFILE_FOCUS_KEY, user_profile_page
+from views.shared import PROFILE_FOCUS_KEY, go_to, user_profile_page
 
 # Primeros bytes (firma) válidos para cada extensión permitida
 SIGNATURES = {
@@ -42,6 +43,11 @@ SIGNATURES = {
     ".jpg": b"\xff\xd8\xff",
     ".jpeg": b"\xff\xd8\xff",
 }
+
+# Archivos públicos del perfil (el backend acepta hasta 5 MB y valida el contenido real)
+CERT_EXTS = (".pdf", ".jpg", ".jpeg", ".png")
+PHOTO_EXTS = (".jpg", ".jpeg", ".png")
+MAX_PUBLIC_MB = 5
 
 
 def professional_dashboard(user):
@@ -458,6 +464,20 @@ def professional_subscription(user):
             "enviarte solicitudes."
         )
 
+    # El backend solo deja pagar con la verificación APROBADA (si no, responde 403)
+    if user.get("verification_status") != "APPROVED":
+        rejected = user.get("verification_status") == "REJECTED"
+        st.warning(
+            ("Tu verificación fue rechazada" if rejected else "Tu verificación de identidad todavía está en revisión")
+            + ". Podrás contratar la suscripción cuando Overol apruebe tu identidad: así los clientes "
+            "solo ven profesionales verificados."
+        )
+        st.button("Ir a Verificación", key="sub_go_verification", icon=":material/badge:",
+                  on_click=go_to, args=("professional_navigation", "Verificación"))
+        st.button("Pagar con Webpay", type="primary", use_container_width=True, key="sub_pay", disabled=True,
+                  help="Disponible cuando tu verificación esté aprobada.")
+        return
+
     pending = st.session_state.get(payments.PENDING_KEY)
     if pending and pending.get("key") == "subscription":
         st.info("Tu pago está listo. Continúa en Webpay:")
@@ -476,6 +496,8 @@ def professional_subscription(user):
         try:
             started = api_client.start_subscription_payment()
         except api_client.ApiError as error:
+            if error.status == 403:
+                load_user()  # el estado de verificación pudo cambiar: se vuelve a leer /auth/me/
             st.error(f"No se pudo iniciar el pago. {error}")
             return
         st.session_state[payments.PENDING_KEY] = {"url": started["url"], "token": started["token"], "key": "subscription"}
@@ -670,7 +692,9 @@ def professional_profile(user):
     """Mi perfil: datos personales, vista pública con reputación y oficios."""
     _verification_banner(user)
 
-    tab_data, tab_public, tab_trades = st.tabs(["Datos personales", "Vista pública y reputación", "Oficios"])
+    tab_data, tab_public, tab_trades, tab_photos = st.tabs(
+        ["Datos personales", "Vista pública y reputación", "Oficios", "Fotos de trabajos"]
+    )
 
     with tab_data:
         user_profile_page(user)
@@ -680,6 +704,9 @@ def professional_profile(user):
 
     with tab_trades:
         _trades_manager(user)
+
+    with tab_photos:
+        _work_photos_manager()
 
 
 def professional_reputation(user):
@@ -725,6 +752,17 @@ def _trades_manager(user):
         "Un oficio desactivado deja de recibir solicitudes."
     )
 
+    # Especialidades actuales: GET /me/trades/ no las trae; solo las muestra el perfil público
+    # (existe cuando estás verificado y con suscripción vigente)
+    current_specs = {}
+    pid = user.get("professional_profile_id")
+    try:
+        public = catalog_api.get_professional(pid) if pid else None
+    except api_client.ApiError:
+        public = None
+    if public:
+        current_specs = {t["category_id"]: [s["name"] for s in t["specialty_list"]] for t in public["trades"]}
+
     for trade in trades:
         tid = trade["id"]
         name = all_categories.get(trade.get("category_id"), f"Oficio #{trade.get('category_id')}")
@@ -738,23 +776,16 @@ def _trades_manager(user):
                 st.caption("Overol ya no ofrece este oficio: no aparece en el catálogo ni recibe solicitudes.")
             if trade.get("description"):
                 st.caption(trade["description"])
+            cert_url = api_client.media_url(trade.get("certification"))
+            if cert_url:
+                state = "revisada por Overol" if trade.get("certification_verified") else "pendiente de revisión"
+                st.markdown(f"Certificación adjunta ({state}) · [Ver archivo]({cert_url})")
             if not active:
                 st.caption("Por ahora el backend no permite reactivar un oficio desactivado.")
                 continue
 
             with st.expander("Editar"):
-                years = st.number_input("Años de experiencia", 0, 60, int(trade.get("years_experience") or 0),
-                                        key=f"trade_years_{tid}")
-                description = st.text_input("Descripción", value=trade.get("description") or "",
-                                            max_chars=MAX_TEXTO, key=f"trade_desc_{tid}")
-                options = _specialty_options(trade.get("category_id"))
-                extra = st.multiselect("Agregar especialidades", [s["name"] for s in options], key=f"trade_specs_{tid}",
-                                       help="Las especialidades se agregan; por ahora no se pueden quitar.")
-                if st.button("Guardar cambios", key=f"trade_save_{tid}"):
-                    fields = {"years_experience": int(years), "description": description.strip()}
-                    if extra:
-                        fields["specialties"] = [s["id"] for s in options if s["name"] in extra]
-                    _trade_call(api_client.update_trade, f"Oficio «{name}» actualizado.", tid, **fields)
+                _trade_editor(trade, tid, name, current_specs)
                 if st.button("Desactivar oficio", key=f"trade_off_{tid}"):
                     _trade_call(api_client.deactivate_trade, f"Oficio «{name}» desactivado.", tid)
 
@@ -782,6 +813,167 @@ def _trades_manager(user):
             return
         ids = [s["id"] for s in options if s["name"] in new_specs]
         _trade_call(api_client.add_trade, f"Oficio «{new_name}» agregado.", new_id, new_years, new_desc, ids)
+
+
+def _trade_editor(trade, tid, name, current_specs):
+    """Años, descripción, especialidades (reemplazan a las actuales) y certificación del oficio."""
+    cid = trade.get("category_id")
+    years = st.number_input("Años de experiencia", 0, 60, int(trade.get("years_experience") or 0),
+                            key=f"trade_years_{tid}")
+    description = st.text_input("Descripción", value=trade.get("description") or "",
+                                max_chars=MAX_TEXTO, key=f"trade_desc_{tid}")
+
+    options = _specialty_options(cid)
+    names = [s["name"] for s in options]
+    known = cid in current_specs
+    initial = [n for n in current_specs.get(cid, []) if n in names]
+    chosen = st.multiselect(
+        "Especialidades", names, default=initial, key=f"trade_specs_{tid}",
+        help="Las que elijas reemplazan a las actuales de este oficio.",
+    )
+    clear_all = False
+    if not known:
+        st.caption(
+            "Todavía no apareces en el catálogo, así que no podemos mostrarte tus especialidades actuales. "
+            "Si eliges especialidades aquí, reemplazan a las que tienes; si lo dejas vacío, se conservan."
+        )
+        clear_all = st.checkbox("Quitar todas las especialidades de este oficio", key=f"trade_clear_{tid}")
+    if (known and initial and not chosen) or clear_all:
+        st.warning("Sin especialidades no recibirás solicitudes de este oficio.")
+
+    cert = st.file_uploader(
+        "Certificación (PDF, JPG o PNG, hasta 5 MB)",
+        type=["pdf", "jpg", "jpeg", "png"],
+        key=f"trade_cert_{tid}",
+        max_upload_size=MAX_PUBLIC_MB,
+        help="Si ya tenías una, la nueva la reemplaza. Los clientes la ven en tu perfil público.",
+    )
+
+    if not st.button("Guardar cambios", key=f"trade_save_{tid}"):
+        return
+    if cert is not None:
+        problem = _upload_problem(cert, CERT_EXTS)
+        if problem:
+            st.error(problem)
+            return
+
+    fields = {"years_experience": int(years), "description": description.strip()}
+    changed = set(chosen) != set(initial)
+    if chosen and (changed or not known):
+        fields["specialties"] = [s["id"] for s in options if s["name"] in chosen]
+    # Quitar todas: PATCH JSON aparte con [] (en multipart no se puede enviar una lista vacía)
+    remove_all = (known and changed and not chosen) or clear_all
+
+    try:
+        if cert is not None:
+            api_client.upload_trade_certification(
+                tid, (cert.name, cert.getvalue(), cert.type or "application/octet-stream")
+            )
+        api_client.update_trade(tid, **fields)
+        if remove_all:
+            api_client.update_trade(tid, specialties=[])
+    except api_client.ApiError as error:
+        st.error(f"No se pudo guardar el oficio. {error}")
+        return
+    st.cache_data.clear()  # el perfil público cacheado debe mostrar el cambio
+    flash(f"Oficio «{name}» actualizado.")
+    st.rerun()
+
+
+def _formats_text(allowed):
+    """(".pdf", ".jpg", ".jpeg", ".png") → «PDF, JPG o PNG»."""
+    names = list(dict.fromkeys(e[1:].upper().replace("JPEG", "JPG") for e in allowed))
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " o " + names[-1]
+
+
+def _upload_problem(upload, allowed, limit_mb=MAX_PUBLIC_MB):
+    """Revisa extensión, tamaño y firma antes de enviar (el backend también valida el contenido)."""
+    ext = Path(upload.name).suffix.lower()
+    data = upload.getvalue()
+    if ext not in allowed:
+        return f"«{upload.name}»: debe ser {_formats_text(allowed)}."
+    if not data:
+        return f"«{upload.name}» está vacío."
+    if len(data) > limit_mb * 1024 * 1024:
+        return f"«{upload.name}» supera {limit_mb} MB."
+    if not data.startswith(SIGNATURES[ext]):
+        return f"«{upload.name}» no parece un {_formats_text((ext,))} válido."
+    return None
+
+
+def _work_photos_manager():
+    """Fotos de trabajos realizados (GET/POST/DELETE /professionals/me/work-photos/), máximo 3."""
+    limit = api_client.MAX_FOTOS_TRABAJO
+    st.caption(
+        f"Muestra hasta {limit} fotos de trabajos que hayas hecho: los clientes las ven en tu perfil "
+        "público. JPG o PNG, hasta 5 MB cada una."
+    )
+    try:
+        photos = api_client.list_work_photos()
+    except api_client.ApiError as error:
+        st.error(f"No se pudieron cargar tus fotos. {error}")
+        return
+
+    st.markdown(f'<div class="photo-count">{len(photos)} de {limit} fotos</div>', unsafe_allow_html=True)
+
+    if photos:
+        cols = st.columns(limit)
+        for n, (col, photo) in enumerate(zip(cols, photos), 1):
+            with col:
+                url = html_escape(photo.get("image") or "", quote=True)
+                st.markdown(
+                    f'<a class="work-photo" href="{url}" target="_blank" rel="noopener" title="Abrir la foto">'
+                    f'<img src="{url}" alt="Trabajo realizado {n}" loading="lazy"></a>',
+                    unsafe_allow_html=True,
+                )
+                with st.popover("Eliminar", icon=":material/delete:", use_container_width=True,
+                                key=f"work_photo_pop_{photo['id']}"):
+                    st.markdown("¿Eliminar esta foto? Dejará de verse en tu perfil público.")
+                    st.button("Sí, eliminar", key=f"work_photo_del_{photo['id']}", type="primary",
+                              on_click=_delete_work_photo, args=(photo["id"],))
+    else:
+        empty_state("", "Aún no subes fotos",
+                    "Una buena foto de un trabajo terminado genera confianza en los clientes.")
+
+    if len(photos) >= limit:
+        st.info(f"Llegaste al máximo de {limit} fotos. Elimina una para subir otra.")
+        return
+
+    upload = st.file_uploader(
+        "Subir una foto (JPG o PNG, hasta 5 MB)",
+        type=["jpg", "jpeg", "png"],
+        key=f"work_photo_file_{st.session_state.get('_work_photo_gen', 0)}",
+        max_upload_size=MAX_PUBLIC_MB,
+    )
+    if st.button("Subir foto", type="primary", key="work_photo_send", icon=":material/upload:"):
+        if upload is None:
+            st.warning("Elige una foto.")
+            return
+        problem = _upload_problem(upload, PHOTO_EXTS)
+        if problem:
+            st.error(problem)
+            return
+        try:
+            api_client.upload_work_photo((upload.name, upload.getvalue(), upload.type or "application/octet-stream"))
+        except api_client.ApiError as error:
+            st.error(f"No se pudo subir la foto. {error}")
+            return
+        # Nueva key del selector: queda vacío para la siguiente foto
+        st.session_state["_work_photo_gen"] = st.session_state.get("_work_photo_gen", 0) + 1
+        st.cache_data.clear()
+        flash("Foto subida. Ya se ve en tu perfil público.")
+        st.rerun()
+
+
+def _delete_work_photo(photo_id):
+    """Callback de «Sí, eliminar» (corre antes de redibujar)."""
+    try:
+        api_client.delete_work_photo(photo_id)
+    except api_client.ApiError as error:
+        flash(f"No se pudo eliminar la foto. {error}", "error")
+        return
+    st.cache_data.clear()
+    flash("Foto eliminada.")
 
 
 def _specialty_options(category_id):
