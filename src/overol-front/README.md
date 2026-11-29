@@ -39,7 +39,7 @@ pip install -r requirements.txt
 ### Con el script (Windows)
 
 ```powershell
-cd "Overlol_Software\overol-front"
+cd "src\overol-front"
 powershell -ExecutionPolicy Bypass -File scripts\demo_api.ps1             # backend + front
 powershell -ExecutionPolicy Bypass -File scripts\demo_api.ps1 -DemoListo  # además prepara a los profesionales de demo
 ```
@@ -58,7 +58,7 @@ Con `-DemoListo`, deja a `profesional1` a `profesional3@demo.overol.cl` con hora
 |---|---|
 | `OVEROL_FRONT_PYTHON` | `python` del PATH |
 | `OVEROL_BACKEND_PYTHON` | `py -3.12` (solo para crear el entorno del backend) |
-| `OVEROL_BACKEND_DIR` | `backend` junto a `app.py`; si no existe, `..\backend` (carpeta hermana en `Overlol_Software`) |
+| `OVEROL_BACKEND_DIR` | `backend` junto a `app.py`; si no existe, `..\backend` (carpeta hermana en `src`) |
 | `OVEROL_BACKEND_VENV` | `%LOCALAPPDATA%\Overol\backend_venv` |
 
 ### A mano
@@ -104,7 +104,7 @@ Los crea `python manage.py seed_demo`. La contraseña de todos es `OverolDemo123
 |---|---|
 | Visitante | Portada con buscador, franja de confianza, pasos y destacados, catálogo con tarjetas anónimas, perfil público sin datos personales, registro e ingreso |
 | Cliente | Buscar profesionales (oficio, especialidad, comuna y palabra clave), solicitar visita, Mis solicitudes (cancelar, confirmar, evaluar, reclamar, soporte), Mis reclamos (tickets y reclamos), Notificaciones, Mi perfil, asistente Overil |
-| Profesional | Solicitudes (aceptar, rechazar con motivo, cancelar, finalizar, calificar al cliente, soporte), Notificaciones, Mi perfil (datos, vista pública con reputación, oficios), Cobertura (días, horario, comunas, tarifa), Suscripción con Webpay, Verificación (cédula y mensajes), Reclamos, Desarrollo profesional, asistente Overil |
+| Profesional | Solicitudes (aceptar, rechazar con motivo, cancelar, finalizar, calificar al cliente, soporte), Notificaciones, Mi perfil (datos, vista pública con reputación, oficios con especialidades y certificación, fotos de trabajos), Cobertura (días, horario, comunas, tarifa), Suscripción con Webpay, Verificación (cédula y mensajes), Reclamos, Desarrollo profesional, asistente Overil |
 | Administrador | Indicadores de reclamos y tickets, Verificación (ver la cédula, aprobar o rechazar), estado de cuentas, Reclamos (resolver) y Bandeja de soporte |
 
 ### Reglas que conviene saber
@@ -124,7 +124,11 @@ Los crea `python manage.py seed_demo`. La contraseña de todos es `OverolDemo123
 - **CSS atado a Streamlit 1.63.0:** Streamlit no tiene un panel lateral derecho nativo. El círculo y el panel del asistente son contenedores con key (`st-key-overil_fab`, `st-key-overil_panel`) que `style.css` fija a la pantalla, y el CSS del panel, del menú lateral, de la grilla de oficios y de los campos usa la estructura HTML de esa versión (`data-testid` como `stLayoutWrapper`, `stHorizontalBlock`, `stColumn`, `stChatInput`, `stExpandSidebarButton`, `stTextInputRootElement`). Antes de subir la versión de Streamlit, revisa estas pantallas en el navegador (y con las capturas a 390, 768 y 1366 px).
 - **Diseño:** los colores, tipografías, espacios, radios y sombras son variables en `:root` de `style.css` (marino con acento ámbar `#D97706`, grises fríos y colores de estado con contraste AA). Las fuentes Inter (texto) y Manrope (títulos) se cargan desde Google Fonts y se declaran también en `.streamlit/config.toml`; sin internet se usan las fuentes del sistema. La interfaz no usa emojis (solo el logo 🦺); los íconos son los Material de Streamlit y los dibujos (avatar, marcas de la línea de tiempo) son CSS. Los estados de una solicitud se muestran con una línea de tiempo (Enviada → Aceptada → Trabajo realizado → Finalizada).
 - **Vencimiento de solicitudes:** el front muestra el plazo que entrega el backend (`expires_at`). Hoy son 30 días, no 72 horas.
-- **Panel del admin:** el backend no entrega la lista de verificaciones pendientes ni de usuarios, así que el panel pide el id (se ve en `/admin/` de Django). Moderación de reseñas, contenidos del centro profesional y bitácora no tienen endpoint: están ocultas (`PANTALLAS_PENDIENTES_API`) y se hacen en `/admin/`.
+- **Panel del admin:** «Verificación» lista los profesionales pendientes (paginada, 10 por página) con su detalle, la cédula y aprobar o rechazar con motivo; «Usuarios» lista las cuentas (20 por página), muestra una y cambia su estado con motivo obligatorio y confirmación. Si el backend responde 403, la pantalla lo avisa sin romperse. Moderación de reseñas, contenidos del centro profesional y bitácora no tienen endpoint: están ocultas (`PANTALLAS_PENDIENTES_API`) y se hacen en `/admin/`.
+- **Oficios del profesional:** las especialidades que se guardan **reemplazan** a las del oficio (así funciona el backend); quitarlas todas va en un PATCH aparte con `[]`. Como `GET /me/trades/` no trae las especialidades, el front las marca desde el perfil público; si el profesional aún no está en el catálogo, se explica y el campo vacío las conserva. La certificación de cada oficio es un PDF, JPG o PNG de hasta 5 MB.
+- **Fotos de trabajos:** hasta 3 por profesional (JPG o PNG, 5 MB cada una), en «Mi perfil → Fotos de trabajos». Se ven en el perfil público junto con las certificaciones.
+- **Archivos del backend:** fotos y certificaciones llegan con URL relativa (`/media/...`); el front las completa con el dominio de `OVEROL_API_URL`. El navegador del usuario las pide directo al backend, así que el backend debe servir `/media/` públicamente (Django solo lo hace con `DEBUG=True`; en producción, un bucket o el servidor web).
+- **Suscripción:** el backend solo deja contratarla con la verificación **aprobada** (si no, responde 403). Mientras tanto, el botón de pago queda deshabilitado con la explicación y un botón «Ir a Verificación».
 - **Nombres:** nombre y apellido solo admiten letras, espacios y apóstrofes («Ana María», no «Ana-María»).
 
 Lo que falta en el backend está detallado en `PEDIDO_BACKEND_PARA_NEFI.md`, un documento del equipo que no está en el repositorio.
