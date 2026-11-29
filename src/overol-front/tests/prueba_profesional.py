@@ -34,10 +34,12 @@ tid = pro["trades"][0]["id"]
 at.number_input(key=f"trade_years_{tid}").set_value(9)
 at.multiselect(key=f"trade_specs_{tid}").select("Destapes")
 at.button(key=f"trade_save_{tid}").click().run()
-destapes = next(s for s, (n, _) in backend.specialties.items() if n == "Destapes")
-check(last_body("PATCH", f"/professionals/me/trades/{tid}/") == {"years_experience": 9, "description": "", "specialties": [destapes]}
-      and pro["trades"][0]["years_experience"] == 9 and "Destapes" in pro["trades"][0]["specialties"],
-      "edita años y agrega especialidades (PATCH)")
+# Las especialidades del PATCH REEMPLAZAN a las del oficio: van las que ya tenía más la nueva
+wanted = {"Fugas de agua", "Calefont y termo", "Destapes"}
+ids = [s for s, (n, c) in backend.specialties.items() if c == 1 and n in wanted]
+check(last_body("PATCH", f"/professionals/me/trades/{tid}/") == {"years_experience": 9, "description": "", "specialties": ids}
+      and pro["trades"][0]["years_experience"] == 9 and set(pro["trades"][0]["specialties"]) == wanted,
+      "edita años y agrega una especialidad (PATCH con la lista completa, que reemplaza)")
 
 at = profile()
 at.selectbox(key="trade_new_category").select("Electricidad").run()

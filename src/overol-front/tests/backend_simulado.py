@@ -112,6 +112,7 @@ class BackendSimulado:
              "url": "https://example.org/cotizar", "is_external": True, "order": 1, "is_visible": True},
         ]
         self.audit_log = []
+        self.photo_ids = count(1)
         self.caido = False
         self.page_size_max = 50
         self.visits = {}
@@ -255,6 +256,10 @@ class BackendSimulado:
             ("GET", "/professional-center/content/"): self._content,
             ("POST", "/professional-center/progress/"): self._progress,
         }
+        protected[("GET", "/professionals/me/work-photos/")] = self._list_photos
+        protected[("POST", "/professionals/me/work-photos/")] = self._upload_photo
+        protected[("GET", "/auth/admin/verifications/")] = lambda u, b: self._pending_list(u, query)
+        protected[("GET", "/auth/admin/accounts/")] = lambda u, b: self._account_list(u, query)
         for prefix in ("/professionals/me/trades/", "/catalog/professionals/me/trades/"):
             protected[("GET", prefix)] = self._my_trades
             protected[("POST", prefix)] = self._add_trade
@@ -277,6 +282,15 @@ class BackendSimulado:
         match = re.fullmatch(r"/auth/admin/accounts/(\d+)/status/", path)
         if method == "POST" and match and user:
             return self._account_status(user, int(match.group(1)), body)
+        match = re.fullmatch(r"/professionals/me/work-photos/(\d+)/", path)
+        if method == "DELETE" and match and user:
+            return self._delete_photo(user, int(match.group(1)))
+        match = re.fullmatch(r"/auth/admin/verifications/(\d+)/", path)
+        if method == "GET" and match and user:
+            return self._pending_detail(user, int(match.group(1)))
+        match = re.fullmatch(r"/auth/admin/accounts/(\d+)/", path)
+        if method == "GET" and match and user:
+            return self._account_detail(user, int(match.group(1)))
         match = re.fullmatch(r"(?:/auth)?/admin/verifications/(\d+)/document/", path)
         if method == "GET" and match and user:
             return self._document(user, int(match.group(1)), query.get("side", "front"))
@@ -801,6 +815,10 @@ class BackendSimulado:
         if user["role"] != "PROFESSIONAL":
             return Respuesta(403, {"detail": "Solo un profesional puede contratar esta suscripción."})
         pro = user["professional"]
+        if user["account_status"] != "ACTIVE":
+            return Respuesta(403, {"detail": "La cuenta debe estar activa para contratar una suscripción."})
+        if pro["verification_status"] != "APPROVED":
+            return Respuesta(403, {"detail": "Debes estar verificado para contratar una suscripción."})
         if any(p["professional_profile_id"] == pro["id"] and p["status"] == "PENDING" for p in self.payments.values()):
             return Respuesta(409, {"detail": "Ya existe un pago de suscripción pendiente."})
         return self._start_payment(user["id"], self.plan_amount, pro["id"])
@@ -1008,8 +1026,27 @@ class BackendSimulado:
     # ---------------- Oficios del profesional (catalog/views.Trade*View) ----------------
     def _trade_data(self, trade):
         return {"id": trade["id"], "category_id": trade["category_id"], "years_experience": trade["years_experience"],
-                "description": trade.get("description", ""), "certification": None,
+                "description": trade.get("description", ""), "certification": trade.get("certification"),
                 "certification_verified": False, "is_active": trade.get("is_active", True)}
+
+    @staticmethod
+    def file_error(name, data, allowed):
+        """Como validators.uploaded_file_error: extensión, vacío, 5 MB y contenido real (firma)."""
+        ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+        if ext not in allowed:
+            return "Formato no permitido. Usa PDF, JPG o PNG."
+        if not data:
+            return "El archivo no puede estar vacío."
+        if len(data) > 5 * 1024 * 1024:
+            return "El archivo no puede superar 5 MB."
+        if ext == "pdf":
+            return None if b"%PDF-" in data[:1024] and b"%%EOF" in data[-2048:] else "El archivo no es un PDF válido."
+        png, jpg = data.startswith(b"\x89PNG"), data.startswith(b"\xff\xd8\xff")
+        if not (png or jpg):
+            return "El archivo debe ser un PDF, JPG o PNG válido."
+        if (png and ext != "png") or (jpg and ext not in ("jpg", "jpeg")):
+            return "El formato del contenido no coincide con la extensión del archivo."
+        return None
 
     def _my_trades(self, user, _):
         if user["role"] != "PROFESSIONAL":
@@ -1041,12 +1078,59 @@ class BackendSimulado:
         if method == "DELETE":
             trade["is_active"] = False
             return Respuesta(204)
+        cert = (self._files or {}).get("certification")
+        if cert:
+            error = self.file_error(cert[0], cert[1], ("pdf", "jpg", "jpeg", "png"))
+            if error:
+                return Respuesta(400, {"certification": [error]})
+        if "specialties" in body:
+            ids = body["specialties"] if isinstance(body["specialties"], list) else [body["specialties"]]
+            ids = [int(i) for i in ids]
+            if any(self.specialties.get(i, ("", None))[1] != trade["category_id"] for i in ids):
+                return Respuesta(400, {"specialties": ["Todas las especialidades deben pertenecer al oficio seleccionado."]})
+            trade["specialties"] = self._names_for(ids, trade["category_id"])  # REEMPLAZA ([] las quita)
         for field in ("years_experience", "description"):
             if field in body:
                 trade[field] = body[field]
-        trade["specialties"] += [n for n in self._names_for(body.get("specialties"), trade["category_id"])
-                                 if n not in trade["specialties"]]
+        if cert:
+            trade["certification"] = f"/media/certifications/{cert[0]}"
         return Respuesta(200, self._trade_data(trade))
+
+    # ---------------- Fotos de trabajos (catalog/views.ProfessionalWorkPhoto*View) ----------------
+    def _photo_data(self, photo):
+        return {"id": photo["id"], "image": photo["image"], "created_at": photo["created_at"]}
+
+    def _list_photos(self, user, _):
+        pro, error = self._pro_or_403(user, "Solo los profesionales pueden gestionar sus fotos de trabajos.")
+        return error or Respuesta(200, [self._photo_data(f) for f in pro.setdefault("work_photos", [])])
+
+    def _upload_photo(self, user, _):
+        pro, error = self._pro_or_403(user, "Solo los profesionales pueden gestionar sus fotos de trabajos.")
+        if error:
+            return error
+        image = (self._files or {}).get("image")
+        if not image:
+            return Respuesta(400, {"image": ["No se envió ningún archivo."]})
+        problem = self.file_error(image[0], image[1], ("jpg", "jpeg", "png"))
+        if problem:
+            return Respuesta(400, {"image": ["La foto debe ser JPG o PNG y no superar 5 MB. " + problem]})
+        photos = pro.setdefault("work_photos", [])
+        if len(photos) >= 3:
+            return Respuesta(400, {"detail": "Solo puedes subir hasta 3 fotos de trabajos realizados."})
+        photo = {"id": next(self.photo_ids), "image": f"/media/professional-work/{image[0]}",
+                 "created_at": datetime.now(timezone.utc).isoformat()}
+        photos.append(photo)
+        return Respuesta(201, self._photo_data(photo))
+
+    def _delete_photo(self, user, photo_id):
+        if user["role"] != "PROFESSIONAL":
+            return Respuesta(403, {"detail": "Solo los profesionales pueden gestionar sus fotos de trabajos."})
+        photos = user["professional"].setdefault("work_photos", [])
+        photo = next((f for f in photos if f["id"] == photo_id), None)
+        if not photo:
+            return Respuesta(404, {"detail": "No encontrado."})
+        photos.remove(photo)
+        return Respuesta(204)
 
     # ---------------- Centro de desarrollo profesional ----------------
     def _content(self, user, _):
@@ -1088,6 +1172,71 @@ class BackendSimulado:
             messages[-1].update(admin_response=reason or "Verificación aprobada.",
                                 resolved_at=datetime.now(timezone.utc).isoformat())
         return Respuesta(200, {"status": pro["verification_status"]})
+
+    @staticmethod
+    def paginate(items, query, path):
+        """PageNumberPagination del admin: page_size por defecto 20, máximo 100."""
+        size = max(1, min(int(query.get("page_size", 20)), 100))
+        page = max(1, int(query.get("page", 1)))
+        start = (page - 1) * size
+        if items and start >= len(items):
+            return Respuesta(404, {"detail": "Página inválida."})
+        base = f"http://backend-simulado.invalid/api{path}?page_size={size}&page="
+        return Respuesta(200, {
+            "count": len(items),
+            "next": base + str(page + 1) if start + size < len(items) else None,
+            "previous": base + str(page - 1) if page > 1 else None,
+            "results": items[start:start + size],
+        })
+
+    def _pending_data(self, owner):
+        pro = owner["professional"]
+        return {
+            "id": pro["id"], "email": owner["email"], "first_name": owner["first_name"],
+            "last_name": owner["last_name"], "phone": owner["phone"], "address": owner["address"],
+            "commune": owner["commune"], "rut": owner["rut"], "bio": pro["bio"], "headline": pro["headline"],
+            "coverage_communes": pro["coverage_communes"], "verification_status": pro["verification_status"],
+            "has_id_card_front": bool(pro.get("id_front")), "has_id_card_back": bool(pro.get("id_back")),
+            "trades": [{
+                "id": t["id"], "category_id": t["category_id"], "category": CATEGORIES[t["category_id"]][0],
+                "years_experience": t["years_experience"], "description": t.get("description", ""),
+                "certification": t.get("certification"), "specialties": list(t["specialties"]),
+            } for t in pro["trades"] if t.get("is_active", True)],
+        }
+
+    def _pending(self):
+        return sorted((u for u in self.users.values()
+                       if u["professional"] and u["professional"]["verification_status"] == "PENDING"),
+                      key=lambda u: u["professional"]["id"])
+
+    def _pending_list(self, user, query):
+        if user["role"] != "ADMIN":
+            return Respuesta(403, {"detail": "Solo un administrador puede acceder a este recurso."})
+        return self.paginate([self._pending_data(u) for u in self._pending()], query, "/auth/admin/verifications/")
+
+    def _pending_detail(self, user, pk):
+        if user["role"] != "ADMIN":
+            return Respuesta(403, {"detail": "Solo un administrador puede acceder a este recurso."})
+        owner = next((u for u in self._pending() if u["professional"]["id"] == pk), None)
+        return Respuesta(200, self._pending_data(owner)) if owner else Respuesta(404, {"detail": "No encontrado."})
+
+    def _account_data(self, target):
+        return {"id": target["id"], "email": target["email"], "username": target["email"].split("@")[0],
+                "first_name": target["first_name"], "last_name": target["last_name"], "phone": target["phone"],
+                "rut": target["rut"], "role": target["role"], "account_status": target["account_status"],
+                "date_joined": "2026-11-01T10:00:00Z", "last_login": None}
+
+    def _account_list(self, user, query):
+        if user["role"] != "ADMIN":
+            return Respuesta(403, {"detail": "Solo un administrador puede acceder a este recurso."})
+        return self.paginate([self._account_data(u) for u in sorted(self.users.values(), key=lambda u: u["id"])],
+                             query, "/auth/admin/accounts/")
+
+    def _account_detail(self, user, pk):
+        if user["role"] != "ADMIN":
+            return Respuesta(403, {"detail": "Solo un administrador puede acceder a este recurso."})
+        target = self.users.get(pk)
+        return Respuesta(200, self._account_data(target)) if target else Respuesta(404, {"detail": "No encontrado."})
 
     def _account_status(self, user, pk, body):
         if user["role"] != "ADMIN":
@@ -1140,6 +1289,7 @@ class BackendSimulado:
         trades = [{
             "id": t["id"], "category_id": t["category_id"], "category": CATEGORIES[t["category_id"]][0],
             "years_experience": t["years_experience"], "description": "",
+            "certification": t.get("certification"),
             "specialties": [{"id": sid, "name": name} for sid, (name, c) in self.specialties.items()
                             if c == t["category_id"] and name in t["specialties"]],
         } for t in pro["trades"] if t.get("is_active", True)]
@@ -1150,6 +1300,7 @@ class BackendSimulado:
             "categories": [t["category"] for t in trades], "visit_fee": f"{pro['visit_fee']}",
             "rating_avg": f"{pro['rating_avg']:.2f}", "verification_status": pro["verification_status"],
             "trades": trades, "profile_photo": None, "commune": None, "bio": pro["bio"],
+            "work_photos": [self._photo_data(f) for f in pro.get("work_photos", [])],
             "coverage": pro["coverage_communes"], "work_days": pro["work_days"],
             "work_start": pro["work_start"], "work_end": pro["work_end"], "rut": None, "address": None,
         }
