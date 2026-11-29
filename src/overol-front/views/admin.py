@@ -1,19 +1,22 @@
 """Vistas del rol Administrador (RF 001, 008, 009) contra el backend.
 
-Lo que tiene endpoint: indicadores de reclamos y tickets, verificación (aprobar o rechazar y
-ver la cédula), estado de una cuenta, reclamos (resolver) y la bandeja de soporte (resolver).
-Sin endpoint (ocultas, PANTALLAS_PENDIENTES_API y PEDIDO): moderación de reseñas, contenidos,
-bitácora, listado de usuarios y de verificaciones pendientes.
+Lo que tiene endpoint: indicadores de reclamos y tickets, verificaciones pendientes (lista
+paginada, detalle, cédula, aprobar o rechazar), cuentas (lista paginada, detalle y cambio de
+estado), reclamos (resolver) y la bandeja de soporte (resolver).
+Sin endpoint (ocultas, PANTALLAS_PENDIENTES_API y PEDIDO): moderación de reseñas, contenidos y
+bitácora.
 """
 
 from collections import Counter
+from datetime import datetime
+from html import escape
 
 import altair as alt
 import streamlit as st
 
 from core import api_client, requests_api
 from core.config import ADMIN_URL
-from core.constants import MAX_TEXTO, pantallas_visibles
+from core.constants import API_ROLES, MAX_TEXTO, ROLES, pantallas_visibles
 from ui.components import empty_state, flash, nav_bar, page_header, section, security_note, status_badge, summary_cards
 from views.about import about_page
 from views.shared import PROFILE_FOCUS_KEY, user_profile_page
@@ -147,18 +150,148 @@ def admin_summary():
     _django_admin_note("El conteo de usuarios, profesionales verificados y solicitudes")
 
 
-def admin_verification(user):
-    """Verificación de identidad: ver la cédula y aprobar o rechazar con motivo."""
-    section("Verificación de profesionales")
-    st.info(
-        "El backend todavía no entrega la lista de verificaciones pendientes. Escribe el **id del perfil "
-        "profesional** (lo ves en `/admin/` → Professional profiles) para revisar sus documentos."
-    )
+VERIF_PAGE_SIZE = 10
+ACCOUNTS_PAGE_SIZE = 20
+NO_PERMISSION = "Tu cuenta no tiene permiso de administrador para ver esta información."
 
-    pid = st.number_input("Id del perfil profesional", min_value=1, step=1, value=None, key="verif_profile_id")
-    if not pid:
+
+def _fecha(value):
+    """Fecha ISO del backend como dd-mm-aaaa HH:MM, o «—»."""
+    if not value:
+        return "—"
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return str(value)
+    return (parsed.astimezone() if parsed.tzinfo else parsed).strftime("%d-%m-%Y %H:%M")
+
+
+def _set_page(key, page):
+    st.session_state[key] = page
+
+
+def _pager(key, page, total, size):
+    """«Página x de y» con Anterior y Siguiente (callbacks: corren antes de redibujar)."""
+    pages = max(1, -(-total // size))
+    if pages == 1:
         return
-    pid = int(pid)
+    c1, c2, c3 = st.columns([1, 2, 1], vertical_alignment="center")
+    c1.button("Anterior", key=f"{key}_prev", icon=":material/chevron_left:", disabled=page <= 1,
+              on_click=_set_page, args=(key, page - 1), use_container_width=True)
+    c2.markdown(f'<div class="results-count" style="text-align:center">Página {page} de {pages}</div>',
+                unsafe_allow_html=True)
+    c3.button("Siguiente", key=f"{key}_next", icon=":material/chevron_right:", disabled=page >= pages,
+              on_click=_set_page, args=(key, page + 1), use_container_width=True)
+
+
+def _api_problem(error, what):
+    """Mensaje de error sin romper la pantalla (403: sin permiso de administrador)."""
+    st.error(NO_PERMISSION if error.status == 403 else f"No se pudo cargar {what}. {error}")
+
+
+def _full_name(data):
+    return f"{data.get('first_name') or ''} {data.get('last_name') or ''}".strip() or data.get("email") or "Sin nombre"
+
+
+def admin_verification(user):
+    """Verificaciones pendientes (GET /auth/admin/verifications/), detalle con la cédula y
+    decisión (POST /auth/verification/{id}/approve|reject/)."""
+    section("Verificación de profesionales")
+
+    if st.session_state.pop("_verif_done", False):
+        st.session_state["verif_profile_id"] = None  # decisión registrada: vuelve a la lista
+    with st.expander("Buscar por id del perfil profesional"):
+        pid = st.number_input("Id del perfil profesional", min_value=1, step=1, value=None, key="verif_profile_id")
+
+    if pid:
+        _verification_detail(int(pid))
+    else:
+        _verification_list()
+
+
+def _open_verification(pid):
+    st.session_state["verif_profile_id"] = pid
+
+
+def _close_verification():
+    st.session_state["verif_profile_id"] = None
+
+
+def _verification_list():
+    page = st.session_state.get("_verif_page", 1)
+    try:
+        data = api_client.list_pending_verifications(page, VERIF_PAGE_SIZE)
+    except api_client.ApiError as error:
+        _api_problem(error, "las verificaciones pendientes")
+        return
+
+    total = data["count"]
+    if not total:
+        empty_state("", "No hay verificaciones pendientes",
+                    "Cuando un profesional se registre o suba su cédula, aparecerá aquí para revisarlo.")
+        return
+
+    st.markdown(
+        f'<div class="results-count"><b>{total}</b> profesional{"es" if total != 1 else ""} '
+        f'esperan revisión</div>',
+        unsafe_allow_html=True,
+    )
+    for item in data["results"]:
+        pid = item["id"]
+        trades = ", ".join(t.get("category") or "" for t in item.get("trades") or []) or "Sin oficios"
+        docs = (f'Cédula: frente {"cargado" if item.get("has_id_card_front") else "falta"} · '
+                f'reverso {"cargado" if item.get("has_id_card_back") else "falta"}')
+        with st.container(border=True):
+            st.markdown(f"**{escape(_full_name(item))}** · perfil #{pid}")
+            st.markdown(
+                f'<div class="admin-row-meta">{escape(item.get("email") or "")} · {escape(item.get("commune") or "Sin comuna")}'
+                f' · {escape(trades)}<br>{docs}</div>',
+                unsafe_allow_html=True,
+            )
+            st.button("Revisar", key=f"verif_open_{pid}", icon=":material/visibility:",
+                      on_click=_open_verification, args=(pid,))
+    _pager("_verif_page", page, total, VERIF_PAGE_SIZE)
+
+
+def _verification_detail(pid):
+    st.button("Volver a la lista", key="verif_back", icon=":material/arrow_back:", on_click=_close_verification)
+
+    try:
+        data = api_client.get_pending_verification(pid)
+    except api_client.ApiError as error:
+        if error.status == 403:
+            st.error(NO_PERMISSION)
+            return
+        data = None
+        if error.status == 404:
+            st.info(f"El perfil #{pid} no está entre los pendientes (puede que ya se haya resuelto). "
+                    "Igual puedes revisar su cédula y registrar una decisión.")
+        else:
+            st.error(f"No se pudo cargar el detalle. {error}")
+
+    if data:
+        with st.container(border=True):
+            st.markdown(f"#### {escape(_full_name(data))} · perfil #{pid}")
+            rows = [
+                ("Correo", data.get("email")), ("Teléfono", data.get("phone")), ("RUT", data.get("rut")),
+                ("Comuna", data.get("commune")), ("Dirección", data.get("address")),
+                ("Titular", data.get("headline")),
+                ("Comunas de cobertura", ", ".join(data.get("coverage_communes") or [])),
+            ]
+            st.markdown("  \n".join(f"**{label}:** {escape(str(value))}" for label, value in rows if value))
+            if data.get("bio"):
+                st.caption(data["bio"])
+            for trade in data.get("trades") or []:
+                specs = ", ".join(trade.get("specialties") or []) or "sin especialidades"
+                line = (f"**{escape(trade.get('category') or '')}** · {trade.get('years_experience') or 0} años · "
+                        f"{escape(specs)}")
+                if trade.get("certification"):
+                    line += f" · [Ver certificación]({trade['certification']})"
+                st.markdown(line)
+            st.caption(
+                f"Cédula: frente {'cargado' if data.get('has_id_card_front') else 'falta'} · "
+                f"reverso {'cargado' if data.get('has_id_card_back') else 'falta'}"
+            )
 
     c1, c2 = st.columns(2)
     for col, side, label in ((c1, "front", "Frente"), (c2, "back", "Reverso")):
@@ -166,22 +299,22 @@ def admin_verification(user):
             st.markdown(f"**{label} de la cédula**")
             if st.button(f"Ver {label.lower()}", key=f"view_doc_{side}_{pid}"):
                 try:
-                    data, kind, name = api_client.download_verification_document(pid, side)
+                    doc_data, kind, name = api_client.download_verification_document(pid, side)
                 except api_client.ApiError as error:
                     st.error(str(error))
                 else:
-                    st.session_state[f"_doc_{side}_{pid}"] = (data, kind, name)
+                    st.session_state[f"_doc_{side}_{pid}"] = (doc_data, kind, name)
             doc = st.session_state.get(f"_doc_{side}_{pid}")
             if doc:
-                data, kind, name = doc
+                doc_data, kind, name = doc
                 if kind.startswith("image/"):
                     try:
-                        st.image(data)
+                        st.image(doc_data)
                     except Exception:
                         st.caption("No se pudo mostrar la imagen: descárgala para revisarla.")
                 else:
                     st.caption(f"Archivo {name}: descárgalo para revisarlo.")
-                st.download_button("Descargar", data, file_name=name, mime=kind, key=f"download_doc_{side}_{pid}")
+                st.download_button("Descargar", doc_data, file_name=name, mime=kind, key=f"download_doc_{side}_{pid}")
 
     reason = st.text_area(
         "Motivo de la decisión",
@@ -198,7 +331,7 @@ def admin_verification(user):
         else:
             _decide(pid, "reject", reason)
 
-    security_note("Los documentos son privados: se descargan solo con una cuenta de administrador.")
+    security_note("La cédula es privada: se descarga solo con una cuenta de administrador del equipo (is_staff).")
 
 
 def _decide(pid, decision, reason):
@@ -209,21 +342,81 @@ def _decide(pid, decision, reason):
         return
     for side in ("front", "back"):
         st.session_state.pop(f"_doc_{side}_{pid}", None)
+    st.session_state["_verif_done"] = True  # el id se limpia en la próxima ejecución (antes del campo)
     flash("Profesional aprobado." if decision == "approve" else "Profesional rechazado.",
           "success" if decision == "approve" else "warning")
     st.rerun()
 
 
 def admin_users(user):
-    """Cambiar el estado de una cuenta (POST /auth/admin/accounts/{id}/status/) con motivo."""
-    section("Estado de cuentas")
-    st.info(
-        "El backend todavía no entrega el listado de usuarios. Escribe el **id del usuario** "
-        "(lo ves en `/admin/` → Users) para cambiar el estado de su cuenta."
-    )
+    """Cuentas (GET /auth/admin/accounts/, paginada), detalle y cambio de estado con motivo
+    (POST /auth/admin/accounts/{id}/status/)."""
+    section("Cuentas de usuarios")
+
+    page = st.session_state.get("_accounts_page", 1)
+    try:
+        data = api_client.list_accounts(page, ACCOUNTS_PAGE_SIZE)
+    except api_client.ApiError as error:
+        _api_problem(error, "las cuentas")
+        data = None
+
+    rows = data["results"] if data else []
+    if data and not data["count"]:
+        empty_state("", "Aún no hay cuentas", "Las cuentas aparecerán aquí cuando las personas se registren.")
+    elif rows:
+        st.markdown(f'<div class="results-count"><b>{data["count"]}</b> cuentas</div>', unsafe_allow_html=True)
+        st.dataframe(
+            [{
+                "Id": r["id"],
+                "Nombre": _full_name(r),
+                "Correo": r.get("email") or "",
+                "Rol": ROLES.get(API_ROLES.get(r.get("role")), r.get("role") or ""),
+                "Estado": api_client.ESTADOS_CUENTA.get(r.get("account_status"), r.get("account_status") or ""),
+                "Último ingreso": _fecha(r.get("last_login")),
+            } for r in rows],
+            hide_index=True,
+            use_container_width=True,
+            key="accounts_table",
+        )
+        _pager("_accounts_page", page, data["count"], ACCOUNTS_PAGE_SIZE)
+
+    # ---------- Ver una cuenta y cambiar su estado ----------
+    st.markdown("#### Ver o cambiar una cuenta")
+    labels = {r["id"]: f"#{r['id']} · {_full_name(r)} · {r.get('email') or ''}" for r in rows}
+    c1, c2 = st.columns([2, 1])
+    picked = c1.selectbox("Cuenta de esta página", list(labels), index=None, format_func=labels.get,
+                          placeholder="Elige una cuenta", key="account_pick") if labels else None
+    typed = c2.number_input("O escribe su id", min_value=1, step=1, value=None, key="account_user_id")
+    uid = int(typed) if typed else picked
+    if not uid:
+        st.caption("Elige una cuenta de la tabla o escribe su id para ver su estado y cambiarlo.")
+        return
+
+    try:
+        account = api_client.get_account(uid)
+    except api_client.ApiError as error:
+        if error.status == 403:
+            st.error(NO_PERMISSION)
+        else:
+            st.error(f"No se pudo cargar la cuenta #{uid}. {error}")
+        return
+
+    current = account.get("account_status")
+    with st.container(border=True):
+        st.markdown(f"**{escape(_full_name(account))}** · cuenta #{uid}")
+        status_badge(api_client.ESTADOS_CUENTA.get(current, current or "—"))
+        st.markdown(
+            f'<div class="admin-row-meta">{escape(account.get("email") or "")} · '
+            f'{escape(ROLES.get(API_ROLES.get(account.get("role")), account.get("role") or ""))}'
+            f' · registrada el {_fecha(account.get("date_joined"))[:10]} · último ingreso {_fecha(account.get("last_login"))}</div>',
+            unsafe_allow_html=True,
+        )
+
+    if uid == user["id"]:
+        st.info("Es tu propia cuenta: no puedes cambiar su estado.")
+        return
 
     with st.form("account_status_form", clear_on_submit=True):
-        uid = st.number_input("Id del usuario", min_value=1, step=1, value=None, key="account_user_id")
         status = st.selectbox(
             "Nuevo estado",
             list(api_client.ESTADOS_CUENTA),
@@ -231,29 +424,29 @@ def admin_users(user):
             key="account_status",
         )
         reason = st.text_area(
-            "Motivo",
+            "Motivo (obligatorio)",
             max_chars=MAX_TEXTO,
             placeholder="Se registra en la bitácora del backend y se le notifica al usuario.",
             key="account_reason",
         )
+        confirm = st.checkbox("Confirmo que quiero cambiar el estado de esta cuenta", key="account_confirm")
         sent = st.form_submit_button("Cambiar estado", type="primary")
 
-    if not sent:
-        return
-    if not uid:
-        st.warning("Escribe el id del usuario.")
-    elif not reason.strip():
-        st.warning("Escribe el motivo.")
-    elif int(uid) == user["id"]:
-        st.warning("No puedes cambiar el estado de tu propia cuenta.")
-    else:
-        try:
-            result = api_client.set_account_status(int(uid), status, reason)
-        except api_client.ApiError as error:
-            st.error(f"No se pudo cambiar el estado. {error}")
-            return
-        flash(f"Cuenta #{result.get('id', uid)}: {api_client.ESTADOS_CUENTA.get(result.get('account_status'), status)}.")
-        st.rerun()
+    if sent:
+        if not reason.strip():
+            st.warning("Escribe el motivo.")
+        elif not confirm:
+            st.warning("Marca la confirmación para cambiar el estado.")
+        elif status == current:
+            st.info(f"La cuenta ya está {api_client.ESTADOS_CUENTA.get(status, status).lower()}.")
+        else:
+            try:
+                result = api_client.set_account_status(uid, status, reason)
+            except api_client.ApiError as error:
+                st.error(f"No se pudo cambiar el estado. {error}")
+                return
+            flash(f"Cuenta #{result.get('id', uid)}: {api_client.ESTADOS_CUENTA.get(result.get('account_status'), status)}.")
+            st.rerun()
 
     st.caption(
         "Ojo: hoy una cuenta **suspendida** puede seguir usando una sesión ya abierta hasta que venza; "

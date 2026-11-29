@@ -29,6 +29,11 @@ BADGE_CLASSES = {
     "Vencida": "badge-muted",
     "Cerrado": "badge-muted",
     "Cerrada por Overol": "badge-muted",
+    # Estados de cuenta (api_client.ESTADOS_CUENTA)
+    "Activa": "badge-ok",
+    "Suspendida": "badge-warn",
+    "Bloqueada": "badge-bad",
+    "Desactivada": "badge-muted",
 }
 
 
