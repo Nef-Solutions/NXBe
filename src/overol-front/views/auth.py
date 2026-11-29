@@ -349,6 +349,7 @@ def _register_form():
                     "Especialidades",
                     [s["name"] for s in opciones],
                     key=f"register_specialties_{oficio}",
+                    placeholder="Elige una o más especialidades",
                     help="Los clientes eligen una de tus especialidades al solicitarte una visita.",
                 )
                 especialidades = [s["id"] for s in opciones if s["name"] in nombres]
@@ -357,6 +358,7 @@ def _register_form():
             "Comunas donde trabajas",
             COMUNAS,
             key="register_coverage",
+            placeholder="Elige una o más comunas",
             help="Los clientes te encontrarán en estas comunas.",
         )
 

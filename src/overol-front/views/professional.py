@@ -342,6 +342,7 @@ def professional_coverage(user):
         list(dict.fromkeys(COMUNAS + current["coverage_communes"])),
         default=current["coverage_communes"],
         key="cov_communes",
+        placeholder="Elige una o más comunas",
     )
 
     availability = zona.toggle(
@@ -357,6 +358,7 @@ def professional_coverage(user):
         default=current["work_days"],
         help="Los clientes solo podrán pedirte visitas en estos días.",
         key="cov_days",
+        placeholder="Elige los días",
     )
 
     h1, h2 = horario.columns(2)
@@ -800,7 +802,8 @@ def _trades_manager(user):
     new_id = next(cid for cid, name in available.items() if name == new_name)
     options = _specialty_options(new_id)
     if options:
-        new_specs = st.multiselect("Especialidades", [s["name"] for s in options], key=f"trade_new_specs_{new_id}")
+        new_specs = st.multiselect("Especialidades", [s["name"] for s in options], key=f"trade_new_specs_{new_id}",
+                                   placeholder="Elige una o más especialidades")
     else:
         new_specs = []
         st.warning(f"«{new_name}» todavía no tiene especialidades en el servidor: no recibirás solicitudes de ese oficio.")
@@ -829,6 +832,7 @@ def _trade_editor(trade, tid, name, current_specs):
     initial = [n for n in current_specs.get(cid, []) if n in names]
     chosen = st.multiselect(
         "Especialidades", names, default=initial, key=f"trade_specs_{tid}",
+        placeholder="Elige una o más especialidades",
         help="Las que elijas reemplazan a las actuales de este oficio.",
     )
     clear_all = False
