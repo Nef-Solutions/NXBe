@@ -101,6 +101,8 @@ El contenedor habla http. Delante debe ir un proxy inverso con https (Nginx, Cad
 
 ## 6. Límites conocidos
 
+- **App publicada (revisado el 29-11-2026):** `https://overol-nxbe.streamlit.app` redirige al inicio de sesión de Streamlit Community Cloud («You do not have access to this app or it does not exist»). En el panel de Streamlit Cloud hay que revisar que la app exista, que sea **pública** y que su ruta principal sea `src/overol-front/app.py`; después, reiniciarla y comprobar la lista del punto 5.
+
 - **Sesiones en memoria:** un reinicio cierra las sesiones; con varias instancias hacen falta sesiones pegajosas.
 - **Webpay:** está en modo de pruebas (sandbox) hasta que el backend configure las credenciales de producción. Overol solo cobra la suscripción del profesional; no hay pago de visitas.
 - **Asistente Overil:** depende de la clave de Gemini del backend. Sin ella, avisa que no está disponible. Tiene límite de consultas por hora y por día. Se abre con el círculo del borde derecho (panel lateral derecho hecho con contenedores y CSS fijo: si una versión nueva de Streamlit cambia su estructura, revisar `style.css`).
