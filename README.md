@@ -1,170 +1,359 @@
-# Overol
+<p align="center">
+  <img src="src/overol-front/assets/overol-logo.jpg" alt="Logo de Overol" width="220">
+</p>
 
-Proyecto Capstone del equipo NXBe para conectar clientes con profesionales de oficios del hogar. Overol permite buscar profesionales, solicitar visitas, coordinar servicios, evaluar resultados y gestionar situaciones de posventa.
+<h1 align="center">Overol</h1>
 
-Este repositorio reúne el producto y los documentos del proceso académico:
+<p align="center">
+  <strong>Plataforma web responsiva para encontrar trabajadores de oficios del hogar por especialidad y comuna.</strong><br>
+  Proyecto de Título (Capstone APT122) · DUOC UC · Equipo NXBe
+</p>
 
-- Un **front** en Streamlit que consume la API del backend.
-- Un **backend** REST modular en Django.
-- Requisitos, diseño, evidencias y entregables de las distintas fases del proyecto.
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white" alt="Python 3.14">
+  <img src="https://img.shields.io/badge/Django-6.1-092E20?logo=django&logoColor=white" alt="Django 6.1">
+  <img src="https://img.shields.io/badge/DRF-3.18-A30000?logo=django&logoColor=white" alt="Django REST Framework">
+  <img src="https://img.shields.io/badge/Streamlit-1.63-FF4B4B?logo=streamlit&logoColor=white" alt="Streamlit 1.63">
+  <img src="https://img.shields.io/badge/PostgreSQL-PostGIS-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL + PostGIS">
+  <img src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white" alt="Docker Compose">
+  <img src="https://img.shields.io/badge/estado-en%20desarrollo-yellow" alt="Estado: en desarrollo">
+</p>
 
-## Sitio publicado
+---
+
+## 📑 Tabla de contenidos
+
+1. [¿Qué es Overol?](#-qué-es-overol)
+2. [Problema y solución](#-problema-y-solución)
+3. [Usuarios y funcionalidades](#-usuarios-y-funcionalidades)
+4. [Sitio publicado](#-sitio-publicado)
+5. [Tecnologías](#-tecnologías)
+6. [Arquitectura](#-arquitectura)
+7. [Estructura del repositorio](#-estructura-del-repositorio)
+8. [Documentación por fase](#-documentación-por-fase)
+9. [Instalación y ejecución](#-instalación-y-ejecución)
+10. [Usuarios de demostración](#-usuarios-de-demostración)
+11. [Pruebas](#-pruebas)
+12. [API](#-api)
+13. [Alcance actual](#-alcance-actual)
+14. [Seguridad y privacidad](#-seguridad-y-privacidad)
+15. [Equipo](#-equipo)
+
+---
+
+## 🔎 ¿Qué es Overol?
+
+**Overol** es una plataforma web responsiva que conecta a personas que necesitan servicios para el hogar con **trabajadores de oficio** (electricistas, gasfíteres, cerrajeros, carpinteros, pintores y otros).
+
+El cliente puede **buscar, comparar y elegir** a un trabajador según su oficio, especialidad, comuna de cobertura, experiencia, horarios y valoraciones, y luego **solicitar una visita**. Así, los clientes encuentran a un trabajador de confianza con más facilidad y los trabajadores consiguen **más oportunidades laborales**.
+
+## 💡 Problema y solución
+
+### El problema
+
+- Cuando una persona en Santiago tiene un desperfecto en su hogar, muchas veces **no conoce a un trabajador calificado y de confianza**. Contrata con poca información y termina con trabajos mal terminados o cobros excesivos.
+- Los trabajadores de oficio solo cuentan con **canales informales** (boca a boca, redes sociales o marketplaces generales), por lo que aceptan trabajos mal pagados o dependen de contratistas que cobran un alto porcentaje.
+
+### La solución
+
+Overol reúne toda la información en una sola plataforma:
+
+1. El cliente **busca** trabajadores de tres formas: por palabra clave, con una lista filtrable por oficio, especialidad y comuna, o con **Overil**, un asistente con inteligencia artificial que le sugiere el oficio adecuado.
+2. **Revisa y compara** perfiles: experiencia, certificaciones, fotos de trabajos, horarios, tarifa de visita y valoraciones.
+3. **Solicita una visita**. Cuando el trabajador la acepta, ambos se contactan directamente y acuerdan el valor del trabajo.
+
+> **La confianza es el centro del producto:** cada trabajador es verificado y aprobado por un administrador, el RUT nunca se muestra a otros usuarios y clientes y trabajadores **se califican mutuamente** después de cada servicio.
+
+## 👥 Usuarios y funcionalidades
+
+| Rol | ¿Qué puede hacer? |
+| :--- | :--- |
+| **Visitante** | Ver la portada con buscador, el catálogo de oficios y los perfiles públicos de los trabajadores (sin datos personales ni de contacto). Registrarse e ingresar. |
+| **Cliente** | Buscar trabajadores por oficio, especialidad, comuna y palabra clave; usar el asistente Overil; solicitar visitas indicando la zona del hogar (cocina, baño, dormitorio, etc.), cancelarlas y confirmarlas; calificar al trabajador y reportar reseñas; hacer reclamos y conversar con soporte; recibir notificaciones; subir, cambiar o quitar su foto de perfil y editar sus datos (salvo nombre y RUT). |
+| **Trabajador** | Todo lo del cliente, y además: perfil profesional con descripción, oficios, especialidades, certificaciones visibles en su perfil público y hasta 3 fotos de trabajos (que puede cambiar una por una); definir comunas, días, horarios y **tarifa de visita** (de $0 a $1.000.000 CLP); recibir una notificación con cada solicitud nueva; aceptar o rechazar solicitudes (con motivo), finalizar servicios y calificar al cliente; pagar la suscripción mensual; acceder al Centro de Desarrollo Profesional. |
+| **Administrador** | Revisar y aprobar o rechazar la verificación de los trabajadores (con mensajes al trabajador), gestionar cuentas, moderar reseñas (ocultarlas o mostrarlas), resolver reclamos y tickets de soporte, ver estadísticas y la bitácora de acciones, administrar los contenidos del Centro de Desarrollo Profesional y gestionar todo desde el panel de Django. |
+
+### Funcionalidades principales
+
+- 🔍 **Tres sistemas de búsqueda:** palabra clave, lista con filtros y asistente con IA.
+- 👤 **Perfiles** de cliente y de trabajador con foto y datos editables.
+- 📅 **Solicitudes de visita** con estados (pendiente, aceptada, rechazada, cancelada, finalizada y vencida). Si el trabajador no responde en **72 horas**, la solicitud vence y se avisa a ambos.
+- 🔔 **Notificaciones** al trabajador cuando recibe una solicitud nueva, y a ambas partes en cada cambio de estado.
+- ⭐ **Calificación mutua** entre clientes y trabajadores, con opción de reportar una reseña al administrador.
+- 🖼️ **Foto de perfil** para clientes y trabajadores, y **tarifa de visita** visible en el perfil del trabajador.
+- ✅ **Verificación manual** de trabajadores por parte del administrador; los documentos de identidad se guardan **cifrados**.
+- 💳 **Suscripción mensual** del trabajador con Webpay Plus (modo de pruebas).
+- 🎓 **Centro de Desarrollo Profesional** con contenidos de seguridad laboral.
+- 🛟 **Posventa:** reclamos, tickets de soporte y notificaciones.
+- 🔐 **Recuperación de contraseña** con un código de 6 dígitos enviado por correo (Brevo en producción).
+- 🍪 **Sesión persistente y cifrada:** al recargar la página la sesión se mantiene hasta que vence o se cierra.
+- 📱 **Diseño responsivo**, usable en computador y celular.
+
+## 🌐 Sitio publicado
 
 | Parte | Dirección |
-|---|---|
+| :--- | :--- |
 | Aplicación (front) | <https://overol-nxbe.streamlit.app> |
 | API | <https://overol-backend.onrender.com/api/> |
-| Admin de Django | <https://overol-backend.onrender.com/admin/> |
+| Panel de administración | <https://overol-backend.onrender.com/admin/> |
 
-Se publica solo con cada push a `main`, con planes gratuitos de Streamlit Community Cloud, Render y Supabase. El backend gratuito se duerme tras 15 minutos sin uso, así que la primera visita puede tardar hasta un minuto. Detalles, configuración y cómo rehacerlo en [HOSTING.md](src/backend/documentacion/HOSTING.md).
+> **Nota:** el backend usa un plan gratuito que se "duerme" tras 15 minutos sin uso, así que la primera visita puede tardar hasta un minuto. Cada `push` a `main` vuelve a publicar el sitio. Más detalles en [HOSTING.md](src/backend/documentacion/HOSTING.md).
 
-## Componentes del proyecto
+## 🧰 Tecnologías
 
-### Front (Streamlit)
+| Capa | Tecnología |
+| :--- | :--- |
+| Front | [Streamlit](https://streamlit.io/) 1.63 (Python 3.11 o superior) |
+| Backend | [Django](https://www.djangoproject.com/) 6.1 + [Django REST Framework](https://www.django-rest-framework.org/) 3.18 (Python 3.14) |
+| Autenticación | JWT con `djangorestframework-simplejwt` |
+| Base de datos | PostgreSQL con PostGIS |
+| Asistente IA | Google Gemini (`google-genai`) |
+| Pagos | Transbank Webpay Plus (sandbox) |
+| Correo | Brevo vía `django-anymail` |
+| Cifrado | `cryptography` (documentos de verificación y sesión del front) |
+| Contenedores | Docker y Docker Compose |
+| Publicación | Streamlit Community Cloud, Render y Supabase |
+| Automatización | GitHub Actions (tarea diaria de vencimiento) |
+| Pruebas de API | Postman y pruebas de Django |
+| Diseño | StarUML (casos de uso, modelo ER, clases, secuencia y componentes) |
 
-La carpeta [overol-front](src/overol-front/) contiene la aplicación web en Streamlit, con pantallas para visitantes, clientes, profesionales y administradores. Todos los datos vienen del backend a través de su API REST con JWT: el front no guarda datos propios.
+## 🏗️ Arquitectura
 
-La versión anterior, que funcionaba sola con SQLite, quedó en el tag `front-modo-local-final`.
+```text
+┌─────────────────────┐     HTTP + JWT      ┌──────────────────────────┐      ┌────────────────────┐
+│  Front (Streamlit)  │ ──────────────────▶ │  API REST (Django + DRF) │ ───▶ │ PostgreSQL/PostGIS │
+│  src/overol-front   │ ◀────── JSON ────── │  src/backend             │      └────────────────────┘
+└─────────────────────┘                     └──────────────────────────┘
+                                               │               │
+                                               ▼               ▼
+                                          Google Gemini   Webpay Plus
+                                           (Overil)        (sandbox)
+```
 
-### Backend REST (Django)
+El front **no guarda datos propios**: todo lo obtiene del backend. El backend está organizado en módulos por dominio:
 
-La carpeta [backend](src/backend/) contiene una API desarrollada con Django y Django REST Framework. Usa PostgreSQL/PostGIS en Docker, JWT para las rutas protegidas y una estructura modular por dominio:
+| Módulo | Responsabilidad |
+| :--- | :--- |
+| `authentication` | Usuarios, roles, perfiles, sesiones, recuperación de contraseña y verificación de trabajadores |
+| `catalog` | Oficios, especialidades, zonas del hogar, búsqueda de trabajadores y disponibilidad |
+| `visits` | Solicitudes de visita, calificaciones, reclamos, soporte, notificaciones, centro profesional y panel de administración (estadísticas, bitácora y moderación) |
+| `assistant` | Overil, asistente que recomienda un oficio del catálogo usando Gemini |
+| `payments` | Suscripción mensual de trabajadores con Webpay Plus (sandbox) |
 
-- `authentication`: usuarios, roles, perfiles, sesiones, recuperación de contraseña y verificación profesional.
-- `catalog`: oficios, especialidades, búsqueda (incluida la búsqueda por radio con PostGIS) y disponibilidad.
-- `visits`: solicitudes de visita, reseñas, posventa, soporte, notificaciones y centro profesional.
-- `assistant`: Overil, asistente que recomienda un oficio del catálogo usando Gemini.
-- `payments`: suscripción mensual de profesionales con Webpay Plus en modo de pruebas (sandbox).
-
-### Documentación y entregables
-
-- [Evidencias del proyecto](Fase%202/Evidencias%20Proyecto/): visión del producto, backlog, diseño, Definition of Done y requisitos.
-- [Fase 1](Fase%201/): evidencias grupales e individuales de la primera fase.
-- [Fase 2](Fase%202/): evidencias grupales e individuales de la segunda fase. La presentación y el video se guardan con Git LFS.
-- [Documentación técnica del backend](src/backend/documentacion/): manual técnico, esquema de base de datos, guía de integración front/API y reporte de pruebas.
-
-## Estructura general
+## 📁 Estructura del repositorio
 
 ```text
 NXBe/
 ├── src/
-│   ├── overol-front/          # Front Streamlit, Docker Compose completo y Render Blueprint
-│   └── backend/               # API Django, Docker Compose de la base y documentación técnica
-├── Fase 1/                    # Evidencias y entregables de la primera fase
-├── Fase 2/                    # Evidencias y entregables de la segunda fase
-├── .github/workflows/         # Tarea diaria que vence solicitudes en producción
-└── README.md                  # Esta guía
+│   ├── backend/                 # API Django: apps, configuración y documentación técnica
+│   │   ├── apps/                # authentication, catalog, visits, assistant, payments
+│   │   ├── core/                # settings y rutas principales
+│   │   └── documentacion/       # manual técnico, esquema BD, Docker, hosting, Postman
+│   └── overol-front/            # App Streamlit, Docker Compose completo y pruebas del front
+│       ├── views/               # pantallas por rol (visitante, cliente, profesional, admin)
+│       ├── core/                # cliente de la API, sesión y configuración
+│       ├── ui/                  # componentes visuales y marca
+│       ├── assets/              # logo e ícono de Overol
+│       └── tests/               # pruebas automáticas y manuales
+├── Fase 1/                      # Evidencias grupales e individuales de la Fase 1
+├── Fase 2/                      # Evidencias del proyecto, grupales e individuales de la Fase 2
+├── Fase 3/                      # Evidencias de la Fase 3
+├── .github/workflows/           # Tarea diaria que vence solicitudes y pagos pendientes
+└── README.md                    # Este archivo
 ```
 
-## Requisitos
+## 📚 Documentación por fase
 
-- Git y Git LFS (para la presentación y el video de la Fase 2).
-- Docker Desktop. En Windows debe estar abierto antes de usar `docker`.
-- Solo si trabajas sin Docker: Python 3.14 para el backend (validado con CPython 3.14.8) y Python 3.11 o superior para el front.
+### Fase 1: Definición del proyecto
 
-## Ejecutar con Docker (recomendado)
+| Documento | Tipo |
+| :--- | :--- |
+| [Informe propuesta para Capstone](Fase%201/Evidencias%20Grupales/Informe%20propuesta%20para%20Capstone.docx) | Grupal |
+| [Guía Fase 1: Definición Proyecto APT](Fase%201/Evidencias%20Grupales/1.5_GuiaEstudiante_Fase%201_Definicion%20Proyecto%20APT.docx) | Grupal |
+| [Formativa Fase 1](Fase%201/Evidencias%20Grupales/1.4_APT122_FormativaFase1.docx) | Grupal |
+| [Presentación del proyecto](Fase%201/Evidencias%20Grupales/PresentacionProyecto.pptx) | Grupal |
+| [Autoevaluaciones y diarios de reflexión](Fase%201/Evidencias%20Individuales/) | Individual |
 
-Desde la raíz del repositorio:
+### Fase 2: Desarrollo del proyecto
+
+**Evidencias del proyecto (artefactos ágiles y diseño):**
+
+| Documento | Contenido |
+| :--- | :--- |
+| [Documento 01: Product Vision](Fase%202/Evidencias%20Proyecto/Documento%2001-Product%20Vision.docx) | Problema, usuarios, necesidades y propuesta de valor |
+| [Documento 02: Product Backlog](Fase%202/Evidencias%20Proyecto/Documento%2002-Product%20Backlog.docx) | Historias de usuario, criterios de aceptación y estimaciones |
+| [Documento 04: Definition of Done](Fase%202/Evidencias%20Proyecto/Documento%2004-Definition_of_Done.docx) | Criterios para dar una historia por terminada |
+| [Documento 05: Documento de Diseño](Fase%202/Evidencias%20Proyecto/Documento%2005%20-%20Documento%20de%20Dise%C3%B1o.docx) | Casos de uso, modelo ER, clases, 40 diagramas de secuencia y componentes |
+| [Retrospectiva 09/10/2026](Fase%202/Evidencias%20Proyecto/Retrospectiva09_10_2026%2010%2009.pdf) | Retrospectiva del sprint |
+| [Retrospectiva 11/11/2026](Fase%202/Evidencias%20Proyecto/Retrospectiva11_11_2026.pdf) | Retrospectiva del sprint |
+| [Retrospectiva 29/11/2026](Fase%202/Evidencias%20Proyecto/Retrospectiva%2029_11_2026.pdf) | Retrospectiva del sprint |
+
+**Evidencias grupales e individuales:**
+
+| Documento | Tipo |
+| :--- | :--- |
+| [Guía Fase 2: Desarrollo Proyecto APT](Fase%202/Evidencias%20Grupales/2.4_GuiaEstudiante_Fase%202_DesarrolloProyecto%20APT.docx) | Grupal |
+| [Guía Fase 2: Informe Final Proyecto APT](Fase%202/Evidencias%20Grupales/2.6_GuiaEstudiante_Fase%202_InformeFinalProyecto%20APT.docx) | Grupal |
+| [Diarios de reflexión Fase 2](Fase%202/Evidencias%20Individuales/) | Individual |
+
+### Fase 3: Cierre
+
+| Documento | Tipo |
+| :--- | :--- |
+| [Evidencias grupales](Fase%203/Evidencias%20Grupales/) | Grupal |
+| [Diario de reflexión Fase 3: Benjamín Osses](Fase%203/Evidencias%20Individuales/Benjamin_Osses_3.1_APT122_DiarioReflexionFase3.docx) | Individual |
+| [Diario de reflexión Fase 3: Nefi Apablaza](Fase%203/Evidencias%20Individuales/Nefi_Apablaza_3.1_APT122_DiarioReflexionFase3.docx) | Individual |
+| [Diario de reflexión Fase 3: Ximena Campos](Fase%203/Evidencias%20Individuales/Ximena_Campos3.1_APT122_DiarioReflexionFase3%20%281%29.docx) | Individual |
+
+### Documentación técnica
+
+- [Backend: puesta en marcha y capacidades](src/backend/readme.md)
+- [Manual técnico integral del backend](src/backend/documentacion/manual-tecnico-integral-backend.md)
+- [Esquema de base de datos](src/backend/documentacion/esquema-base-datos.md)
+- [Guía de integración front/API](src/backend/documentacion/guia-integracion-frontend-api.md)
+- [Reporte de pruebas de la API (Postman)](src/backend/documentacion/Postman/reporte_de_pruebas_api_overol.md)
+- [Pruebas unitarias, de integración y complementarias](src/backend/documentacion/pruebas-unitarias-integracion-y-otras.md)
+- [Guía de Docker](src/backend/documentacion/DOCKER.md)
+- [Publicación gratuita (hosting)](src/backend/documentacion/HOSTING.md)
+- [Bitácora de Docker y publicación](src/backend/documentacion/BITACORA_DOCKER_Y_HOSTING.md)
+- [Front: ejecución, roles y estructura](src/overol-front/README.md)
+- [Front: despliegue en un servidor](src/overol-front/DESPLIEGUE.md)
+- [Front: pruebas manuales](src/overol-front/tests/PRUEBAS_MANUALES.md)
+
+## ⚙️ Instalación y ejecución
+
+### Requisitos previos
+
+- [Git](https://git-scm.com/)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (en Windows debe estar abierto antes de usar `docker`)
+- Solo si trabajas sin Docker: Python 3.14 para el backend y Python 3.11 o superior para el front
+
+### Opción 1: con Docker (recomendada)
 
 ```powershell
+# 1. Clonar el repositorio
+git clone https://github.com/Nef-Solutions/NXBe.git
+cd NXBe
+
+# 2. Crear el archivo de configuración del backend
 Copy-Item src\backend\.env.example src\backend\.env
+
+# 3. Levantar base de datos, backend y front
 Set-Location src\overol-front
 docker compose up --build
-docker compose exec backend python manage.py seed_demo   # usuarios de demostración, una vez
+
+# 4. (Una sola vez, en otra ventana) cargar los usuarios de demostración
+docker compose exec backend python manage.py seed_demo
 ```
 
+Luego abre en el navegador:
+
 | Servicio | URL |
-|---|---|
-| Front | `http://localhost:8501` |
-| API | `http://localhost:8000/api/` |
-| Django Admin | `http://localhost:8000/admin/` |
+| :--- | :--- |
+| Front | <http://localhost:8501> |
+| API | <http://localhost:8000/api/> |
+| Panel de administración | <http://localhost:8000/admin/> |
 
-Los cambios de código se ven al guardar, sin reconstruir. La guía completa (cómo trabajar solo el front o solo el backend, comandos frecuentes, modo producción y problemas comunes) está en **[DOCKER.md](src/backend/documentacion/DOCKER.md)**.
+La guía completa (solo front, solo backend, comandos frecuentes y problemas comunes) está en [DOCKER.md](src/backend/documentacion/DOCKER.md).
 
-## Ejecutar sin Docker para el código
+### Opción 2: con el script de Windows
 
-Sigue siendo posible trabajar con `venv`, dejando solo la base de datos en Docker:
+```powershell
+cd src\overol-front
+powershell -ExecutionPolicy Bypass -File scripts\demo_api.ps1 -DemoListo
+```
 
-- Backend: [readme.md](src/backend/readme.md).
-- Front: [README.md](src/overol-front/README.md). Incluye el script `scripts/demo_api.ps1`, que levanta backend y front en Windows.
+El script levanta la base en Docker, prepara el backend, carga los datos de demostración y abre el front. Más detalles en el [README del front](src/overol-front/README.md).
 
-## Pruebas
+### Opción 3: sin Docker para el código
+
+Solo la base de datos queda en Docker. Sigue los pasos del [README del backend](src/backend/readme.md) y del [README del front](src/overol-front/README.md).
+
+### Variables de entorno importantes
+
+| Variable | Para qué sirve |
+| :--- | :--- |
+| `GEMINI_API_KEY` | Respuestas reales del asistente Overil (sin ella, el resto funciona igual) |
+| `PAYMENT_RESULT_URL` | Dirección a la que vuelve Webpay después de pagar (`http://localhost:8501/` en local) |
+| `OVEROL_API_URL` | Dirección de la API que usa el front (por defecto `http://127.0.0.1:8000/api/`) |
+| `OVEROL_MODO_DEMO` | Con `1`, la pantalla de ingreso muestra las cuentas de demostración |
+| `OVEROL_SESSION_SECRET` | Clave para cifrar la sesión guardada en el navegador (obligatoria en un servidor público) |
+| `EMAIL_BACKEND`, `BREVO_API_KEY`, `DEFAULT_FROM_EMAIL` | Envío de correos en producción con Brevo (en local los correos se muestran en la consola) |
+
+## 🧪 Usuarios de demostración
+
+Los crea el comando `seed_demo`, que deja a los trabajadores verificados, con horario, tarifa de visita y suscripción vigente, listos para aparecer en el catálogo. La contraseña de todos es `OverolDemo123!`.
+
+| Rol | Correo |
+| :--- | :--- |
+| Administrador | `admin@demo.overol.cl` |
+| Cliente | `cliente1@demo.overol.cl`, `cliente2@demo.overol.cl` |
+| Trabajador | `profesional1@demo.overol.cl`, `profesional2@demo.overol.cl`, `profesional3@demo.overol.cl` |
+
+## ✅ Pruebas
 
 | Parte | Con Docker | Sin Docker |
-|---|---|---|
-| Backend | `docker compose exec backend python manage.py test` | `python manage.py test` desde `src/backend/` |
-| Front | — (no necesita el backend) | `python tests/correr_pruebas.py` desde `src/overol-front/` |
+| :--- | :--- | :--- |
+| Backend | `docker compose exec backend python manage.py test` | `python manage.py test` (desde `src/backend/`) |
+| Front | — | `python tests/correr_pruebas.py` (desde `src/overol-front/`) |
 
-Las pruebas del backend usan una base de datos temporal y simulan Gemini y Transbank. La última ejecución, dentro de Docker, aprobó las 79 pruebas.
+Las pruebas del backend usan una base de datos temporal y simulan Gemini y Transbank. Hay pruebas **unitarias** (serializadores y modelos) y de **integración** (recorren la API completa), documentadas en [pruebas-unitarias-integracion-y-otras.md](src/backend/documentacion/pruebas-unitarias-integracion-y-otras.md). Las pruebas de la API con Postman están en [`src/backend/documentacion/Postman/`](src/backend/documentacion/Postman/).
 
-## Funcionalidades y alcance
+## 🔌 API
 
-Implementado: registro y verificación manual de profesionales (cédula), búsqueda y categorización, perfiles, cobertura y disponibilidad, solicitudes de visita, reputación, centro de desarrollo profesional, administración, posventa, reclamos y soporte, recuperación de contraseña por código, el asistente Overil (Gemini) y la suscripción mensual de profesionales con Webpay Plus sandbox.
-
-Fuera del alcance actual:
-
-- Cobros reales y renovación automática de la suscripción.
-- Mapas en el front (la búsqueda por radio existe en la API).
-- Un programador periódico propio para vencer solicitudes y pagos pendientes. En producción lo reemplaza la tarea diaria de GitHub Actions (ver [HOSTING.md](src/backend/documentacion/HOSTING.md)).
-- Endpoints para algunas pantallas de administración, como la moderación de reseñas y la bitácora, que se gestionan desde Django Admin.
-
-## API
-
-La API usa JSON y JWT para las rutas protegidas:
+La API usa JSON y JWT en las rutas protegidas:
 
 ```http
 Authorization: Bearer <access_token>
 ```
 
-Prefijos principales:
-
 | Prefijo | Funcionalidad |
 | :--- | :--- |
-| `/api/auth/` | Registro, autenticación, perfiles, recuperación de contraseña y verificación |
-| `/api/catalog/` | Catálogo de oficios y búsqueda de profesionales |
-| `/api/professionals/` | Rutas del profesional autenticado (oficios y disponibilidad) |
-| `/api/requests/` | Solicitudes y estados de visitas |
-| `/api/ratings/` | Calificaciones y reseñas |
+| `/api/auth/` | Registro, inicio de sesión, perfiles, foto de perfil (`me/photo/`), recuperación de contraseña y verificación |
+| `/api/catalog/` | Catálogo de oficios y búsqueda de trabajadores |
+| `/api/professionals/` | Oficios, disponibilidad y fotos de trabajos del trabajador autenticado |
+| `/api/requests/` | Solicitudes de visita y sus estados |
+| `/api/ratings/` | Calificaciones, reseñas y reportes de reseñas |
 | `/api/claims/` | Reclamos de posventa |
-| `/api/tickets/` | Soporte |
+| `/api/tickets/` | Soporte, con mensajes y cambio de estado |
 | `/api/notifications/` | Notificaciones internas |
-| `/api/professional-center/` | Contenido y progreso profesional |
+| `/api/professional-center/` | Centro de Desarrollo Profesional |
 | `/api/assistant/` | Asistente Overil |
-| `/api/payments/` | Suscripción y Webpay Plus (sandbox) |
+| `/api/payments/` | Suscripción del trabajador con Webpay Plus (sandbox) |
+| `/api/admin/` | Verificaciones, estadísticas, bitácora, moderación de reseñas y contenidos del centro profesional |
 
-La [guía de integración front/API](src/backend/documentacion/guia-integracion-frontend-api.md) detalla endpoints, cuerpos de petición, respuestas y permisos.
+El detalle de cada endpoint está en la [guía de integración front/API](src/backend/documentacion/guia-integracion-frontend-api.md).
 
-## Documentación
+## 📌 Alcance actual
 
-- [Guía de Docker](src/backend/documentacion/DOCKER.md)
-- [Publicar gratis (hosting)](src/backend/documentacion/HOSTING.md)
-- [Bitácora de Docker y publicación](src/backend/documentacion/BITACORA_DOCKER_Y_HOSTING.md)
-- [Backend: puesta en marcha y capacidades](src/backend/readme.md)
-- [Manual técnico integral del backend](src/backend/documentacion/manual-tecnico-integral-backend.md)
-- [Esquema de base de datos](src/backend/documentacion/esquema-base-datos.md)
-- [Guía de integración front/API](src/backend/documentacion/guia-integracion-frontend-api.md)
-- [Reporte de pruebas de la API](src/backend/documentacion/Postman/reporte_de_pruebas_api_overol.md)
-- [Front: ejecución, roles y estructura](src/overol-front/README.md)
-- [Front: despliegue en un servidor](src/overol-front/DESPLIEGUE.md)
+**Implementado:** registro y verificación manual de trabajadores, búsqueda por palabra clave, filtros y asistente, perfiles con foto, tarifa de visita, cobertura y disponibilidad, solicitudes de visita con zona del hogar y vencimiento a las 72 horas, notificaciones, calificaciones y reportes de reseñas, centro de desarrollo profesional, panel de administración (estadísticas, bitácora y moderación), posventa, reclamos y soporte, recuperación de contraseña por correo y suscripción mensual con Webpay Plus sandbox.
 
-## Seguridad y mantenimiento
+> **Cobros:** Overol solo cobra la suscripción mensual de los trabajadores. El cliente le paga la visita directamente al trabajador; la tarifa del perfil es informativa y Overol no cobra comisión.
 
-No subas `src/backend/.env` al repositorio. Para configurar otro computador, copia `src/backend/.env.example` y completa los valores locales.
+**Fuera del alcance actual:**
 
-Tampoco subas archivos subidos por usuarios (`src/backend/media/`, `src/backend/private_media/`): pueden contener cédulas y datos personales. Ambas carpetas están en `.gitignore`.
+- Cobros reales y renovación automática de la suscripción.
+- Mapas en el front.
 
-Las credenciales de desarrollo no deben reutilizarse en producción. Antes de desplegar se deben cambiar `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, CORS y las credenciales de la base de datos.
+## 🔒 Seguridad y privacidad
 
-Las solicitudes pendientes se vencen cuando pasa su `expires_at` (72 horas después de crearlas, por defecto). El comando también avisa al cliente y al profesional:
+- El **RUT** del usuario nunca se muestra a otros usuarios, en cumplimiento de la ley de protección de datos personales.
+- Los visitantes ven solo información profesional, sin datos personales ni de contacto.
+- Los documentos de verificación se guardan **cifrados** en almacenamiento privado.
+- La sesión que se guarda en el navegador va cifrada.
+- **No subas** el archivo `src/backend/.env` ni las carpetas `media/` y `private_media/` al repositorio (ya están en `.gitignore`).
+- Antes de publicar, cambia `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, CORS y las credenciales de la base de datos.
 
-```powershell
-docker compose exec backend python manage.py expire_visit_requests   # con Docker, desde src/overol-front/
-python manage.py expire_visit_requests                               # sin Docker, desde src/backend/
-```
+## 👩‍💻 Equipo
 
-Los pagos Webpay pendientes por más de 30 minutos también se pueden liberar:
+| Integrante | Rol |
+| :--- | :--- |
+| Ximena Andrea Campos García | Product Owner |
+| Nefi Andrés Apablaza Olivares | Desarrollador Back-end |
+| Benjamín Cristóbal Osses Venegas | Desarrollador Front-end |
 
-```powershell
-docker compose exec backend python manage.py expire_pending_payments
-python manage.py expire_pending_payments
-```
+---
+
+<p align="center">
+  Hecho con 🧡 por el equipo <strong>NXBe</strong> · Capstone APT122 · DUOC UC · 2026
+</p>
