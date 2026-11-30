@@ -3,6 +3,7 @@ import secrets
 from datetime import timedelta
 from smtplib import SMTPException
 
+from anymail.exceptions import AnymailAPIError
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.hashers import check_password, make_password
@@ -401,7 +402,7 @@ class OverolPasswordResetView(APIView):
 							[user.email],
 							fail_silently=False,
 						)
-					except (OSError, SMTPException) as error:
+					except (OSError, SMTPException, AnymailAPIError) as error:
 						logger.exception('No se pudo enviar un código de recuperación.')
 						raise PasswordResetEmailUnavailable() from error
 		return Response(

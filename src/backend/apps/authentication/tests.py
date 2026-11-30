@@ -10,6 +10,7 @@ from django.core.files.storage import FileSystemStorage
 from django.core import mail
 from django.core.cache import cache
 from django.core.mail.backends.smtp import EmailBackend
+from django.core.mail import get_connection
 from django.db.migrations.writer import MigrationWriter
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
@@ -73,6 +74,19 @@ class EmailTimeoutSettingsTests(SimpleTestCase):
 
         self.assertIsNotNone(timeout)
         self.assertLess(timeout, 30)
+
+
+class BrevoEmailBackendTests(SimpleTestCase):
+
+    @override_settings(
+        EMAIL_BACKEND='anymail.backends.brevo.EmailBackend',
+        ANYMAIL={'BREVO_API_KEY': 'test-api-key', 'REQUESTS_TIMEOUT': 10},
+    )
+    def test_brevo_api_backend_can_be_loaded(self):
+        backend = get_connection()
+
+        self.assertEqual(backend.__class__.__module__, 'anymail.backends.brevo')
+        self.assertLess(backend.timeout, 30)
 
 
 class UserSecurityAndBusinessRulesTestCase(TestCase):

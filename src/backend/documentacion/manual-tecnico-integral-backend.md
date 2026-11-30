@@ -128,6 +128,8 @@ con `python-dotenv`.
 | `TRANSBANK_RETURN_URL` | URL que recibe el retorno de Webpay. | Callback local en el puerto 8000. |
 | `PAYMENT_RESULT_URL` | Destino de redirección después del callback. | `http://localhost:8501/` (el front Streamlit). |
 | `EMAIL_BACKEND` | Backend de correo Django. | Si no se define, se usa el backend de consola. |
+| `BREVO_API_KEY` | Clave API v3 de Brevo; se guarda como secreto en producción. | No definida. |
+| `ANYMAIL_REQUESTS_TIMEOUT` | Tiempo máximo en segundos para llamar la API de correo. | 10 segundos. |
 | `PRIVATE_MEDIA_ROOT` | Carpeta privada para documentos de verificación. | `backend/private_media`. |
 | `PRIVATE_MEDIA_ENCRYPTION_KEY` | Clave estable de cifrado Fernet para cédulas locales. | Si falta, se deriva de `SECRET_KEY`. |
 | `DATABASE_URL` | Conexión completa a PostgreSQL; si existe, reemplaza a `POSTGRES_*`. | No definida (producción). |

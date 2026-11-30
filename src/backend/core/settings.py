@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'rest_framework_simplejwt',
     'rest_framework_simplejwt.token_blacklist',
+    'anymail',
     'corsheaders',
 
     # Módulos del Monolito Modular de Overol
@@ -212,6 +213,11 @@ EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
 EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True').lower() == 'true'
 EMAIL_TIMEOUT = int(os.getenv('EMAIL_TIMEOUT', '10'))
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'webmaster@localhost')
+BREVO_API_KEY = os.getenv('BREVO_API_KEY', '')
+ANYMAIL = {
+    'BREVO_API_KEY': BREVO_API_KEY,
+    'REQUESTS_TIMEOUT': int(os.getenv('ANYMAIL_REQUESTS_TIMEOUT', '10')),
+}
 
 GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')
 GEMINI_MODEL = os.getenv('GEMINI_MODEL', 'gemini-3.5-flash-lite')
