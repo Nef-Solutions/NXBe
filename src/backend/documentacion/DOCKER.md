@@ -29,7 +29,7 @@ Archivos involucrados:
 ## 2. Requisitos y primera vez
 
 1. Instalar **Docker Desktop** y dejarlo abierto. En Windows, antes de usar cualquier comando `docker`, debe aparecer el ícono de la ballena en la bandeja.
-2. Clonar el repositorio y, desde `Overlol_Software/overol-front/`, crear el archivo de variables del backend:
+2. Clonar el repositorio y, desde `src/overol-front/`, crear el archivo de variables del backend:
 
    ```powershell
    Copy-Item ..\backend\.env.example ..\backend\.env
@@ -39,7 +39,7 @@ Archivos involucrados:
 
    No hace falta cambiar `POSTGRES_HOST`: dentro de Docker, el `docker-compose.yml` lo reemplaza por `db`.
 
-3. Levantar todo desde `Overlol_Software/overol-front/`:
+3. Levantar todo desde `src/overol-front/`:
 
    ```powershell
    docker compose up --build
@@ -61,7 +61,7 @@ Abre `http://localhost:8501`. En modo desarrollo, el login muestra botones con l
 
 ## 3. Comandos del día a día
 
-Todos se ejecutan desde `Overlol_Software/overol-front/`.
+Todos se ejecutan desde `src/overol-front/`.
 
 | Quiero… | Comando |
 |---|---|
@@ -74,6 +74,7 @@ Todos se ejecutan desde `Overlol_Software/overol-front/`.
 | Crear un superusuario para `/admin/` | `docker compose exec backend python manage.py createsuperuser` |
 | Crear migraciones nuevas | `docker compose exec backend python manage.py makemigrations` |
 | Vencer solicitudes pendientes antiguas | `docker compose exec backend python manage.py expire_visit_requests` |
+| Liberar pagos pendientes de más de 30 minutos | `docker compose exec backend python manage.py expire_pending_payments` |
 | Abrir una consola dentro del backend | `docker compose exec backend sh` |
 | **Borrar la base y los archivos subidos** y partir de cero | `docker compose down -v` ⚠️ elimina todos los datos locales |
 
@@ -91,7 +92,7 @@ No necesitas instalar Django ni PostgreSQL: Docker te da la API funcionando.
 docker compose up
 ```
 
-Edita los archivos de `Overlol_Software/overol-front/` con tu editor. Al guardar, Streamlit recarga la página solo, porque el modo desarrollo monta la carpeta dentro del contenedor. Los errores se muestran completos en el navegador y en `docker compose logs -f front`.
+Edita los archivos de `src/overol-front/` con tu editor. Al guardar, Streamlit recarga la página solo, porque el modo desarrollo monta la carpeta dentro del contenedor. Los errores se muestran completos en el navegador y en `docker compose logs -f front`.
 
 ### Opción B: front en tu PC y API en Docker
 
@@ -99,7 +100,7 @@ Edita los archivos de `Overlol_Software/overol-front/` con tu editor. Al guardar
 
 ```powershell
 docker compose up -d db backend      # base + API en Docker
-cd "Overlol_Software\overol-front"
+cd "src\overol-front"
 pip install -r requirements.txt      # solo la primera vez
 python app.py                        # usa http://127.0.0.1:8000/api/ por defecto
 ```
@@ -108,7 +109,7 @@ Si el contenedor `front` estaba corriendo, detenlo antes (`docker compose stop f
 
 ### Pruebas del front
 
-Las pruebas automáticas no necesitan el backend, porque usan uno simulado. Desde `Overlol_Software/overol-front/`:
+Las pruebas automáticas no necesitan el backend, porque usan uno simulado. Desde `src/overol-front/`:
 
 ```powershell
 python tests/correr_pruebas.py
@@ -124,7 +125,7 @@ python tests/correr_pruebas.py
 docker compose up
 ```
 
-Edita los archivos de `Overlol_Software/backend/` con tu editor. Al guardar, Django reinicia el servidor solo (`runserver` con recarga automática). Las migraciones pendientes se aplican cada vez que arranca el contenedor.
+Edita los archivos de `src/backend/` con tu editor. Al guardar, Django reinicia el servidor solo (`runserver` con recarga automática). Las migraciones pendientes se aplican cada vez que arranca el contenedor.
 
 Pruebas y verificaciones dentro del contenedor:
 
@@ -136,7 +137,7 @@ docker compose exec backend python manage.py makemigrations --check --dry-run
 
 ### Opción B: backend con tu `venv` y base en Docker (la forma de siempre)
 
-Desde `Overlol_Software/backend/`, sin cambios respecto a antes:
+Desde `src/backend/`, sin cambios respecto a antes:
 
 ```powershell
 docker compose up -d db
@@ -150,7 +151,7 @@ En este caso `backend/.env` debe tener `POSTGRES_HOST=localhost`, como viene en 
 Si además quieres el front en Docker apuntando a tu `runserver`:
 
 1. Agrega `host.docker.internal` a `ALLOWED_HOSTS` en `../backend/.env`.
-2. Desde `Overlol_Software/overol-front/`, ejecuta:
+2. Desde `src/overol-front/`, ejecuta:
 
    ```powershell
    $env:OVEROL_API_URL = "http://host.docker.internal:8000/api/"
@@ -161,7 +162,7 @@ Si además quieres el front en Docker apuntando a tu `runserver`:
 
 ## 6. Desarrollo frente a producción
 
-Al ejecutar `docker compose up` desde `Overlol_Software/overol-front/`, Docker combina `docker-compose.yml` con `docker-compose.override.yml`. Ese segundo archivo es el **modo desarrollo**:
+Al ejecutar `docker compose up` desde `src/overol-front/`, Docker combina `docker-compose.yml` con `docker-compose.override.yml`. Ese segundo archivo es el **modo desarrollo**:
 
 | | Desarrollo (`docker compose up`) | Producción (`docker compose -f docker-compose.yml up --build`) |
 |---|---|---|

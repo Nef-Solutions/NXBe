@@ -1,5 +1,3 @@
-from datetime import timedelta
-
 from django.utils import timezone
 
 from .models import Notification, VisitRequest
@@ -7,8 +5,10 @@ from .models import Notification, VisitRequest
 
 def expire_pending_requests(now=None):
     now = now or timezone.now()
-    threshold = now - timedelta(days=30)
-    pending = VisitRequest.objects.filter(status=VisitRequest.Status.PENDING, created_at__lte=threshold).select_related('client', 'professional__user')
+    pending = VisitRequest.objects.filter(
+        status=VisitRequest.Status.PENDING,
+        expires_at__lte=now,
+    ).select_related('client', 'professional__user')
     expired_count = 0
     for visit in pending:
         visit.status = VisitRequest.Status.EXPIRED

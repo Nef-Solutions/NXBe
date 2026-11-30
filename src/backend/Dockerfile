@@ -1,5 +1,5 @@
 # Imagen del backend de Overol (Django + Gunicorn).
-# Se usa desde Overlol_Software/overol-front/docker-compose.yml; ver documentacion/DOCKER.md.
+# Se usa desde src/overol-front/docker-compose.yml; ver documentacion/DOCKER.md.
 #   docker build -t overol-backend .
 #   docker run -p 8000:8000 --env-file .env -e POSTGRES_HOST=<host-de-la-base> overol-backend
 FROM python:3.14-slim

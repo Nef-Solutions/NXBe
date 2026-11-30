@@ -22,6 +22,17 @@ logger = logging.getLogger(__name__)
 PENDING_PAYMENT_LIFETIME = timedelta(minutes=30)
 
 
+def expire_pending_payments(now=None):
+    now = now or timezone.now()
+    return PaymentTransaction.objects.filter(
+        status=PaymentTransaction.Status.PENDING,
+        created_at__lt=now - PENDING_PAYMENT_LIFETIME,
+    ).update(
+        status=PaymentTransaction.Status.FAILED,
+        updated_at=now,
+    )
+
+
 def webpay_transaction():
     transaction = Transaction.build_for_integration(
         IntegrationCommerceCodes.WEBPAY_PLUS,

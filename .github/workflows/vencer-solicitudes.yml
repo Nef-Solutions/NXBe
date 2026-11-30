@@ -1,9 +1,9 @@
-# Tarea diaria: marca como vencidas las solicitudes de visita pendientes con más de 30 días
-# (python manage.py expire_visit_requests) en la base de producción.
+# Tarea diaria: vence solicitudes de visita vencidas y pagos pendientes antiguos
+# en la base de producción.
 # De paso mantiene activa la base gratuita de Supabase, que se pausa tras 7 días sin uso.
 #
 # Necesita el secret DATABASE_URL en el repositorio (Settings > Secrets and variables > Actions).
-# Sin ese secret, el trabajo termina sin hacer nada. Ver Overlol_Software/backend/documentacion/HOSTING.md.
+# Ver src/backend/documentacion/HOSTING.md.
 name: Vencer solicitudes pendientes
 
 on:
@@ -17,36 +17,32 @@ jobs:
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: Overlol_Software/backend
+        working-directory: src/backend
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       DEBUG: "False"
       SECRET_KEY: solo-para-comandos-de-mantenimiento
     steps:
-      # Primero el código: los pasos siguientes corren dentro de Overlol_Software/backend/
       - uses: actions/checkout@v4
 
-      - name: Revisar configuración
-        id: config
+      - name: Validar configuración
         run: |
           if [ -z "$DATABASE_URL" ]; then
-            echo "Falta el secret DATABASE_URL: no se hace nada."
-            echo "listo=no" >> "$GITHUB_OUTPUT"
-          else
-            echo "listo=si" >> "$GITHUB_OUTPUT"
+            echo "::error::Falta el secret DATABASE_URL; no se ejecutaron las tareas."
+            exit 1
           fi
 
       - uses: actions/setup-python@v5
-        if: steps.config.outputs.listo == 'si'
         with:
           python-version: "3.14"
           cache: pip
-          cache-dependency-path: Overlol_Software/backend/documentacion/requirements.txt
+          cache-dependency-path: src/backend/documentacion/requirements.txt
 
       - name: Instalar dependencias
-        if: steps.config.outputs.listo == 'si'
         run: pip install -r documentacion/requirements.txt
 
       - name: Vencer solicitudes
-        if: steps.config.outputs.listo == 'si'
         run: python manage.py expire_visit_requests
+
+      - name: Vencer pagos pendientes
+        run: python manage.py expire_pending_payments

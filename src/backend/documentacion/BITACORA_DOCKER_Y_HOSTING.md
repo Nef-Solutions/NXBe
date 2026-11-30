@@ -90,7 +90,7 @@ Sin las variables nuevas, el backend se comporta igual que antes en local.
 
 | Archivo | Qué hace |
 |---|---|
-| [`render.yaml`](../../overol-front/render.yaml) | Blueprint del backend en Render: plan gratuito, región Virginia, Docker, publicación automática solo cuando cambia `Overlol_Software/backend/`, y las variables (los secretos se escriben en el panel). |
+| [`render.yaml`](../../overol-front/render.yaml) | Blueprint del backend en Render: plan gratuito, región Virginia, Docker, publicación automática solo cuando cambia `src/backend/`, y las variables (los secretos se escriben en el panel). |
 | [`vencer-solicitudes.yml`](../../../.github/workflows/vencer-solicitudes.yml) | Todos los días a las 09:00 UTC ejecuta `expire_visit_requests` contra la base de producción, lo que además evita que Supabase pause la base. Si falta el secret `DATABASE_URL`, no hace nada. |
 | [`.gitignore`](../../../.gitignore) | Ignora `private_media/` y `.streamlit/secrets.toml`. |
 

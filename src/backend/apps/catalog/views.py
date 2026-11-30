@@ -161,7 +161,7 @@ class TradeDetailView(APIView):
 	permission_classes = [IsAuthenticated]
 
 	def get_object(self, request, pk):
-		return ProfessionalTrade.objects.get(pk=pk, professional__user=request.user)
+		return get_object_or_404(ProfessionalTrade, pk=pk, professional__user=request.user)
 
 	def patch(self, request, pk):
 		trade = self.get_object(request, pk)

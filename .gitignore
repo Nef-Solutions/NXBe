@@ -8,7 +8,7 @@ staticfiles/
 .pytest_cache/
 # Archivos subidos por usuarios (cédulas, fotos, certificaciones)
 private_media/
-Overlol_Software/backend/local-api-tester/
+src/backend/local-api-tester/
 
 # Secrets de Streamlit (en Streamlit Community Cloud se escriben en el panel)
 .streamlit/secrets.toml

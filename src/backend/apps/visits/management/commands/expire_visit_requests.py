@@ -4,7 +4,7 @@ from apps.visits.services import expire_pending_requests
 
 
 class Command(BaseCommand):
-    help = 'Vence solicitudes pendientes con más de 30 días y notifica al cliente.'
+    help = 'Vence solicitudes pendientes que superaron expires_at y notifica al cliente.'
 
     def handle(self, *args, **options):
         count = expire_pending_requests()

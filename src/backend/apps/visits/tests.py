@@ -131,12 +131,22 @@ class VisitBusinessRulesTestCase(TestCase):
 			problem_description='Antigua', visit_address='Direccion',
 		)
 		VisitRequest.objects.filter(pk=visit.pk).update(
-			created_at=timezone.now() - timedelta(days=31)
+			expires_at=timezone.now() - timedelta(seconds=1)
+		)
+		old_but_not_expired = VisitRequest.objects.create(
+			client=self.client_user, professional=self.professional, specialty=self.specialty,
+			problem_description='Antigua con plazo vigente', visit_address='Direccion',
+		)
+		VisitRequest.objects.filter(pk=old_but_not_expired.pk).update(
+			created_at=timezone.now() - timedelta(days=31),
+			expires_at=timezone.now() + timedelta(days=1),
 		)
 		count = expire_pending_requests()
 		visit.refresh_from_db()
+		old_but_not_expired.refresh_from_db()
 		self.assertEqual(count, 1)
 		self.assertEqual(visit.status, VisitRequest.Status.EXPIRED)
+		self.assertEqual(old_but_not_expired.status, VisitRequest.Status.PENDING)
 		self.assertEqual(Notification.objects.filter(related_visit=visit).count(), 1)
 		self.assertEqual(expire_pending_requests(), 0)
 

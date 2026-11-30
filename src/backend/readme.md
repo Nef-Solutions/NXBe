@@ -21,7 +21,7 @@ imagen Docker), pero no instala Python ni los servicios Docker.
 
 ## Puesta en marcha con Docker (recomendado)
 
-Desde `Overlol_Software/overol-front/` (la carpeta que contiene el Compose del proyecto completo):
+Desde `src/overol-front/` (la carpeta que contiene el Compose del proyecto completo):
 
 ```powershell
 Copy-Item ..\backend\.env.example ..\backend\.env
@@ -100,7 +100,7 @@ paso en [`HOSTING.md`](documentacion/HOSTING.md).
 
 **Publicado en:** <https://overol-backend.onrender.com> (API en `/api/`, admin
 en `/admin/`), servicio `overol-backend` de Render, con la base y los archivos
-en el proyecto `overol` de Supabase. Cada push a `main` que toque `Overlol_Software/backend/`
+en el proyecto `overol` de Supabase. Cada push a `main` que toque `src/backend/`
 vuelve a desplegar y aplica las migraciones al arrancar. El plan gratuito no
 tiene consola: los comandos de Django contra producción (por ejemplo
 `createsuperuser`) se ejecutan desde un PC con
@@ -121,13 +121,14 @@ Las pruebas Django usan una base temporal y simulan las llamadas externas a
 Gemini y Transbank. No equivalen a una llamada real al modelo ni a una compra
 sandbox. La última ejecución registrada (dentro de Docker) obtuvo 79 pruebas aprobadas.
 
-Las solicitudes pendientes de visita se pueden expirar al ejecutar:
+Las solicitudes pendientes de visita y los pagos pendientes antiguos se pueden vencer manualmente:
 
 ```powershell
 python manage.py expire_visit_requests
+python manage.py expire_pending_payments
 ```
 
-No hay un scheduler periódico configurado.
+En producción, GitHub Actions ejecuta ambos comandos diariamente.
 
 ## Documentación
 

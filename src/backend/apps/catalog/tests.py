@@ -210,6 +210,18 @@ class CatalogSearchTestCase(TestCase):
             [second_specialty.pk],
         )
 
+    def test_nonexistent_trade_id_returns_404(self):
+        client = APIClient()
+        client.force_authenticate(self.user_aprobado)
+
+        response = client.patch(
+            '/api/professionals/me/trades/999999/',
+            {'years_experience': 8},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 404)
+
     def test_trade_rejects_specialties_from_another_category(self):
         other_category = TradeCategory.objects.create(
             name='Electricidad de prueba',

@@ -9,7 +9,7 @@ from apps.authentication.models import ProfessionalProfile, User
 from apps.catalog.models import Specialty, TradeCategory
 from apps.visits.models import VisitRequest
 from .models import PaymentTransaction, ProfessionalSubscriptionPlan
-from .services import _add_months, token_digest
+from .services import _add_months, expire_pending_payments, token_digest
 
 
 class PaymentApiTests(APITestCase):
@@ -199,6 +199,31 @@ class PaymentApiTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 409)
+
+    def test_expire_pending_payments_marks_only_old_transactions_failed(self):
+        old_payment = PaymentTransaction.objects.create(
+            visit=self.visit,
+            payer=self.client_user,
+            amount=15000,
+            buy_order='ov-old-pending',
+            session_id='ov-old-pending-session',
+        )
+        recent_payment = PaymentTransaction.objects.create(
+            visit=self.visit,
+            payer=self.client_user,
+            amount=15000,
+            buy_order='ov-recent-pending',
+            session_id='ov-recent-pending-session',
+        )
+        PaymentTransaction.objects.filter(pk=old_payment.pk).update(
+            created_at=timezone.now() - timedelta(minutes=31),
+        )
+
+        self.assertEqual(expire_pending_payments(), 1)
+        old_payment.refresh_from_db()
+        recent_payment.refresh_from_db()
+        self.assertEqual(old_payment.status, PaymentTransaction.Status.FAILED)
+        self.assertEqual(recent_payment.status, PaymentTransaction.Status.PENDING)
 
     @patch('apps.payments.services.webpay_transaction')
     def test_expired_pending_payment_can_be_retried(self, transaction_factory):

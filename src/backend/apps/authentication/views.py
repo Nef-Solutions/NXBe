@@ -14,7 +14,7 @@ from django.template.loader import render_to_string
 from django.db import IntegrityError
 from django.db import transaction
 from django.http import FileResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.conf import settings
 import mimetypes
@@ -523,7 +523,7 @@ class VerificationDecisionView(APIView):
 	permission_classes = [IsAuthenticated, IsRoleAdmin]
 
 	def post(self, request, pk, decision):
-		profile = ProfessionalProfile.objects.get(pk=pk)
+		profile = get_object_or_404(ProfessionalProfile, pk=pk)
 		reason = request.data.get('reason', '').strip()
 		if decision not in ('approve', 'reject') or decision == 'reject' and not reason:
 			return Response({'detail': 'Una decisión inválida o un motivo faltante.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -560,7 +560,7 @@ class AccountStatusView(APIView):
 
 	def post(self, request, pk):
 		from apps.visits.models import AdminAuditLog, Notification
-		target = User.objects.get(pk=pk)
+		target = get_object_or_404(User, pk=pk)
 		status_value = request.data.get('status')
 		reason = request.data.get('reason', '').strip()
 		allowed = {choice for choice, _ in User.AccountStatus.choices}
@@ -586,7 +586,7 @@ class VerificationDocumentView(APIView):
 	def get(self, request, pk):
 		if request.user.role != User.Role.ADMIN:
 			raise PermissionDenied('Solo un administrador puede acceder a documentos de verificación.')
-		profile = ProfessionalProfile.objects.get(pk=pk)
+		profile = get_object_or_404(ProfessionalProfile, pk=pk)
 		side = request.query_params.get('side', 'front')
 		field = profile.id_card_back if side == 'back' else profile.id_card_front
 		if side not in ('front', 'back'):

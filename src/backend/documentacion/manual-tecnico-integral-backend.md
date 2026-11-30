@@ -81,7 +81,7 @@ soporte de zona horaria.
 
 ### Con Docker
 
-Desde `Overlol_Software/overol-front/`, `docker compose up --build` levanta la base
+Desde `src/overol-front/`, `docker compose up --build` levanta la base
 (`db`), el backend (`backend`, puerto 8000) y el front (`front`, puerto 8501).
 El contenedor del backend lee `backend/.env`, reemplaza `POSTGRES_HOST` por
 `db`, agrega `backend` a `ALLOWED_HOSTS` y aplica las migraciones al arrancar.

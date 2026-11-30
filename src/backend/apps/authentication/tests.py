@@ -1,5 +1,6 @@
 from datetime import timedelta
 from io import BytesIO
+from pathlib import Path
 import re
 import tempfile
 
@@ -17,6 +18,44 @@ from apps.authentication.validators import sanitize_person_name, validate_rut_ch
 from apps.catalog.models import TradeCategory
 
 class UserSecurityAndBusinessRulesTestCase(TestCase):
+
+    def test_admin_endpoints_return_404_for_missing_ids(self):
+        admin = User.objects.create_user(
+            username='missing-id-admin',
+            email='missing.id.admin@test.cl',
+            password='PasswordSegura123!',
+            role=User.Role.ADMIN,
+            is_staff=True,
+        )
+        client = APIClient()
+        client.force_authenticate(admin)
+
+        responses = [
+            client.post('/api/auth/verification/999999/approve/', {}, format='json'),
+            client.post('/api/auth/admin/accounts/999999/status/', {}, format='json'),
+            client.get('/api/auth/admin/verifications/999999/document/'),
+        ]
+
+        self.assertEqual([response.status_code for response in responses], [404, 404, 404])
+
+    def test_public_media_is_served_when_debug_is_disabled(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            image = Path(media_root) / 'professional-work' / 'demo.jpg'
+            image.parent.mkdir()
+            image.write_bytes(b'public media')
+            with override_settings(
+                ALLOWED_HOSTS=['testserver'],
+                DEBUG=False,
+                MEDIA_ROOT=media_root,
+            ):
+                response = Client().get('/media/professional-work/demo.jpg')
+                try:
+                    body = b''.join(response.streaming_content)
+                finally:
+                    response.close()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(body, b'public media')
 
     def test_professional_registration_creates_required_profile_data(self):
         category, _ = TradeCategory.objects.get_or_create(

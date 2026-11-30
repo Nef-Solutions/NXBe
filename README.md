@@ -16,19 +16,19 @@ Este repositorio reúne el producto y los documentos del proceso académico:
 | API | <https://overol-backend.onrender.com/api/> |
 | Admin de Django | <https://overol-backend.onrender.com/admin/> |
 
-Se publica solo con cada push a `main`, con planes gratuitos de Streamlit Community Cloud, Render y Supabase. El backend gratuito se duerme tras 15 minutos sin uso, así que la primera visita puede tardar hasta un minuto. Detalles, configuración y cómo rehacerlo en [HOSTING.md](Overlol_Software/backend/documentacion/HOSTING.md).
+Se publica solo con cada push a `main`, con planes gratuitos de Streamlit Community Cloud, Render y Supabase. El backend gratuito se duerme tras 15 minutos sin uso, así que la primera visita puede tardar hasta un minuto. Detalles, configuración y cómo rehacerlo en [HOSTING.md](src/backend/documentacion/HOSTING.md).
 
 ## Componentes del proyecto
 
 ### Front (Streamlit)
 
-La carpeta [overol-front](Overlol_Software/overol-front/) contiene la aplicación web en Streamlit, con pantallas para visitantes, clientes, profesionales y administradores. Todos los datos vienen del backend a través de su API REST con JWT: el front no guarda datos propios.
+La carpeta [overol-front](src/overol-front/) contiene la aplicación web en Streamlit, con pantallas para visitantes, clientes, profesionales y administradores. Todos los datos vienen del backend a través de su API REST con JWT: el front no guarda datos propios.
 
 La versión anterior, que funcionaba sola con SQLite, quedó en el tag `front-modo-local-final`.
 
 ### Backend REST (Django)
 
-La carpeta [backend](Overlol_Software/backend/) contiene una API desarrollada con Django y Django REST Framework. Usa PostgreSQL/PostGIS en Docker, JWT para las rutas protegidas y una estructura modular por dominio:
+La carpeta [backend](src/backend/) contiene una API desarrollada con Django y Django REST Framework. Usa PostgreSQL/PostGIS en Docker, JWT para las rutas protegidas y una estructura modular por dominio:
 
 - `authentication`: usuarios, roles, perfiles, sesiones, recuperación de contraseña y verificación profesional.
 - `catalog`: oficios, especialidades, búsqueda (incluida la búsqueda por radio con PostGIS) y disponibilidad.
@@ -41,13 +41,13 @@ La carpeta [backend](Overlol_Software/backend/) contiene una API desarrollada co
 - [Evidencias del proyecto](Fase%202/Evidencias%20Proyecto/): visión del producto, backlog, diseño, Definition of Done y requisitos.
 - [Fase 1](Fase%201/): evidencias grupales e individuales de la primera fase.
 - [Fase 2](Fase%202/): evidencias grupales e individuales de la segunda fase. La presentación y el video se guardan con Git LFS.
-- [Documentación técnica del backend](Overlol_Software/backend/documentacion/): manual técnico, esquema de base de datos, guía de integración front/API y reporte de pruebas.
+- [Documentación técnica del backend](src/backend/documentacion/): manual técnico, esquema de base de datos, guía de integración front/API y reporte de pruebas.
 
 ## Estructura general
 
 ```text
 NXBe/
-├── Overlol_Software/
+├── src/
 │   ├── overol-front/          # Front Streamlit, Docker Compose completo y Render Blueprint
 │   └── backend/               # API Django, Docker Compose de la base y documentación técnica
 ├── Fase 1/                    # Evidencias y entregables de la primera fase
@@ -67,8 +67,8 @@ NXBe/
 Desde la raíz del repositorio:
 
 ```powershell
-Copy-Item Overlol_Software\backend\.env.example Overlol_Software\backend\.env
-Set-Location Overlol_Software\overol-front
+Copy-Item src\backend\.env.example src\backend\.env
+Set-Location src\overol-front
 docker compose up --build
 docker compose exec backend python manage.py seed_demo   # usuarios de demostración, una vez
 ```
@@ -79,21 +79,21 @@ docker compose exec backend python manage.py seed_demo   # usuarios de demostrac
 | API | `http://localhost:8000/api/` |
 | Django Admin | `http://localhost:8000/admin/` |
 
-Los cambios de código se ven al guardar, sin reconstruir. La guía completa (cómo trabajar solo el front o solo el backend, comandos frecuentes, modo producción y problemas comunes) está en **[DOCKER.md](Overlol_Software/backend/documentacion/DOCKER.md)**.
+Los cambios de código se ven al guardar, sin reconstruir. La guía completa (cómo trabajar solo el front o solo el backend, comandos frecuentes, modo producción y problemas comunes) está en **[DOCKER.md](src/backend/documentacion/DOCKER.md)**.
 
 ## Ejecutar sin Docker para el código
 
 Sigue siendo posible trabajar con `venv`, dejando solo la base de datos en Docker:
 
-- Backend: [readme.md](Overlol_Software/backend/readme.md).
-- Front: [README.md](Overlol_Software/overol-front/README.md). Incluye el script `scripts/demo_api.ps1`, que levanta backend y front en Windows.
+- Backend: [readme.md](src/backend/readme.md).
+- Front: [README.md](src/overol-front/README.md). Incluye el script `scripts/demo_api.ps1`, que levanta backend y front en Windows.
 
 ## Pruebas
 
 | Parte | Con Docker | Sin Docker |
 |---|---|---|
-| Backend | `docker compose exec backend python manage.py test` | `python manage.py test` desde `Overlol_Software/backend/` |
-| Front | — (no necesita el backend) | `python tests/correr_pruebas.py` desde `Overlol_Software/overol-front/` |
+| Backend | `docker compose exec backend python manage.py test` | `python manage.py test` desde `src/backend/` |
+| Front | — (no necesita el backend) | `python tests/correr_pruebas.py` desde `src/overol-front/` |
 
 Las pruebas del backend usan una base de datos temporal y simulan Gemini y Transbank. La última ejecución, dentro de Docker, aprobó las 79 pruebas.
 
@@ -105,7 +105,7 @@ Fuera del alcance actual:
 
 - Cobros reales y renovación automática de la suscripción.
 - Mapas en el front (la búsqueda por radio existe en la API).
-- Un programador periódico propio para vencer solicitudes. En producción lo reemplaza la tarea diaria de GitHub Actions (ver [HOSTING.md](Overlol_Software/backend/documentacion/HOSTING.md)).
+- Un programador periódico propio para vencer solicitudes y pagos pendientes. En producción lo reemplaza la tarea diaria de GitHub Actions (ver [HOSTING.md](src/backend/documentacion/HOSTING.md)).
 - Endpoints para algunas pantallas de administración, como la moderación de reseñas y la bitácora, que se gestionan desde Django Admin.
 
 ## API
@@ -132,32 +132,39 @@ Prefijos principales:
 | `/api/assistant/` | Asistente Overil |
 | `/api/payments/` | Suscripción y Webpay Plus (sandbox) |
 
-La [guía de integración front/API](Overlol_Software/backend/documentacion/guia-integracion-frontend-api.md) detalla endpoints, cuerpos de petición, respuestas y permisos.
+La [guía de integración front/API](src/backend/documentacion/guia-integracion-frontend-api.md) detalla endpoints, cuerpos de petición, respuestas y permisos.
 
 ## Documentación
 
-- [Guía de Docker](Overlol_Software/backend/documentacion/DOCKER.md)
-- [Publicar gratis (hosting)](Overlol_Software/backend/documentacion/HOSTING.md)
-- [Bitácora de Docker y publicación](Overlol_Software/backend/documentacion/BITACORA_DOCKER_Y_HOSTING.md)
-- [Backend: puesta en marcha y capacidades](Overlol_Software/backend/readme.md)
-- [Manual técnico integral del backend](Overlol_Software/backend/documentacion/manual-tecnico-integral-backend.md)
-- [Esquema de base de datos](Overlol_Software/backend/documentacion/esquema-base-datos.md)
-- [Guía de integración front/API](Overlol_Software/backend/documentacion/guia-integracion-frontend-api.md)
-- [Reporte de pruebas de la API](Overlol_Software/backend/documentacion/Postman/reporte_de_pruebas_api_overol.md)
-- [Front: ejecución, roles y estructura](Overlol_Software/overol-front/README.md)
-- [Front: despliegue en un servidor](Overlol_Software/overol-front/DESPLIEGUE.md)
+- [Guía de Docker](src/backend/documentacion/DOCKER.md)
+- [Publicar gratis (hosting)](src/backend/documentacion/HOSTING.md)
+- [Bitácora de Docker y publicación](src/backend/documentacion/BITACORA_DOCKER_Y_HOSTING.md)
+- [Backend: puesta en marcha y capacidades](src/backend/readme.md)
+- [Manual técnico integral del backend](src/backend/documentacion/manual-tecnico-integral-backend.md)
+- [Esquema de base de datos](src/backend/documentacion/esquema-base-datos.md)
+- [Guía de integración front/API](src/backend/documentacion/guia-integracion-frontend-api.md)
+- [Reporte de pruebas de la API](src/backend/documentacion/Postman/reporte_de_pruebas_api_overol.md)
+- [Front: ejecución, roles y estructura](src/overol-front/README.md)
+- [Front: despliegue en un servidor](src/overol-front/DESPLIEGUE.md)
 
 ## Seguridad y mantenimiento
 
-No subas `Overlol_Software/backend/.env` al repositorio. Para configurar otro computador, copia `Overlol_Software/backend/.env.example` y completa los valores locales.
+No subas `src/backend/.env` al repositorio. Para configurar otro computador, copia `src/backend/.env.example` y completa los valores locales.
 
-Tampoco subas archivos subidos por usuarios (`Overlol_Software/backend/media/`, `Overlol_Software/backend/private_media/`): pueden contener cédulas y datos personales. Ambas carpetas están en `.gitignore`.
+Tampoco subas archivos subidos por usuarios (`src/backend/media/`, `src/backend/private_media/`): pueden contener cédulas y datos personales. Ambas carpetas están en `.gitignore`.
 
 Las credenciales de desarrollo no deben reutilizarse en producción. Antes de desplegar se deben cambiar `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, CORS y las credenciales de la base de datos.
 
 Las solicitudes pendientes con más de 30 días pueden marcarse como vencidas:
 
 ```powershell
-docker compose exec backend python manage.py expire_visit_requests   # con Docker, desde Overlol_Software/overol-front/
-python manage.py expire_visit_requests                               # sin Docker, desde Overlol_Software/backend/
+docker compose exec backend python manage.py expire_visit_requests   # con Docker, desde src/overol-front/
+python manage.py expire_visit_requests                               # sin Docker, desde src/backend/
+```
+
+Los pagos Webpay pendientes por más de 30 minutos también se pueden liberar:
+
+```powershell
+docker compose exec backend python manage.py expire_pending_payments
+python manage.py expire_pending_payments
 ```
