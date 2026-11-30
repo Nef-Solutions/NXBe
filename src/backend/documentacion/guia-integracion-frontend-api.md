@@ -364,9 +364,11 @@ contraseña del backend. Al confirmar, se revocan los refresh tokens emitidos
 para esa cuenta; los access tokens previos pueden seguir válidos hasta su
 expiración (15 minutos como máximo). Manejar `429` sin reintentos automáticos.
 
-En desarrollo el correo puede ir a consola. La respuesta genérica no revela si
-el correo existe. En producción, configurar un backend de correo saliente
-funcional.
+En desarrollo el correo puede ir a consola. En producción, la integración
+vigente usa Brevo por API HTTPS (`EMAIL_BACKEND=anymail.backends.brevo.EmailBackend`,
+`BREVO_API_KEY` y `DEFAULT_FROM_EMAIL` con remitente verificado; ver
+[HOSTING.md](HOSTING.md)). El `202` no confirma entrega. Si el proveedor de
+correo no está disponible, el endpoint responde `503`; no reintentar en bucle.
 
 ### Mensajes de verificación profesional
 
@@ -469,8 +471,10 @@ Solo rol `PROFESSIONAL`, bajo cualquiera de estos prefijos:
 - `/api/professionals/me/...`
 - `/api/catalog/professionals/me/...`
 
-Preferir un solo prefijo consistentemente en el frontend. Las operaciones
-disponibles:
+Las operaciones de disponibilidad y oficios están disponibles con ambos
+prefijos; las rutas de fotos de trabajos existen solo bajo
+`/api/professionals/me/work-photos/`. Preferir un solo prefijo consistentemente
+en el frontend. Las operaciones disponibles:
 
 | Método y ruta | Contrato |
 |---|---|
@@ -556,10 +560,12 @@ Content-Type: application/json
 }
 ```
 
-Requeridos efectivos: `professional`, `specialty`, `problem_description`,
-`visit_date`, `visit_time`, `visit_address`. `commune` y `home_zone` son
-opcionales en serializer/modelo; si se envía comuna y el profesional configuró
-cobertura, debe estar dentro de ella. `tentative_schedule` es opcional.
+Requeridos efectivos: `professional`, `problem_description`, `visit_date`,
+`visit_time` y `visit_address`; se debe enviar `trade` o `specialty` (al menos
+uno). `specialty` puede inferir el oficio activo del profesional si no se envía
+`trade`. `commune` y `home_zone` son opcionales en serializer/modelo; si se
+envía comuna y el profesional configuró cobertura, debe estar dentro de ella.
+`tentative_schedule` es opcional.
 
 Reglas que el formulario debe anticipar:
 
@@ -643,8 +649,9 @@ Crear:
 Acciones usan cuerpo `{"response":"..."}` para `respond` y
 `{"resolution":"..."}` para `resolve`; `escalate` no requiere campos. Respuesta:
 `{id,visit,description,professional_response,admin_resolution,status,created_at,resolved_at}`.
-Estados: `OPEN`, `PROFESSIONAL_RESPONDED`, `ESCALATED`, `RESOLVED`. Solo se
-permite un reclamo por visita completada.
+Estados: `OPEN`, `PROFESSIONAL_RESPONDED`, `ESCALATED`, `MEDIATED`, `RESOLVED`.
+La mediación la registra administración sin cerrar por sí misma el reclamo.
+Solo se permite un reclamo por visita completada.
 
 ### Tickets de soporte
 
@@ -924,9 +931,11 @@ funciones inexistentes:
 6. No existe contrato documentado de OpenAPI/Swagger en la configuración
    actual; esta guía es manual y debe revisarse contra código al cambiar rutas o
    serializers.
-7. Los endpoints de API permiten CORS global en la configuración actual de
-   desarrollo. Antes de despliegue, backend debe limitar CORS a los orígenes
-   reales del frontend y servir HTTPS.
+7. En desarrollo, CORS permite todos los orígenes solo si no se define una
+   lista. Con `DEBUG=False`, CORS queda restringido a
+   `CORS_ALLOWED_ORIGINS`; si la lista está vacía, no se permite CORS. La
+   aplicación Streamlit llama al backend desde su servidor, por lo que su flujo
+   normal no requiere habilitar CORS para el navegador.
 8. La carga de foto de perfil existe vía `PATCH /auth/me/`; las certificaciones
    por oficio y las fotos de trabajos tienen rutas propias. No usar ninguna de
    ellas como reemplazo para la carga de cédula privada.

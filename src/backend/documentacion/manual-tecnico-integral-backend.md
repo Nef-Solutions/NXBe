@@ -31,8 +31,8 @@ mantiene sus perfiles, catálogo, solicitudes, posventa y soporte. Incluye:
 - Calificaciones, reclamos, tickets, notificaciones y contenidos profesionales.
 - Overil, un asistente en español de Chile limitado al dominio de Overol, conectado
   a Gemini y protegido con filtros, límites de uso y control de salida.
-- Transacciones Webpay Plus sandbox para visitas y suscripción profesional
-  mensual manual.
+- Pagos Webpay Plus sandbox para suscripción profesional mensual; no existe un
+  endpoint vigente para cobrar visitas.
 - Django Admin, una vista local de demostración y una consola HTML de pruebas API
   local ignorada por Git.
 
@@ -48,7 +48,7 @@ backend/
 │   ├── catalog/          oficios, especialidades, búsqueda y disponibilidad
 │   ├── visits/           solicitudes, calificaciones, posventa y soporte
 │   ├── assistant/        política de Overil, cuotas y Gemini
-│   └── payments/         transacciones de visita y suscripciones sandbox
+│   └── payments/         pagos de suscripción profesional en sandbox
 ├── core/                 configuración Django y enrutamiento raíz
 ├── documentacion/        documentación del backend
 ├── docker-compose.yml    PostgreSQL/PostGIS (incluido por el compose del front)
@@ -64,6 +64,7 @@ backend/
 | Django REST Framework 3.18.3 | Endpoints REST, serializers, permisos y throttling. |
 | Simple JWT 5.5.1 | Tokens de acceso/renovación y lista de revocación. |
 | PostgreSQL/PostGIS | Persistencia principal y consultas geográficas. |
+| django-anymail 15.3 | Integración de correo transaccional con Brevo por API HTTPS. |
 | Google Gen AI SDK | Generación de respuestas de Overil con Gemini. |
 | Transbank SDK 6.1.0 | Webpay Plus en integración/sandbox. |
 | Pillow | Procesamiento y validación de imágenes. |
@@ -127,9 +128,10 @@ con `python-dotenv`.
 | `GEMINI_MODEL` | Identificador de modelo Gemini. | `gemini-3.5-flash-lite`. |
 | `TRANSBANK_RETURN_URL` | URL que recibe el retorno de Webpay. | Callback local en el puerto 8000. |
 | `PAYMENT_RESULT_URL` | Destino de redirección después del callback. | `http://localhost:8501/` (el front Streamlit). |
-| `EMAIL_BACKEND` | Backend de correo Django. | Si no se define, se usa el backend de consola. |
-| `BREVO_API_KEY` | Clave API v3 de Brevo; se guarda como secreto en producción. | No definida. |
-| `ANYMAIL_REQUESTS_TIMEOUT` | Tiempo máximo en segundos para llamar la API de correo. | 10 segundos. |
+| `EMAIL_BACKEND` | Backend de correo Django. En producción con Brevo: `anymail.backends.brevo.EmailBackend`. | Backend de consola si no se define. |
+| `BREVO_API_KEY` | Clave API v3 para correo transaccional; guardar como secreto en producción. | No definida. |
+| `DEFAULT_FROM_EMAIL` | Dirección remitente; en Brevo debe estar verificada. | `webmaster@localhost`. |
+| `ANYMAIL_REQUESTS_TIMEOUT` | Tiempo máximo en segundos para llamar por HTTPS a Brevo. | 10 segundos. |
 | `PRIVATE_MEDIA_ROOT` | Carpeta privada para documentos de verificación. | `backend/private_media`. |
 | `PRIVATE_MEDIA_ENCRYPTION_KEY` | Clave estable de cifrado Fernet para cédulas locales. | Si falta, se deriva de `SECRET_KEY`. |
 | `DATABASE_URL` | Conexión completa a PostgreSQL; si existe, reemplaza a `POSTGRES_*`. | No definida (producción). |
@@ -137,7 +139,7 @@ con `python-dotenv`.
 | `S3_MEDIA_BUCKET`, `S3_MEDIA_PUBLIC_URL` | Bucket público de fotos/certificaciones y su URL pública. | No definidas. |
 | `S3_PRIVATE_BUCKET` | Bucket privado de cédulas (se leen solo vía API). | No definida: `PRIVATE_MEDIA_ROOT`. |
 | `CSRF_TRUSTED_ORIGINS`, `CORS_ALLOWED_ORIGINS` | Orígenes https permitidos. Con `DEBUG=True` y sin lista, CORS acepta todo. | Vacías. |
-| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_TIMEOUT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `DEFAULT_FROM_EMAIL` | Correo SMTP cuando `EMAIL_BACKEND` es el de SMTP. `EMAIL_TIMEOUT` limita el intento de conexión en segundos. | Timeout: 10 segundos por defecto. |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_TIMEOUT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` | Parámetros de SMTP solo si se elige un backend SMTP alternativo. `EMAIL_TIMEOUT` limita la conexión. | Timeout: 10 segundos por defecto. |
 
 Con `DEBUG=False` se activan `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` y
 `SECURE_PROXY_SSL_HEADER`. En Render, `RENDER_EXTERNAL_HOSTNAME` se agrega solo a
@@ -174,7 +176,7 @@ Las rutas de aplicación se registran en [`core/urls.py`](../core/urls.py):
 | `/api/professionals/` | Alias de búsqueda y administración del perfil propio. |
 | `/api/` | Solicitudes, calificaciones, reclamos, tickets, notificaciones y centro profesional. |
 | `/api/assistant/` | Chat Overil. |
-| `/api/payments/` | Pagos de visitas y suscripción mensual profesional. |
+| `/api/payments/` | Suscripción mensual profesional; sin cobro de visitas por API. |
 | `/api/admin/verifications/` | Acceso administrativo a documentos privados. |
 
 Salvo excepciones indicadas en la tabla de endpoints, se espera JSON y se usan
@@ -224,8 +226,13 @@ Los valores actuales son de desarrollo, no un perfil de despliegue seguro:
 - `SECRET_KEY` tiene un valor de fallback de desarrollo; reemplazarlo y nunca
   reutilizarlo.
 - Las credenciales PostgreSQL de ejemplo son marcadores de posición.
-- `CORS_ALLOW_ALL_ORIGINS = True`; restringir a los dominios reales del frontend.
-- El email predeterminado imprime mensajes en consola.
+- En desarrollo, CORS permite cualquier origen si no se define
+  `CORS_ALLOWED_ORIGINS`; con `DEBUG=False` se desactiva ese permiso general y
+  solo se admiten los orígenes configurados.
+- El email predeterminado imprime mensajes en consola. En producción, configurar
+  Brevo mediante API HTTPS (`EMAIL_BACKEND`, `BREVO_API_KEY` y
+  `DEFAULT_FROM_EMAIL`); el permiso requerido es correo transaccional y el
+  remitente debe estar verificado.
 - Webpay está deliberadamente fijado a sandbox.
 - `TRANSBANK_RETURN_URL` debe ser accesible desde Transbank para completar
   callbacks; `127.0.0.1` no es accesible desde Internet.
@@ -252,6 +259,10 @@ la hora actual.
 `VerificationCaseMessage` representa mensajes del profesional sobre su
 verificación y respuesta/resolución administrativa.
 
+`VerificationThreadMessage` registra cada mensaje de un hilo entre el
+profesional y administración, con emisor, fecha y estado de lectura.
+`ProfessionalWorkPhoto` almacena referencias a fotos de trabajos del perfil.
+
 Los documentos de cédula se guardan bajo `PRIVATE_MEDIA_ROOT`, separado de
 `MEDIA_ROOT` público. Su endpoint de lectura exige autenticación administrativa.
 
@@ -267,14 +278,17 @@ Los documentos de cédula se guardan bajo `PRIVATE_MEDIA_ROOT`, separado de
 
 ### Solicitudes y posventa
 
-- `VisitRequest`: cliente, profesional, especialidad, descripción de problema,
-  fecha/hora, comuna, dirección, zona opcional, estado y fechas de confirmación.
+- `VisitRequest`: cliente, profesional, oficio y/o especialidad, descripción de
+  problema, fecha/hora, comuna, dirección, zona opcional, estado,
+  `expires_at` y fechas de confirmación.
 - `Rating`: calidad, puntualidad y trato (1 a 5), comentario, autor y persona
   evaluada; un autor solo califica una vez una visita.
 - `AfterSalesClaim`: reclamo único por visita, descripción, respuesta del
   profesional, resolución administrativa y estado.
 - `SupportTicket`: ticket del usuario, descripción, visita opcional, respuesta y
   estado.
+- `SupportTicketMessage`: mensaje individual de una conversación de soporte,
+  asociado a un ticket y a su emisor.
 - `Notification`: aviso privado a un usuario, opcionalmente relacionado con una
   visita, con bandera de leído.
 - `ProfessionalContent` y `ContentProgress`: contenido publicado por módulo
@@ -391,7 +405,10 @@ incorrectos. La confirmación recibe
 configurados. El código se consume tras un cambio exitoso. Los refresh tokens
 vigentes se añaden a blacklist; access tokens previamente emitidos pueden
 seguir válidos hasta su expiración JWT. El throttle por IP es 5 inicios y 10
-confirmaciones por hora. En producción es obligatorio configurar correo saliente.
+confirmaciones por hora. En producción se configura Brevo por API HTTPS con
+`EMAIL_BACKEND=anymail.backends.brevo.EmailBackend`, `BREVO_API_KEY` y
+`DEFAULT_FROM_EMAIL` verificado. La respuesta `202` es genérica y no confirma
+entrega; un fallo al contactar el proveedor produce `503 Service Unavailable`.
 
 ## 7. Catálogo, profesionales y geografía
 
@@ -449,11 +466,14 @@ de validación, no realiza una aproximación silenciosa.
 | `POST /api/professionals/me/trades/` | Profesional | Añade un oficio, categoría existente y especialidades opcionales. |
 | `PATCH /api/professionals/me/trades/{trade_id}/` | Propietario | Actualiza años, descripción y especialidades. |
 | `DELETE /api/professionals/me/trades/{trade_id}/` | Propietario | Desactivación lógica (`is_active=false`), no elimina el registro. |
+| `GET, POST /api/professionals/me/work-photos/` | Profesional | Lista o sube una foto de trabajo; máximo tres. |
+| `DELETE /api/professionals/me/work-photos/{photo_id}/` | Propietario | Elimina la foto propia y libera el archivo. |
 
-Las mismas operaciones de disponibilidad/oficios están disponibles bajo
-`/api/catalog/professionals/me/...`. En disponibilidad, `latitude` y `longitude`
-deben enviarse juntas; ambos valores se validan y guardan como coordenadas del
-servicio.
+Las operaciones de disponibilidad/oficios también están disponibles bajo
+`/api/catalog/professionals/me/...`; las fotos de trabajo solo están publicadas
+bajo `/api/professionals/me/work-photos/`. En disponibilidad, `latitude` y
+`longitude` deben enviarse juntas; ambos valores se validan y guardan como
+coordenadas del servicio.
 
 ## 8. Solicitudes de visita, ratings y postventa
 
@@ -472,8 +492,9 @@ Estas rutas están bajo `/api/` y requieren autenticación.
 | `POST /api/requests/{id}/finish/` | Profesional marca como finalizada. |
 | `POST /api/requests/{id}/confirm/` | Cliente confirma que terminó el servicio. |
 
-Al crear se requieren profesional, especialidad, descripción del problema,
-fecha, hora, comuna y dirección. El serializer también valida:
+Al crear se requieren profesional, oficio o especialidad, descripción del
+problema, fecha, hora y dirección. La comuna es opcional; si se envía y el
+profesional definió cobertura, debe estar incluida. El serializer también valida:
 
 - Cliente con rol `CLIENT`.
 - Profesional aprobado, con suscripción vigente, disponible y con la especialidad seleccionada.
@@ -499,15 +520,19 @@ Las transiciones `accept`, `reject`, `cancel`, `cancel_professional`, `finish` y
 
 El método `expire_pending_requests()` marca `EXPIRED` las solicitudes `PENDING`
 cuando `expires_at` ya venció y notifica al cliente y al profesional. Se ejecuta
-al listar solicitudes y al validar una solicitud nueva. También puede
+al listar solicitudes y al validar una solicitud nueva. El workflow de GitHub
+Actions `vencer-solicitudes.yml` ejecuta diariamente la tarea de solicitudes y
+la de pagos pendientes; no es un scheduler interno de Django. También puede
 dispararse manualmente:
 
 ```powershell
 python manage.py expire_visit_requests
 ```
 
-No hay un scheduler periódico configurado en este proyecto; en producción debe
-programarse si se requiere expiración puntual independiente de actividad API.
+La ejecución programada requiere el secret `DATABASE_URL` en GitHub Actions; si
+falta, el workflow termina con error explícito. Para operación manual, el
+comando de pagos es `python manage.py expire_pending_payments` y marca como
+`FAILED` las transacciones `PENDING` con más de 30 minutos.
 
 ### Calificaciones
 
@@ -528,7 +553,7 @@ profesional se actualiza su promedio a partir de calidad, puntualidad y trato.
 | `POST /api/claims/{id}/escalate/` | Cliente o profesional participante escala. |
 | `POST /api/claims/{id}/resolve/` | Admin resuelve con `resolution`; registra auditoría. |
 
-Estados de reclamo: `OPEN`, `PROFESSIONAL_RESPONDED`, `ESCALATED`,
+Estados de reclamo: `OPEN`, `PROFESSIONAL_RESPONDED`, `ESCALATED`, `MEDIATED`,
 `RESOLVED`. La respuesta del profesional notifica al cliente.
 
 ### Tickets de soporte
@@ -829,6 +854,7 @@ flujo completo de retorno necesita callback accesible desde Transbank.
 | Límite horario de Overil | `429 Too Many Requests`. |
 | Límite diario de Overil | `429 Too Many Requests`. |
 | Falta clave Gemini o proveedor no disponible | `503 Service Unavailable`. |
+| No se puede contactar el proveedor de correo al solicitar recuperación | `503 Service Unavailable`; reintentar de forma controlada. |
 | Error del SDK al iniciar pago | `502 Bad Gateway`. |
 | Retorno Transbank no válido o discrepancia de monto/orden | Redirección a resultado con `status=error`; no se activa la suscripción. |
 
@@ -847,10 +873,14 @@ flujo completo de retorno necesita callback accesible desde Transbank.
 - Overil no conserva contexto entre llamadas ni historial de mensajes.
 - El texto enviado al asistente se procesa con Google; no enviar información
   personal sensible.
-- El CORS global, `DEBUG`, claves por defecto, correo de consola y uso de
-  almacenamiento local requieren configuración antes de producción.
-- El backend no configura por sí mismo un scheduler para expirar solicitudes;
-  la operación periódica debe planificarse.
+- En desarrollo, CORS permite cualquier origen si no se configura una lista; en
+  producción `CORS_ALLOW_ALL_ORIGINS` queda desactivado y se permiten solo los
+  orígenes definidos en `CORS_ALLOWED_ORIGINS`. La integración Streamlit
+  servidor-a-servidor no necesita habilitar CORS para el navegador.
+- `DEBUG`, claves por defecto, correo de consola y almacenamiento local
+  requieren configuración antes de producción.
+- La expiración periódica se ejecuta mediante GitHub Actions, fuera del proceso
+  Django; requiere que el workflow y su secret de base de datos estén activos.
 - El buscador geográfico depende de PostGIS; no está disponible en SQLite.
 - La consola HTML local está ignorada por Git y no forma parte del frontend
   desplegado.

@@ -5,20 +5,27 @@ Este documento consolida la definición técnica de la colección de pruebas de 
 > **Vigencia:** los 17 requests y 54 asserts de este informe son una captura
 > histórica ejecutada el 19 de octubre de 2026. No representan la cobertura ni
 > todos los contratos de la API actual. En particular, el payload histórico de
-> `VIS-01` no incluye fecha, hora ni comuna, que hoy son requeridas para crear
-> una solicitud; tampoco cubre suscripciones, pagos sandbox ni Overil. Para el
+> `VIS-01` no incluye fecha ni hora, que hoy son requeridas para crear una
+> solicitud; la comuna es opcional. Tampoco cubre suscripciones, pagos sandbox
+> ni Overil. Para el
 > contrato vigente, las reglas de negocio y la cobertura actual consulta el
 > [manual técnico integral](../manual-tecnico-integral-backend.md).
 
-## Estado actual documentado (13 de noviembre de 2026)
+## Estado de validación (actualizado el 30 de noviembre de 2026)
 
-La suite Django registró **76 pruebas aprobadas** en la última ejecución
-completa posterior a la incorporación de planes configurables de suscripción.
-También cubre el catálogo oficial de oficios y recursos de seguridad, carga
-privada de cédulas (imágenes y PDF), recuperación por código, permisos,
-expiración, intentos, consumo y reutilización de códigos. La suite sigue
-simulando los SDK externos; no representa una compra Transbank real ni una
-llamada actual a Gemini. Para repetir la validación desde `backend/`:
+La ejecución completa más reciente registrada en Docker, del **15 de noviembre
+de 2026**, obtuvo **79 pruebas aprobadas**. La ejecución anterior, del 13 de
+noviembre, había registrado 76. La cobertura incluye catálogo oficial, recursos
+de seguridad, documentos privados, recuperación por código, ciclo de
+solicitudes, permisos y pagos de suscripción. Las integraciones con Brevo,
+Gemini y Transbank no se consideran entregas ni transacciones reales.
+
+La validación focalizada posterior a la integración de correo incluyó **4
+pruebas aprobadas** sobre almacenamiento serializable, timeout de correo y
+backend Brevo. `makemigrations --check --dry-run` no detectó cambios, aunque la
+comprobación local notificó que PostgreSQL no estaba disponible. La suite
+completa no se volvió a ejecutar como parte de esta actualización documental.
+Para repetir las comprobaciones desde `backend/`:
 
 ```powershell
 python manage.py test
@@ -26,12 +33,10 @@ python manage.py check
 python manage.py makemigrations --check --dry-run
 ```
 
-La cobertura actual incluye autenticación, recuperación de contraseña,
-documentos privados, catálogo y suscripción vigente, ciclo de solicitudes,
-política y cuotas de Overil, e inicio/confirmación de pagos sandbox. El reporte
-histórico de Postman que sigue en este documento no se volvió a ejecutar y no
-constituye evidencia de una compra sandbox real ni de una llamada actual al
-modelo.
+El informe de Postman que sigue es una captura histórica del 19 de octubre de
+2026: 17 peticiones y 54 aserciones. No se volvió a ejecutar y no representa
+todos los contratos vigentes; tampoco es evidencia de una compra sandbox real,
+de una llamada actual a Gemini ni de entrega de correo en producción.
 
 ---
 

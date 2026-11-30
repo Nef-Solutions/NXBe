@@ -11,8 +11,10 @@ Webpay Plus exclusivamente en sandbox.
 - Solo si trabajas sin Docker para el código: CPython 3.14 (la validación
   actual se hizo con 3.14.8).
 - La clave `GEMINI_API_KEY` es necesaria para respuestas reales de Overil.
-- Para enviar códigos de recuperación fuera de desarrollo, configura un
-  backend de correo saliente.
+- En desarrollo, los códigos de recuperación se imprimen en la consola. En
+  producción, el envío está integrado con Brevo por API HTTPS; configura
+  `EMAIL_BACKEND`, `BREVO_API_KEY` y `DEFAULT_FROM_EMAIL` en Render. El remitente
+  debe estar verificado en Brevo. Consulta [`HOSTING.md`](documentacion/HOSTING.md).
 
 Las dependencias Python están en
 [`documentacion/requirements.txt`](documentacion/requirements.txt). Ese archivo
@@ -76,8 +78,9 @@ visibles del centro profesional desde `GET /api/professional-center/content/`.
   los revisa y autoriza. Los documentos se guardan en almacenamiento privado.
   No se hace OCR.
 - La recuperación de contraseña envía un código de seis dígitos por correo.
-  En desarrollo, el backend de correo predeterminado imprime el mensaje en la
-  consola.
+  En desarrollo, el backend predeterminado imprime el mensaje en la consola;
+  en producción usa Brevo por HTTPS. La respuesta genérica `202` no confirma
+  entrega. Un fallo del proveedor se informa como `503`.
 - Overil usa Gemini para recomendar un oficio del catálogo según el problema
   descrito; no guarda historial ni entrega diagnósticos o pasos de reparación.
   Limita el uso a 10 consultas por usuario/día, 50 globales/día, 5 por hora
@@ -119,7 +122,11 @@ python manage.py makemigrations --check --dry-run
 
 Las pruebas Django usan una base temporal y simulan las llamadas externas a
 Gemini y Transbank. No equivalen a una llamada real al modelo ni a una compra
-sandbox. La última ejecución registrada (dentro de Docker) obtuvo 79 pruebas aprobadas.
+sandbox. La última ejecución completa registrada, del 15 de noviembre de 2026,
+obtuvo 79 pruebas aprobadas dentro de Docker. El estado de validación más
+reciente está fechado en el [reporte de pruebas](documentacion/Postman/reporte_de_pruebas_api_overol.md);
+no se debe interpretar el resultado histórico como una ejecución de esta
+actualización documental.
 
 Las solicitudes pendientes de visita y los pagos pendientes antiguos se pueden vencer manualmente:
 

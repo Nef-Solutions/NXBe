@@ -5,6 +5,8 @@ Registro detallado del trabajo del **15 de noviembre de 2026**: qué se cambió 
 Las guías de uso diario son [DOCKER.md](DOCKER.md), para trabajar en local, y [HOSTING.md](HOSTING.md), para publicar. Este documento explica cómo se llegó a ellas.
 
 > Este documento no contiene contraseñas ni claves. Los valores secretos viven solo en los paneles de Supabase, Render, Streamlit y GitHub.
+>
+> **Alcance temporal:** lo siguiente registra el estado comprobado el 15 de noviembre de 2026. La configuración posterior está resumida en la sección final de actualización; para los pasos vigentes de despliegue, consultar `HOSTING.md`.
 
 ---
 
@@ -74,7 +76,7 @@ Cambios en `settings.py`:
 - Guarda los archivos en almacenamiento compatible con S3 (variables `S3_*`).
 - Agrega solo el dominio de Render a `ALLOWED_HOSTS` y `CSRF_TRUSTED_ORIGINS`.
 - Con `DEBUG=False`: cookies seguras, confianza en el https del proxy y CORS restringido a `CORS_ALLOWED_ORIGINS`.
-- Lee el correo SMTP desde `EMAIL_*`.
+- En el estado de ese despliegue, el correo se configuraba por `EMAIL_*`; la integración posterior con Brevo se documenta más abajo.
 
 Sin las variables nuevas, el backend se comporta igual que antes en local.
 
@@ -91,7 +93,7 @@ Sin las variables nuevas, el backend se comporta igual que antes en local.
 | Archivo | Qué hace |
 |---|---|
 | [`render.yaml`](../../overol-front/render.yaml) | Blueprint del backend en Render: plan gratuito, región Virginia, Docker, publicación automática solo cuando cambia `src/backend/`, y las variables (los secretos se escriben en el panel). |
-| [`vencer-solicitudes.yml`](../../../.github/workflows/vencer-solicitudes.yml) | Todos los días a las 09:00 UTC ejecuta `expire_visit_requests` contra la base de producción, lo que además evita que Supabase pause la base. Si falta el secret `DATABASE_URL`, no hace nada. |
+| [`vencer-solicitudes.yml`](../../../.github/workflows/vencer-solicitudes.yml) | Todos los días a las 09:00 UTC ejecuta las tareas de expiración contra producción. Si falta `DATABASE_URL`, falla explícitamente antes de ejecutarlas. |
 | [`.gitignore`](../../../.gitignore) | Ignora `private_media/` y `.streamlit/secrets.toml`. |
 
 ### 3.5 Documentación
@@ -207,7 +209,7 @@ Detalle de cada caso en [HOSTING.md](HOSTING.md#problemas-encontrados-y-cómo-se
 2. **Probar el flujo completo** en el sitio publicado (sección 6).
 3. **Imágenes de cédulas en el historial de Git:** `backend/private_media/verifications/` tiene imágenes subidas antes de este trabajo. `.gitignore` evita que se suban nuevas, pero las existentes siguen en el repositorio y en su historial. Si son datos reales, hay que eliminarlas también del historial.
 4. **Contraseña de la base:** cámbiala si se compartió por algún canal. Después actualízala en Render y en el secret de GitHub, y espera unos minutos antes de volver a desplegar.
-5. **Correo real:** hoy los códigos de recuperación de contraseña solo aparecen en el log de Render. Para enviarlos por correo hay que configurar SMTP (ver [HOSTING.md](HOSTING.md#límites-del-plan-gratuito)).
+5. **Correo transaccional:** el backend ahora puede enviar códigos por Brevo usando su API HTTPS. Configura `EMAIL_BACKEND=anymail.backends.brevo.EmailBackend`, `BREVO_API_KEY` y `DEFAULT_FROM_EMAIL` con un remitente verificado; no se requiere SMTP. El envío real depende de que esas variables estén configuradas en Render y de una prueba de entrega.
 6. **Cuentas de demostración:** no ejecutes `seed_demo` en producción si el sitio va a recibir usuarios reales, porque su contraseña es pública.
 
 ---
@@ -222,3 +224,19 @@ Detalle de cada caso en [HOSTING.md](HOSTING.md#problemas-encontrados-y-cómo-se
 | Variables del front | [DESPLIEGUE.md](../../overol-front/DESPLIEGUE.md) |
 | Variables y detalles del backend | [readme.md](../readme.md) y el [manual técnico](manual-tecnico-integral-backend.md) |
 | Cambiar secretos | Paneles de Render (**Environment**), Streamlit (**Settings → Secrets**), GitHub (**Settings → Secrets → Actions**) y Supabase |
+
+## Actualización posterior al 15 de noviembre de 2026
+
+- La recuperación de contraseña integra Brevo mediante `django-anymail` y API
+  HTTPS. En producción, el alcance de la clave debe permitir **Emails
+  transaccionales**; no se requieren permisos de campañas, contactos, SMS o
+  WhatsApp. Mantener la clave únicamente como secreto de Render.
+- Variables necesarias para correo: `EMAIL_BACKEND`,
+  `BREVO_API_KEY` (API v3) y `DEFAULT_FROM_EMAIL` con un remitente verificado.
+  `ANYMAIL_REQUESTS_TIMEOUT` tiene un valor predeterminado de 10 segundos.
+- La tarea diaria vence solicitudes según `expires_at` y pagos pendientes de
+  más de 30 minutos. La ausencia del secret `DATABASE_URL` produce un error
+  explícito; no se considera una ejecución exitosa.
+- Las migraciones nuevas se aplican al iniciar el servicio. La revisión de esta
+  documentación no comprueba el estado actual del despliegue ni la entrega de
+  correos en producción; confirmar ambos en Render y con una prueba de envío.

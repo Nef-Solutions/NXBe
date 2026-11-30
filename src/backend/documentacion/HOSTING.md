@@ -9,7 +9,13 @@ Guía de cómo está publicado Overol sin costo y cómo volver a hacerlo paso a 
  GitHub Actions ── una vez al día ──► vence solicitudes antiguas en la base
 ```
 
-## Estado actual (publicado el 15-11-2026)
+## Configuración publicada (última confirmación: 15-11-2026)
+
+Las direcciones y los servicios de la tabla son el último estado de publicación
+registrado. Esta revisión documental no comprueba la disponibilidad actual de
+Render ni el despliegue de cada commit posterior. El backend ya integra Brevo,
+pero la configuración de sus variables en Render y la entrega real de correo
+deben verificarse en el panel y con una prueba de envío.
 
 | Parte | Dirección | Servicio y nombre |
 |---|---|---|
@@ -100,11 +106,15 @@ Las URLs de fotos y certificaciones en producción las entrega el bucket públic
    | `GEMINI_API_KEY` | Clave de <https://aistudio.google.com/apikey> (secreta). Si queda vacía, el asistente avisa que no está disponible y lo demás funciona. |
    | `TRANSBANK_RETURN_URL` | `https://overol-backend.onrender.com/api/payments/transbank/return/`. Si Render asigna otra URL al servicio, se corrige en el paso 4. |
    | `PAYMENT_RESULT_URL` | Provisorio: `https://example.com/`. Se completa en el paso 4. |
-
    Al salir de cada casilla, Render oculta el valor con puntos (`••••`). Es normal y el valor queda guardado.
 
    `SECRET_KEY` lo genera Render solo. `DEBUG=False`, `WEB_CONCURRENCY` y los nombres de los buckets ya vienen en [`render.yaml`](../../overol-front/render.yaml).
-5. **Deploy Blueprint.** El primer despliegue construye la imagen de `src/backend/Dockerfile` y aplica todas las migraciones en Supabase al iniciar el contenedor. Revisa que el log confirme `Applying authentication.0010_professionalworkphoto ... OK`; el despliegue termina con `Your service is live 🎉`.
+   El archivo Blueprint no declara las variables de correo; agrégalas manualmente después de crear el servicio, en **Environment**:
+   - `EMAIL_BACKEND=anymail.backends.brevo.EmailBackend`
+   - `BREVO_API_KEY`: clave API v3 con permiso para **Emails transaccionales**. No habilitar permisos de campañas, contactos, SMS o WhatsApp si no se usan.
+   - `DEFAULT_FROM_EMAIL`: dirección de un remitente verificado en Brevo.
+   - `ANYMAIL_REQUESTS_TIMEOUT=10` es opcional; limita la llamada HTTPS a Brevo a 10 segundos por defecto.
+5. **Deploy Blueprint.** El primer despliegue construye la imagen de `src/backend/Dockerfile` y aplica las migraciones en Supabase al iniciar el contenedor. Revisa que el log confirme la última migración de autenticación del código desplegado (en el estado actual del repositorio, `authentication.0011_alter_user_managers_user_contact_preference_and_more`) y que el despliegue termine con `Your service is live 🎉`.
 6. Comprueba que esta dirección devuelve la lista de oficios en JSON:
 
    ```text
@@ -203,7 +213,7 @@ El flujo [vencer-solicitudes.yml](../../../.github/workflows/vencer-solicitudes.
 1. En GitHub: repositorio → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**.
    - **Name:** `DATABASE_URL`
    - **Secret:** la misma cadena del paso 1.4.
-2. Pestaña **Actions** → **Vencer solicitudes pendientes** → **Run workflow** (rama `main`) para probarlo una vez. Debe terminar en verde en unos 30 segundos; si falta el secret, fallará con un error explícito.
+2. Pestaña **Actions** → **Vencer solicitudes pendientes** → **Run workflow** (rama `main`) para probarlo una vez. Debe terminar en verde en unos 30 segundos; si falta el secret, el workflow falla con un error explícito y no ejecuta las tareas.
 
 Si falta el secret, la tarea termina sin hacer nada. GitHub desactiva las tareas programadas si el repositorio pasa 60 días sin actividad; se reactivan desde la misma pestaña.
 
@@ -211,7 +221,7 @@ Si falta el secret, la tarea termina sin hacer nada. GitHub desactiva las tareas
 
 ## Paso 6. Comprobar que quedó bien
 
-Ya comprobado al publicar:
+Comprobaciones registradas durante la publicación del 15 de noviembre de 2026 (no revalidadas en esta actualización documental):
 
 - [x] `https://overol-backend.onrender.com/api/catalog/categories/` responde con la lista de oficios.
 - [x] `https://overol-backend.onrender.com/admin/` carga con estilos.
@@ -221,13 +231,14 @@ Ya comprobado al publicar:
 
 - [x] Superusuario creado en producción y con el rol Administrador.
 
-Pendiente de probar:
+Pruebas que no constan en el registro de publicación del 15 de noviembre; validar si siguen pendientes:
 
 - [ ] Entrar a `/admin/` y al panel de administración del front con el superusuario.
 - [ ] El login **no** muestra cuentas de demostración.
 - [ ] Registrar un profesional y subir la cédula. El archivo debe aparecer en el bucket `private-media` y el administrador debe poder verlo.
 - [ ] «Mantener mi sesión iniciada» conserva la sesión al recargar. La cookie de sesión no se ha probado en Streamlit Cloud.
 - [ ] Un pago de suscripción en sandbox vuelve al front y muestra el estado real.
+- [ ] Recuperación de contraseña con Brevo entrega un mensaje a una cuenta real; el `202` del endpoint no basta para confirmar la entrega.
 
 ---
 
@@ -236,7 +247,7 @@ Pendiente de probar:
 | Cambio | Qué pasa |
 |---|---|
 | Push a `main` en `src/overol-front/` | Streamlit Cloud publica la nueva versión en segundos. Las sesiones abiertas se cierran. |
-| Push a `main` en `src/backend/` | Render reconstruye la imagen y la publica (unos minutos). Si hay migraciones nuevas, se aplican al arrancar, incluida `authentication.0010_professionalworkphoto`. |
+| Push a `main` en `src/backend/` | Render reconstruye la imagen y la publica (unos minutos). Si hay migraciones nuevas, se aplican al arrancar; la migración más reciente del estado actual del repositorio es `authentication.0011_alter_user_managers_user_contact_preference_and_more`. |
 | Cambio de dependencias | Igual que el anterior: ambos servicios reinstalan sus `requirements.txt` solos. |
 | Push en otras ramas | No se publica nada. Prueben en local con Docker ([DOCKER.md](DOCKER.md)) y fusionen a `main` con un Pull Request. |
 
@@ -280,5 +291,9 @@ Además de las de [`.env.example`](../.env.example):
 | `CSRF_TRUSTED_ORIGINS` | Orígenes https extra para formularios del admin. El dominio de Render se agrega solo. |
 | `CORS_ALLOWED_ORIGINS` | Orígenes permitidos por CORS. Con `DEBUG=False` y sin lista, no se permite ninguno, y el front no lo necesita porque llama a la API desde su servidor. |
 | `RENDER_EXTERNAL_HOSTNAME` | La define Render. Se agrega sola a `ALLOWED_HOSTS` y `CSRF_TRUSTED_ORIGINS`. |
-| `EMAIL_*`, `DEFAULT_FROM_EMAIL` | Correo saliente por SMTP. |
+| `EMAIL_BACKEND` | Backend de correo Django; usar `anymail.backends.brevo.EmailBackend` en producción con Brevo. |
+| `BREVO_API_KEY` | Clave API v3 privada para correo transaccional; guardar solo en Render. |
+| `DEFAULT_FROM_EMAIL` | Remitente verificado en Brevo. |
+| `ANYMAIL_REQUESTS_TIMEOUT` | Timeout HTTP de Brevo en segundos; valor predeterminado `10`. |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_TIMEOUT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` | Solo necesarios si se decide usar un backend SMTP alternativo. `EMAIL_TIMEOUT` limita la conexión SMTP. |
 | `PORT`, `WEB_CONCURRENCY` | Puerto y número de procesos de Gunicorn (Render define `PORT`). |

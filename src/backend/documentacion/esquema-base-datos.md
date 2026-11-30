@@ -31,6 +31,13 @@ erDiagram
         json coverage_communes
     }
 
+    PROFESSIONAL_WORK_PHOTO {
+        int id PK
+        int professional_id FK
+        string image
+        datetime created_at
+    }
+
     PASSWORD_RESET_CODE {
         int id PK
         int user_id FK
@@ -46,6 +53,15 @@ erDiagram
         text message
         text admin_response
         datetime resolved_at
+        datetime created_at
+    }
+
+    VERIFICATION_THREAD_MESSAGE {
+        int id PK
+        int professional_id FK
+        int sender_id FK
+        text body
+        datetime read_at
         datetime created_at
     }
 
@@ -81,6 +97,7 @@ erDiagram
         int client_id FK
         int professional_id FK
         int specialty_id FK
+        int trade_id FK
         int home_zone_id FK
         string status
         date visit_date
@@ -117,6 +134,14 @@ erDiagram
         string subject
         text description
         string status
+    }
+
+    SUPPORT_TICKET_MESSAGE {
+        int id PK
+        int ticket_id FK
+        int sender_id FK
+        text body
+        datetime created_at
     }
 
     NOTIFICATION {
@@ -187,8 +212,11 @@ erDiagram
     }
 
     USER ||--o| PROFESSIONAL_PROFILE : "tiene"
+    PROFESSIONAL_PROFILE ||--o{ PROFESSIONAL_WORK_PHOTO : "publica"
     USER ||--o{ PASSWORD_RESET_CODE : "solicita"
     PROFESSIONAL_PROFILE ||--o{ VERIFICATION_CASE_MESSAGE : "tiene"
+    PROFESSIONAL_PROFILE ||--o{ VERIFICATION_THREAD_MESSAGE : "tiene"
+    USER ||--o{ VERIFICATION_THREAD_MESSAGE : "envía"
 
     HOME_ZONE }o--o{ TRADE_CATEGORY : "se asocia a"
     TRADE_CATEGORY ||--o{ SPECIALTY : "agrupa"
@@ -198,7 +226,8 @@ erDiagram
 
     USER ||--o{ VISIT_REQUEST : "cliente"
     PROFESSIONAL_PROFILE ||--o{ VISIT_REQUEST : "atiende"
-    SPECIALTY ||--o{ VISIT_REQUEST : "especialidad solicitada"
+    SPECIALTY o|--o{ VISIT_REQUEST : "especialidad opcional"
+    PROFESSIONAL_TRADE o|--o{ VISIT_REQUEST : "oficio opcional"
     HOME_ZONE o|--o{ VISIT_REQUEST : "zona opcional"
 
     VISIT_REQUEST ||--o{ RATING : "recibe"
@@ -210,6 +239,8 @@ erDiagram
     USER ||--o{ AFTER_SALES_CLAIM : "cliente"
     USER ||--o{ SUPPORT_TICKET : "crea"
     VISIT_REQUEST o|--o{ SUPPORT_TICKET : "visita opcional"
+    SUPPORT_TICKET ||--o{ SUPPORT_TICKET_MESSAGE : "contiene"
+    USER ||--o{ SUPPORT_TICKET_MESSAGE : "envía"
 
     USER ||--o{ NOTIFICATION : "recibe"
     VISIT_REQUEST o|--o{ NOTIFICATION : "relacionada opcional"
@@ -242,10 +273,17 @@ erDiagram
 - Los enlaces entre `HOME_ZONE` y `TRADE_CATEGORY`, y entre `SPECIALTY` y
   `PROFESSIONAL_PROFILE`, usan tablas Many-to-Many creadas automáticamente por
   Django y no se muestran como entidades independientes.
+- La API exige que una solicitud de visita incluya al menos un oficio (`trade`)
+  o una especialidad (`specialty`), aunque ambas columnas son opcionales en la
+  estructura de la tabla.
 - `ADMIN_AUDIT_LOG.target_type` y `target_id` describen el objeto auditado, pero
   no son una clave foránea.
 - Los archivos (documentos de cédula, fotos y certificaciones) se guardan en
   almacenamiento; la base conserva sus referencias y metadatos de campo.
+- Las tablas `PROFESSIONAL_WORK_PHOTO`, `VERIFICATION_THREAD_MESSAGE` y
+  `SUPPORT_TICKET_MESSAGE` corresponden a modelos incorporados después de la
+  primera versión del diagrama; las relaciones del diagrama muestran sus
+  claves foráneas actuales.
 
 ## Fuente
 

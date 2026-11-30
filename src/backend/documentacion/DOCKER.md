@@ -53,7 +53,7 @@ Archivos involucrados:
    docker compose exec backend python manage.py seed_demo
    ```
 
-   Todos usan la contraseña `OverolDemo123!`.    Los correos están en [README.md](../../overol-front/README.md#usuarios-de-demostración).
+   Todos usan la contraseña `OverolDemo123!`. Los correos están en [README.md](../../overol-front/README.md#usuarios-de-demostración).
 
 Abre `http://localhost:8501`. En modo desarrollo, el login muestra botones con las cuentas de demostración.
 
@@ -68,7 +68,7 @@ Todos se ejecutan desde `src/overol-front/`.
 | Levantar todo | `docker compose up` (agrega `-d` para que quede en segundo plano) |
 | Levantar todo tras cambiar `requirements.txt` o un `Dockerfile` | `docker compose up --build` |
 | Ver qué está corriendo | `docker compose ps` |
-| Ver los mensajes del backend (incluye los códigos de recuperación de contraseña) | `docker compose logs -f backend` |
+| Ver logs del backend (incluye códigos de recuperación solo con el backend de consola local) | `docker compose logs -f backend` |
 | Detener todo (los datos se mantienen) | `docker compose down` |
 | Ejecutar un comando de Django | `docker compose exec backend python manage.py <comando>` |
 | Crear un superusuario para `/admin/` | `docker compose exec backend python manage.py createsuperuser` |
