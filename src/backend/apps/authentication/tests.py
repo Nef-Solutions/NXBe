@@ -9,18 +9,34 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import FileSystemStorage
 from django.core import mail
 from django.core.cache import cache
+from django.db.migrations.writer import MigrationWriter
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from PIL import Image
 from rest_framework.test import APIClient
 from django.core.exceptions import ValidationError
 from apps.authentication.models import PasswordResetCode, User, ProfessionalProfile
-from apps.authentication.storage import EncryptedPrivateFileSystemStorage, private_verification_storage
+from apps.authentication.storage import (
+    EncryptedPrivateFileSystemStorage,
+    _build_private_verification_storage,
+    private_verification_storage,
+)
 from apps.authentication.validators import sanitize_person_name, validate_rut_chileno
 from apps.catalog.models import TradeCategory
 
 
 class PrivateVerificationStorageTests(SimpleTestCase):
+
+    @override_settings(S3_PRIVATE_BUCKET='private-bucket')
+    def test_s3_storage_is_serializable_in_migrations(self):
+        storage = _build_private_verification_storage()
+
+        serialized, _ = MigrationWriter.serialize(storage)
+
+        self.assertIn(
+            'apps.authentication.s3_storage.EncryptedPrivateS3Storage',
+            serialized,
+        )
 
     def test_local_documents_are_encrypted_and_readable(self):
         with tempfile.TemporaryDirectory() as root:

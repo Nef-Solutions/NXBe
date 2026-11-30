@@ -42,10 +42,7 @@ class EncryptedPrivateFileSystemStorage(EncryptedStorageMixin, FileSystemStorage
 def _build_private_verification_storage():
     """Keep identity documents encrypted and inaccessible by public URL."""
     if settings.S3_PRIVATE_BUCKET:
-        from storages.backends.s3 import S3Storage
-
-        class EncryptedPrivateS3Storage(EncryptedStorageMixin, S3Storage):
-            pass
+        from .s3_storage import EncryptedPrivateS3Storage
 
         return EncryptedPrivateS3Storage(
             bucket_name=settings.S3_PRIVATE_BUCKET,
