@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from ui.components import SECTION_ICONS, nav_bar
+from ui.components import SECTION_ICONS, nav_bar, sidebar_brand
 from views.about import about_page
 from views.client import client_search
 from views.home import home_page
@@ -29,7 +29,7 @@ def _leave_login(option):
 def visitor_login_sidebar():
     """Menú lateral en la pantalla de ingreso: las mismas secciones del visitante (salen de ella)."""
     with st.sidebar:
-        st.markdown("## 🦺 Overol")
+        sidebar_brand()
         st.caption("Explora profesionales sin iniciar sesión.")
         with st.container(key="side_sections"):
             for i, option in enumerate(OPCIONES):

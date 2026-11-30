@@ -8,6 +8,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from core.constants import APP_DIR
+from ui.brand import logo_html
 from core import catalog_api
 
 # Clase CSS del badge según el estado (ver style.css)
@@ -342,6 +343,12 @@ ROLE_CHIPS = {
 }
 
 
+def sidebar_brand():
+    """Logo de Overol (con el lema) en la parte superior del menú lateral oscuro."""
+    st.markdown(f'<div class="side-brand">{logo_html("dark", "md", tagline=True)}</div>',
+                unsafe_allow_html=True)
+
+
 def navbar(user=None):
     """Barra superior: marca, lema y distintivo del tipo de usuario conectado."""
     label, css = ROLE_CHIPS.get(user["role"] if user else None, ROLE_CHIPS[None])
@@ -351,7 +358,7 @@ def navbar(user=None):
         _html(
             f"""
             <div class="navbar">
-                <span class="logo">🦺 OVEROL</span>
+                <span class="logo">{logo_html("light", "sm")}</span>
                 <span class="tagline">Marketplace de profesionales para el hogar</span>
                 <span class="nav-spacer"></span>
                 <span class="role-chip role-{css}">{label}{name}</span>
@@ -440,7 +447,7 @@ def nav_bar(nav_key, options, extra=None, badges=None):
     if slot is None:
         # Visitante (sin sidebar()): su propio menú lateral
         with st.sidebar:
-            st.markdown("## 🦺 Overol")
+            sidebar_brand()
             st.caption("Explora profesionales sin iniciar sesión.")
             slot = st.container(key="side_sections")
 

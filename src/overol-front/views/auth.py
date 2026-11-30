@@ -17,6 +17,7 @@ from core.security import (
     validate_rut_format,
 )
 from core.session import start_session
+from ui.brand import logo_html
 from ui.components import flash
 
 
@@ -100,9 +101,9 @@ def _fill_demo(email, password):
 
 def login_screen():
     st.markdown(
-        """
+        f"""
         <div class="login-head">
-            <div class="logo">🦺 OVEROL</div>
+            <div class="logo">{logo_html("light", "lg", tagline=True)}</div>
             <h1>Te damos la bienvenida</h1>
             <p>Ingresa a tu cuenta o crea una nueva para solicitar visitas u ofrecer tus servicios.</p>
         </div>

@@ -19,7 +19,7 @@ from core.constants import (
 from core.oficios import GRUPOS_OFICIOS
 from core.security import validate_password_strength, validate_phone
 from core.session import end_session, load_user
-from ui.components import SIDE_SECTIONS_SLOT, avatar_content, flash, section, security_note
+from ui.components import SIDE_SECTIONS_SLOT, avatar_content, flash, section, security_note, sidebar_brand
 from ui.profile import (
     profile_header,
     profile_reviews,
@@ -669,7 +669,7 @@ def _go_account(role, target):
 
 def sidebar(user):
     with st.sidebar:
-        st.markdown("## 🦺 Overol")
+        sidebar_brand()
         st.write(f"Hola, **{user['name']}**")
 
         # Botones de sección: los dibuja nav_bar aquí (la navegación está solo en este menú)
@@ -715,7 +715,7 @@ def _logout_button():
 def pending_profile_sidebar(user):
     """Menú lateral mínimo mientras faltan los datos personales: el usuario puede salir."""
     with st.sidebar:
-        st.markdown("## 🦺 Overol")
+        sidebar_brand()
         st.write(f"Hola, **{user['name']}**")
         st.caption("Completa tus datos para usar Overol.")
         st.divider()
