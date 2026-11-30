@@ -207,8 +207,8 @@ permitido o falta de aceptación (`400`).
 ### Registrar profesional
 
 Usar los campos comunes de registro, `role: "PROFESSIONAL"`, `address` y un
-objeto `professional_profile`. Actualmente el backend requiere al menos una
-comuna y al menos un oficio. Forma aceptada:
+objeto `professional_profile`. Actualmente el backend requiere al menos un
+oficio; la cobertura de comunas es opcional. Forma aceptada:
 
 ```json
 {
@@ -248,6 +248,7 @@ son `coverage_communes`, `categories`/`trades`, `specialties`, `visit_fee`,
 `service_longitude`. Oficios/especialidades inexistentes no se crean mediante
 esta operación; cargar primero el catálogo y enviar IDs existentes.
 
+`contact_preference` se guarda en el usuario para clientes y profesionales.
 La cuenta profesional queda con verificación pendiente y no aparecerá en el
 catálogo público hasta que un administrador la apruebe y tenga suscripción
 vigente. Después del registro, usar el endpoint de [documentos de verificación](#carga-de-cédula-profesional).
@@ -261,7 +262,8 @@ vigente. Después del registro, usar el endpoint de [documentos de verificación
 Campos recibidos/devueltos: `id`, `email`, `username`, `first_name`,
 `last_name`, `phone`, `rut`, `address`, `commune`, `role`, `profile_photo`,
 `bio`, `headline`, `visit_fee`, `contact_preference`, `certifications`,
-`professional_profile_id`, `verification_status`, `client_rating_avg`.
+`professional_profile_id`, `verification_status`, `client_rating_avg`,
+`request_count`, `completed_services_count`, `rating_count`.
 Email, username, nombres, RUT y rol son de solo lectura. Los atributos
 profesionales son aplicables si el usuario tiene perfil profesional.
 
@@ -812,21 +814,14 @@ El backend lee los campos `token_ws`, `TBK_TOKEN` y `TBK_ORDEN_COMPRA` desde la
 query string o el body, procesa la confirmación o cancelación y redirige al
 `PAYMENT_RESULT_URL`.
 
-### Pago de visita
+`visit_fee` solo informa la tarifa del profesional. Los pagos de las visitas
+se acuerdan y realizan directamente entre cliente y profesional; Overol no
+procesa ese cobro. Los antiguos endpoints `/api/payments/visits/{visit_id}/` y
+`/api/payments/visits/{visit_id}/transbank/` no están publicados.
 
-- `POST /api/payments/visits/{visit_id}/transbank/` (cliente dueño, visita
-  `ACCEPTED`): cuerpo vacío `{}`; el backend toma la tarifa del profesional.
-  Respuesta `201` usa la misma forma de inicio, con `visit_id` y
-  `professional_profile_id: null`.
-- `GET /api/payments/visits/{visit_id}/` devuelve la transacción más reciente
-  del usuario pagador, con `id`, `visit_id`, `professional_profile_id`,
-  `amount`, `buy_order`, `status`, `created_at`, `updated_at`.
-
-Estados de transacción: `PENDING`, `AUTHORIZED`, `REJECTED`, `FAILED`. Un pago
-pendiente dura hasta 30 minutos; no se inicia otro para el mismo objetivo
-mientras siga pendiente. La API puede responder `404` si la solicitud/pago no
-existe, `409` si el estado no permite pago, `403` si el rol no corresponde o
-`502` cuando Transbank falla al iniciar.
+Los pagos de suscripción usan estados `PENDING`, `AUTHORIZED`, `REJECTED` y
+`FAILED`. Un pago pendiente dura hasta 30 minutos; no se inicia otro mientras
+siga pendiente.
 
 La URL de retorno debe ser accesible desde Transbank para completar la prueba.
 `localhost`/`127.0.0.1` no reciben callbacks externos. Este backend está fijado
@@ -835,21 +830,31 @@ integrada con Transbank.
 
 ## 10. Operaciones administrativas disponibles por API
 
-Son funciones de backoffice; exigen JWT y rol `ADMIN`. El endpoint de descarga
-privada también requiere que la cuenta tenga `is_staff=true` (permiso Django
-`IsAdminUser`). El frontend de administración debe ocultar estas acciones a
+Son funciones de backoffice; exigen JWT y rol `ADMIN`. La descarga privada
+registra el acceso. El frontend de administración debe ocultar estas acciones a
 otros roles, pero el backend también valida permiso.
 
 | Método/ruta | Cuerpo / respuesta |
 |---|---|
 | `GET /api/auth/admin/verifications/` | Lista profesionales con verificación pendiente; admite `page` y `page_size` (máximo 100). |
-| `GET /api/auth/admin/verifications/{profile_id}/` | Detalle del profesional pendiente, oficios y presencia de documentos. Para descargar cédula, usar la ruta privada de abajo. |
+| `GET /api/auth/admin/verifications/{profile_id}/` | Detalle de cualquier perfil profesional, oficios y presencia de documentos. Para descargar cédula, usar la ruta privada de abajo. |
+| `GET, POST /api/admin/verifications/{profile_id}/messages/` | Leer y responder el hilo de verificación sin aprobar ni rechazar. |
 | `POST /api/auth/verification/{profile_id}/approve/` | Cuerpo opcional `{"reason":"..."}`; respuesta `{"status":"APPROVED"}`. |
 | `POST /api/auth/verification/{profile_id}/reject/` | `{"reason":"Motivo obligatorio"}`; respuesta `{"status":"REJECTED"}`. |
-| `GET /api/auth/admin/accounts/` | Lista usuarios; admite `page` y `page_size` (máximo 100). |
+| `GET /api/auth/admin/accounts/?role=&status=&q=` | Filtra usuarios; admite `page` y `page_size` (máximo 100). |
 | `GET /api/auth/admin/accounts/{user_id}/` | Consulta datos básicos y estado de una cuenta. |
 | `POST /api/auth/admin/accounts/{user_id}/status/` | `{"status":"ACTIVE|SUSPENDED|BLOCKED|DEACTIVATED","reason":"..."}`; devuelve `id` y `account_status`. |
-| `GET /api/admin/verifications/{profile_id}/document/?side=front` | Descarga privada como adjunto; `side=front` por defecto o `back`. Requiere admin y `is_staff`. |
+| `GET /api/admin/verifications/{profile_id}/document/?side=front` | Descarga privada como adjunto; `side=front` por defecto o `back`. Requiere rol `ADMIN`; registra el acceso. |
+| `GET /api/ratings/?mine=1` o `?visit={id}` | Ratings propios o asociados a una solicitud de la que eres participante. |
+| `POST /api/ratings/{id}/report/` | Reporta una valoración de un servicio en que participaste. |
+| `GET /api/admin/ratings/` y `POST /api/admin/ratings/{id}/hide/` o `/show/` | Listar y moderar valoraciones; audita cambios de visibilidad. |
+| `GET /api/admin/stats/` y `GET /api/admin/audit-log/` | Indicadores y bitácora paginada; bitácora acepta `user`, `action`, `from`, `to`. |
+| `GET, POST /api/tickets/{id}/messages/` | Conversación del ticket; un mensaje del usuario lo reabre y notifica al admin. |
+| `PATCH /api/tickets/{id}/status/` | Admin cambia estado a `OPEN` o `IN_REVIEW`. |
+| `POST /api/claims/{id}/mediate/` | Admin comunica una mediación sin cerrar el reclamo. |
+| `POST /api/notifications/read-all/` | Marca todas las notificaciones propias como leídas. |
+| `GET, POST /api/professional-center/progress/` | Consultar o registrar progreso propio. |
+| `GET, POST /api/admin/professional-center/content/` | Administrar contenido; `PATCH`/`DELETE /{id}/` edita u oculta. |
 
 El backend también contiene operaciones de resolución de reclamos/tickets
 descritas arriba. Los endpoints administrativos de Django Admin son páginas
@@ -866,10 +871,11 @@ HTML y no parte del contrato REST.
 4. Autenticar o registrar cliente.
 5. Crear la solicitud con IDs de profesional/especialidad y fecha/hora
    compatibles con horario/cobertura.
-6. Consultar `GET /api/requests/` para refrescar estado. Esperar aceptación para
-   mostrar pago y datos de contacto.
-7. El cliente puede iniciar pago, calificar tras `COMPLETED`, abrir reclamo o
-   ticket según corresponda.
+6. Consultar `GET /api/requests/` para refrescar estado. Esperar aceptación
+   para mostrar los datos de contacto; el cliente y el profesional acuerdan el
+   pago directamente, fuera de Overol.
+7. El cliente y el profesional acuerdan el pago directamente. El cliente puede
+   calificar tras `COMPLETED`, abrir un reclamo o crear un ticket.
 
 ### Profesional: habilitar perfil
 
@@ -896,8 +902,9 @@ HTML y no parte del contrato REST.
   repetir sin verificar el estado.
 - En callback de pagos, consultar estado real desde la API antes de desbloquear
   beneficios.
-- `GET /api/requests/` puede expirar solicitudes pendientes de más de 30 días;
-  el listado puede reflejar un estado cambiado por esa operación.
+- `GET /api/requests/` puede expirar solicitudes pendientes cuando haya pasado
+  su `expires_at` (72 horas después de crearse); el listado puede reflejar ese
+  cambio de estado.
 
 ## 12. Límites de la API que el frontend debe conocer
 

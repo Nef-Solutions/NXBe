@@ -7,28 +7,45 @@ from django.utils import timezone
 
 from apps.authentication.models import ProfessionalProfile
 
-from .models import AfterSalesClaim, ContentProgress, Notification, ProfessionalContent, Rating, SupportTicket, VisitRequest
+from .models import (
+    AfterSalesClaim,
+    ContentProgress,
+    Notification,
+    ProfessionalContent,
+    Rating,
+    SupportTicket,
+    SupportTicketMessage,
+    VisitRequest,
+)
 from .services import expire_pending_requests
 
 
 class VisitRequestSerializer(serializers.ModelSerializer):
     client_name = serializers.CharField(source='client.get_full_name', read_only=True)
     professional_name = serializers.CharField(source='professional.user.get_full_name', read_only=True)
-    specialty_name = serializers.CharField(source='specialty.name', read_only=True)
-    category_name = serializers.CharField(source='specialty.category.name', read_only=True)
+    specialty_name = serializers.SerializerMethodField()
+    category_name = serializers.SerializerMethodField()
     phone = serializers.SerializerMethodField()
     address = serializers.SerializerMethodField()
     contact_commune = serializers.SerializerMethodField()
 
     class Meta:
         model = VisitRequest
-        fields = ('id', 'client', 'client_name', 'professional', 'professional_name', 'specialty', 'specialty_name',
+        fields = ('id', 'client', 'client_name', 'professional', 'professional_name', 'trade', 'specialty', 'specialty_name',
                   'category_name', 'problem_description', 'tentative_schedule', 'visit_date', 'visit_time',
                   'commune', 'home_zone', 'visit_address', 'status', 'rejection_reason', 'cancelled_by',
                   'cancel_reason', 'client_confirmed_at', 'professional_confirmed_at', 'completed_at', 'expires_at',
                   'phone', 'address', 'contact_commune', 'created_at')
         read_only_fields = ('id', 'client', 'status', 'rejection_reason', 'cancelled_by', 'cancel_reason',
                             'client_confirmed_at', 'professional_confirmed_at', 'completed_at', 'expires_at', 'created_at')
+
+    def get_specialty_name(self, obj):
+        return obj.specialty.name if obj.specialty_id else None
+
+    def get_category_name(self, obj):
+        if obj.trade_id:
+            return obj.trade.category.name
+        return obj.specialty.category.name if obj.specialty_id else None
 
     def _contact_allowed(self, obj):
         request_user = self.context['request'].user
@@ -88,15 +105,31 @@ class VisitRequestSerializer(serializers.ModelSerializer):
         request = self.context['request']
         expire_pending_requests()
         professional = attrs['professional']
-        specialty = attrs['specialty']
+        specialty = attrs.get('specialty')
+        trade = attrs.get('trade')
         if request.user.role != request.user.Role.CLIENT:
             raise serializers.ValidationError('Solo un cliente puede solicitar una visita.')
+        if professional.user.account_status != professional.user.AccountStatus.ACTIVE:
+            raise serializers.ValidationError('El profesional no está disponible.')
         if professional.verification_status != ProfessionalProfile.VerificationStatus.APPROVED:
             raise serializers.ValidationError('El profesional no está verificado.')
         if not professional.has_active_subscription:
             raise serializers.ValidationError('El profesional no tiene una suscripción mensual vigente.')
-        if not specialty.professionals.filter(pk=professional.pk).exists():
-            raise serializers.ValidationError('La especialidad no pertenece al profesional seleccionado.')
+        if specialty and not specialty.professionals.filter(pk=professional.pk).exists():
+            raise serializers.ValidationError({'specialty': 'La especialidad no pertenece al profesional seleccionado.'})
+        if trade:
+            if trade.professional_id != professional.pk or not trade.is_active:
+                raise serializers.ValidationError({'trade': 'El oficio no está activo para el profesional seleccionado.'})
+            if specialty and specialty.category_id != trade.category_id:
+                raise serializers.ValidationError({'specialty': 'La especialidad debe pertenecer al oficio seleccionado.'})
+        elif specialty:
+            trade = professional.trades.filter(
+                category_id=specialty.category_id,
+                is_active=True,
+            ).first()
+            attrs['trade'] = trade
+        else:
+            raise serializers.ValidationError({'trade': 'Debes indicar el oficio o una especialidad.'})
         if attrs.get('visit_date') and attrs['visit_date'] < timezone.localdate():
             raise serializers.ValidationError({'visit_date': 'La fecha no puede estar en el pasado.'})
         if not attrs.get('visit_date'):
@@ -120,7 +153,7 @@ class VisitRequestSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         request = VisitRequest.objects.create(client=self.context['request'].user, **validated_data)
-        request.expires_at = request.created_at + timedelta(days=30)
+        request.expires_at = request.created_at + timedelta(hours=72)
         request.save(update_fields=['expires_at'])
         return request
 
@@ -130,10 +163,23 @@ class RejectSerializer(serializers.Serializer):
 
 
 class RatingSerializer(serializers.ModelSerializer):
+    author_name = serializers.SerializerMethodField()
+    category = serializers.SerializerMethodField()
+
     class Meta:
         model = Rating
-        fields = ('id', 'visit', 'quality', 'punctuality', 'treatment', 'comment', 'created_at')
-        read_only_fields = ('id', 'created_at')
+        fields = (
+            'id', 'visit', 'quality', 'punctuality', 'treatment', 'comment',
+            'created_at', 'author', 'target', 'trade', 'author_name', 'category',
+            'is_visible', 'is_reported',
+        )
+        read_only_fields = ('id', 'created_at', 'author', 'target', 'trade', 'author_name', 'category', 'is_visible', 'is_reported')
+
+    def get_author_name(self, obj):
+        return f'{obj.author.first_name} {obj.author.last_name[:1]}.'.strip()
+
+    def get_category(self, obj):
+        return obj.trade.category.name if obj.trade_id else None
 
     def validate_visit(self, visit):
         if visit.status != VisitRequest.Status.COMPLETED:
@@ -155,9 +201,22 @@ class RatingSerializer(serializers.ModelSerializer):
         visit = validated_data['visit']
         author = self.context['request'].user
         target = visit.professional.user if author == visit.client else visit.client
-        rating = Rating.objects.create(author=author, target=target, trade=None, **validated_data)
+        trade = None
         if target == visit.professional.user:
-            scores = Rating.objects.filter(target=target).aggregate(
+            trade = visit.trade
+            if trade is None and visit.specialty_id:
+                trade = visit.professional.trades.filter(
+                    category_id=visit.specialty.category_id,
+                    is_active=True,
+                ).first()
+        rating = Rating.objects.create(
+            author=author,
+            target=target,
+            trade=trade,
+            **validated_data,
+        )
+        if target == visit.professional.user:
+            scores = Rating.objects.filter(target=target, trade__isnull=False, is_visible=True).aggregate(
                 quality=Avg('quality'),
                 punctuality=Avg('punctuality'),
                 treatment=Avg('treatment'),
@@ -168,11 +227,17 @@ class RatingSerializer(serializers.ModelSerializer):
         return rating
 
 
+class AdminRatingSerializer(RatingSerializer):
+    class Meta(RatingSerializer.Meta):
+        fields = RatingSerializer.Meta.fields + ('report_reason',)
+        read_only_fields = RatingSerializer.Meta.read_only_fields + ('report_reason',)
+
+
 class ClaimSerializer(serializers.ModelSerializer):
     class Meta:
         model = AfterSalesClaim
-        fields = ('id', 'visit', 'description', 'professional_response', 'admin_resolution', 'status', 'created_at', 'resolved_at')
-        read_only_fields = ('id', 'professional_response', 'admin_resolution', 'status', 'created_at', 'resolved_at')
+        fields = ('id', 'visit', 'description', 'professional_response', 'admin_message', 'admin_resolution', 'status', 'created_at', 'resolved_at')
+        read_only_fields = ('id', 'professional_response', 'admin_message', 'admin_resolution', 'status', 'created_at', 'resolved_at')
 
     def validate_visit(self, visit):
         if visit.status != VisitRequest.Status.COMPLETED:
@@ -192,7 +257,7 @@ class TicketSerializer(serializers.ModelSerializer):
         read_only_fields = ('id', 'response', 'status', 'created_at', 'updated_at')
         extra_kwargs = {
             'description': {'max_length': 500},
-            'visit': {'required': True},
+            'visit': {'required': True, 'allow_null': False},
         }
 
     def create(self, validated_data):
@@ -216,8 +281,30 @@ class ContentSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class AdminContentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ProfessionalContent
+        fields = ('id', 'title', 'description', 'module', 'url', 'is_external', 'is_visible', 'order')
+        read_only_fields = ('id',)
+
+
 class ContentProgressSerializer(serializers.ModelSerializer):
     class Meta:
         model = ContentProgress
         fields = ('id', 'content', 'completed_at')
         read_only_fields = ('id', 'completed_at')
+
+
+class SupportTicketMessageSerializer(serializers.ModelSerializer):
+    body = serializers.CharField(max_length=2000)
+
+    sender_role = serializers.CharField(source='sender.role', read_only=True)
+
+    class Meta:
+        model = SupportTicketMessage
+        fields = ('id', 'sender', 'sender_role', 'body', 'created_at')
+        read_only_fields = ('id', 'sender', 'sender_role', 'created_at')
+
+
+class RatingReportSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=500, trim_whitespace=True)

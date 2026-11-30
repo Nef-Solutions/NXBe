@@ -26,6 +26,7 @@ class TradeCategory(models.Model):
         'Palabras clave',
         help_text='Términos separados por comas para búsqueda semántica (ej: calefont, fuga, enchufe, llave)'
     )
+    is_active = models.BooleanField(default=True)
 
     class Meta:
         verbose_name = 'Categoría de Oficio'

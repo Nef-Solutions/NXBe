@@ -21,7 +21,7 @@ class AccountLocked(APIException):
     status_code = 429
     default_detail = 'La cuenta está temporalmente bloqueada.'
     default_code = 'account_locked'
-from .validators import MAX_PUBLIC_UPLOAD_SIZE, uploaded_file_error, validate_rut_chileno
+from .validators import MAX_PUBLIC_UPLOAD_SIZE, sanitize_person_name, uploaded_file_error, validate_rut_chileno
 
 
 class RegistrationSerializer(serializers.ModelSerializer):
@@ -44,13 +44,13 @@ class RegistrationSerializer(serializers.ModelSerializer):
 
     def validate_first_name(self, value):
         try:
-            return User(first_name=value).clean() or value
+            return sanitize_person_name(value)
         except DjangoValidationError as error:
             raise serializers.ValidationError(error.messages)
 
     def validate_last_name(self, value):
         try:
-            return User(last_name=value).clean() or value
+            return sanitize_person_name(value)
         except DjangoValidationError as error:
             raise serializers.ValidationError(error.messages)
 
@@ -67,10 +67,66 @@ class RegistrationSerializer(serializers.ModelSerializer):
         if attrs.get('role') == User.Role.PROFESSIONAL:
             coverage = professional_data.get('coverage_communes')
             categories = professional_data.get('categories', professional_data.get('trades', []))
-            if not isinstance(coverage, list) or not coverage:
-                raise serializers.ValidationError({'professional_profile': {'coverage_communes': 'Debe indicar al menos una comuna de cobertura.'}})
+            if coverage is not None and not isinstance(coverage, list):
+                raise serializers.ValidationError({'professional_profile': {'coverage_communes': 'Debe ser una lista de comunas.'}})
             if not isinstance(categories, list) or not categories:
                 raise serializers.ValidationError({'professional_profile': {'categories': 'Debe indicar al menos un oficio.'}})
+            from apps.catalog.models import Specialty, TradeCategory
+            category_ids = []
+            for index, category_data in enumerate(categories):
+                category_value = category_data.get('category') if isinstance(category_data, dict) else category_data
+                category = None
+                try:
+                    category = TradeCategory.objects.filter(pk=int(category_value), is_active=True).first()
+                except (TypeError, ValueError):
+                    if isinstance(category_value, str):
+                        category = TradeCategory.objects.filter(
+                            name__iexact=category_value.strip(),
+                            is_active=True,
+                        ).first()
+                if category is None:
+                    raise serializers.ValidationError({
+                        'professional_profile': {
+                            'categories': {index: 'El oficio no existe o está inactivo.'}
+                        }
+                    })
+                category_ids.append(category.pk)
+                specialty_ids = category_data.get('specialties', []) if isinstance(category_data, dict) else []
+                if not isinstance(specialty_ids, list):
+                    specialty_ids = None
+                try:
+                    specialty_ids = [int(specialty_id) for specialty_id in specialty_ids] if specialty_ids is not None else None
+                except (TypeError, ValueError):
+                    specialty_ids = None
+                if specialty_ids is None or Specialty.objects.filter(
+                    pk__in=specialty_ids,
+                    category=category,
+                ).count() != len(set(specialty_ids)):
+                    raise serializers.ValidationError({
+                        'professional_profile': {
+                            'categories': {index: 'Hay especialidades inválidas para este oficio.'}
+                        }
+                    })
+            global_specialties = professional_data.get('specialties', [])
+            if not isinstance(global_specialties, list):
+                global_specialties = None
+            try:
+                global_specialty_ids = (
+                    [int(specialty_id) for specialty_id in global_specialties]
+                    if global_specialties is not None
+                    else None
+                )
+            except (TypeError, ValueError):
+                global_specialty_ids = None
+            if global_specialty_ids is None or Specialty.objects.filter(
+                pk__in=global_specialty_ids,
+                category_id__in=category_ids,
+            ).count() != len(set(global_specialty_ids)):
+                raise serializers.ValidationError({
+                    'professional_profile': {
+                        'specialties': 'Hay especialidades inválidas para los oficios seleccionados.'
+                    }
+                })
         if not attrs.get('rut'):
             raise serializers.ValidationError({'rut': 'El RUT es obligatorio.'})
         password = attrs.get('password')
@@ -87,6 +143,11 @@ class RegistrationSerializer(serializers.ModelSerializer):
         privacy_version = validated_data.pop('privacy_policy_version')
         password = validated_data.pop('password')
         validated_data['username'] = validated_data.get('username') or validated_data['email']
+        validated_data['contact_preference'] = (
+            professional_data.get('contact_preference', '')
+            if professional_data
+            else ''
+        )
         user = User(**validated_data)
         user.accept_privacy_policy(privacy_version)
         user.set_password(password)
@@ -100,26 +161,28 @@ class RegistrationSerializer(serializers.ModelSerializer):
             }
             profile_data = {key: value for key, value in professional_data.items() if key in profile_fields}
             categories = professional_data.get('categories', professional_data.get('trades', []))
-            specialties = professional_data.get('specialties', [])
             profile = ProfessionalProfile.objects.create(user=user, rut=user.rut, **profile_data)
             from apps.catalog.models import ProfessionalTrade, Specialty, TradeCategory
             for category_data in categories:
                 category_id = category_data.get('category') if isinstance(category_data, dict) else category_data
-                category = None
                 try:
-                    category = TradeCategory.objects.filter(pk=int(category_id)).first()
-                except (TypeError, ValueError):
-                    pass
-                if category is None and isinstance(category_id, str):
-                    category = TradeCategory.objects.filter(name__iexact=category_id.strip()).first()
-                if category:
-                    trade = ProfessionalTrade.objects.create(
-                        professional=profile, category=category,
-                        years_experience=category_data.get('years_experience', 0) if isinstance(category_data, dict) else 0,
-                        description=category_data.get('description', '') if isinstance(category_data, dict) else '',
+                    category = TradeCategory.objects.get(pk=int(category_id), is_active=True)
+                except (TypeError, ValueError, TradeCategory.DoesNotExist):
+                    category = TradeCategory.objects.get(
+                        name__iexact=str(category_id).strip(),
+                        is_active=True,
                     )
-                    selected = category_data.get('specialties', []) if isinstance(category_data, dict) else specialties
-                    profile.specialties.add(*Specialty.objects.filter(pk__in=selected, category=category))
+                trade = ProfessionalTrade.objects.create(
+                    professional=profile, category=category,
+                    years_experience=category_data.get('years_experience', 0) if isinstance(category_data, dict) else 0,
+                    description=category_data.get('description', '') if isinstance(category_data, dict) else '',
+                )
+                selected = (
+                    category_data.get('specialties', [])
+                    if isinstance(category_data, dict)
+                    else professional_data.get('specialties', [])
+                )
+                profile.specialties.add(*Specialty.objects.filter(pk__in=selected, category=category))
         return user
 
 
@@ -180,18 +243,22 @@ class ProfileSerializer(serializers.ModelSerializer):
     professional_profile_id = serializers.SerializerMethodField()
     verification_status = serializers.SerializerMethodField()
     client_rating_avg = serializers.SerializerMethodField()
+    request_count = serializers.SerializerMethodField()
+    completed_services_count = serializers.SerializerMethodField()
+    rating_count = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = ('id', 'email', 'username', 'first_name', 'last_name', 'phone', 'rut', 'address', 'commune', 'role',
                   'profile_photo', 'bio', 'headline', 'visit_fee', 'contact_preference', 'certifications',
-                  'professional_profile_id', 'verification_status', 'client_rating_avg')
+                  'professional_profile_id', 'verification_status', 'client_rating_avg', 'request_count',
+                  'completed_services_count', 'rating_count')
         read_only_fields = ('email', 'username', 'first_name', 'last_name', 'rut', 'role')
 
     bio = serializers.CharField(source='professional_profile.bio', max_length=500, required=False)
     headline = serializers.CharField(source='professional_profile.headline', required=False)
     visit_fee = serializers.DecimalField(source='professional_profile.visit_fee', max_digits=10, decimal_places=0, required=False)
-    contact_preference = serializers.CharField(source='professional_profile.contact_preference', required=False)
+    contact_preference = serializers.CharField(max_length=30, required=False)
     certifications = serializers.FileField(source='professional_profile.certifications', required=False)
 
     def get_professional_profile_id(self, obj):
@@ -202,8 +269,44 @@ class ProfileSerializer(serializers.ModelSerializer):
 
     def get_client_rating_avg(self, obj):
         from django.db.models import Avg
-        value = obj.ratings_received.filter(target=obj).aggregate(value=Avg('quality'))['value']
+        value = obj.ratings_received.filter(target=obj, author__role=User.Role.PROFESSIONAL).aggregate(value=Avg('quality'))['value']
         return value
+
+    def get_request_count(self, obj):
+        return obj.visit_requests.count() if obj.role == User.Role.CLIENT else 0
+
+    def get_completed_services_count(self, obj):
+        from apps.visits.models import VisitRequest
+        if obj.role != User.Role.CLIENT:
+            return 0
+        return obj.visit_requests.filter(status=VisitRequest.Status.COMPLETED).count()
+
+    def get_rating_count(self, obj):
+        return obj.ratings_given.count() if obj.role == User.Role.CLIENT else 0
+
+    def validate(self, attrs):
+        professional_fields = {'bio', 'headline', 'visit_fee', 'certifications'}
+        profile_fields = professional_fields.intersection(attrs.get('professional_profile', {}))
+        role = self.instance.role if self.instance else attrs.get('role')
+        if profile_fields and role != User.Role.PROFESSIONAL:
+            raise serializers.ValidationError({
+                field: 'Este campo solo está disponible para profesionales.'
+                for field in profile_fields
+            })
+        return attrs
+
+    def update(self, instance, validated_data):
+        profile_data = validated_data.pop('professional_profile', {})
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        if validated_data:
+            instance.save(update_fields=list(validated_data))
+        if profile_data:
+            profile = instance.professional_profile
+            for field, value in profile_data.items():
+                setattr(profile, field, value)
+            profile.save(update_fields=list(profile_data))
+        return instance
 
     def validate_profile_photo(self, value):
         if value:
@@ -244,6 +347,8 @@ class PendingVerificationSerializer(serializers.ModelSerializer):
     has_id_card_front = serializers.SerializerMethodField()
     has_id_card_back = serializers.SerializerMethodField()
     trades = serializers.SerializerMethodField()
+    unread_messages = serializers.SerializerMethodField()
+    created_at = serializers.DateTimeField(source='user.date_joined', read_only=True)
 
     class Meta:
         model = ProfessionalProfile
@@ -251,7 +356,14 @@ class PendingVerificationSerializer(serializers.ModelSerializer):
             'id', 'email', 'first_name', 'last_name', 'phone', 'address',
             'commune', 'rut', 'bio', 'headline', 'coverage_communes',
             'verification_status', 'has_id_card_front', 'has_id_card_back', 'trades',
+            'unread_messages', 'created_at',
         )
+
+    def get_unread_messages(self, obj):
+        return obj.thread_messages.filter(
+            sender__role=User.Role.PROFESSIONAL,
+            read_at__isnull=True,
+        ).count()
 
     def get_has_id_card_front(self, obj):
         return bool(obj.id_card_front)
@@ -260,6 +372,7 @@ class PendingVerificationSerializer(serializers.ModelSerializer):
         return bool(obj.id_card_back)
 
     def get_trades(self, obj):
+        request = self.context.get('request')
         return [
             {
                 'id': trade.pk,
@@ -267,7 +380,11 @@ class PendingVerificationSerializer(serializers.ModelSerializer):
                 'category': trade.category.name,
                 'years_experience': trade.years_experience,
                 'description': trade.description,
-                'certification': trade.certification.url if trade.certification else None,
+                'certification': (
+                    request.build_absolute_uri(trade.certification.url)
+                    if trade.certification and request
+                    else trade.certification.url if trade.certification else None
+                ),
                 'specialties': list(
                     obj.specialties.filter(category=trade.category).values_list('name', flat=True)
                 ),
@@ -294,8 +411,18 @@ class PasswordChangeSerializer(serializers.Serializer):
 class VerificationCaseMessageSerializer(serializers.ModelSerializer):
     class Meta:
         model = VerificationCaseMessage
-        fields = ('id', 'professional', 'message', 'admin_response', 'resolved_at', 'created_at')
-        read_only_fields = ('id', 'professional', 'admin_response', 'resolved_at', 'created_at')
+        fields = ('id', 'professional', 'message', 'admin_response', 'admin_read_at', 'resolved_at', 'created_at')
+        read_only_fields = ('id', 'professional', 'admin_response', 'admin_read_at', 'resolved_at', 'created_at')
+
+
+class VerificationThreadMessageSerializer(serializers.ModelSerializer):
+    sender_role = serializers.CharField(source='sender.role', read_only=True)
+
+    class Meta:
+        from .models import VerificationThreadMessage
+        model = VerificationThreadMessage
+        fields = ('id', 'professional', 'sender', 'sender_role', 'body', 'read_at', 'created_at')
+        read_only_fields = ('id', 'professional', 'sender', 'sender_role', 'read_at', 'created_at')
 
 
 class VerificationDocumentsSerializer(serializers.Serializer):

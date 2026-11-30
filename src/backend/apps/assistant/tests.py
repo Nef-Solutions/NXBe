@@ -163,6 +163,11 @@ class AssistantPolicyTests(APITestCase):
     )
     @patch('apps.assistant.services.genai.Client')
     def test_calls_configured_gemini_model_with_system_instructions(self, client_factory):
+        TradeCategory.objects.create(
+            name='Oficio desactivado de prueba',
+            keywords='no disponible',
+            is_active=False,
+        )
         response_data = type('Response', (), {
             'text': 'Gasfitería'
         })()
@@ -181,6 +186,10 @@ class AssistantPolicyTests(APITestCase):
         call = client.models.generate_content.call_args
         self.assertEqual(call.kwargs['model'], 'gemini-3.5-flash-lite')
         self.assertIn('Overol', call.kwargs['config'].system_instruction)
+        self.assertNotIn(
+            'Oficio desactivado de prueba',
+            call.kwargs['config'].system_instruction,
+        )
         self.assertEqual(call.kwargs['config'].max_output_tokens, 30)
         self.assertEqual(
             AssistantDailyUsage.objects.get(user=self.user).request_count,

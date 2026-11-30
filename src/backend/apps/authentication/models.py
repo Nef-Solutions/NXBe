@@ -1,9 +1,36 @@
 from django.db import models
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 from .validators import sanitize_person_name, validate_rut_chileno
 from .storage import private_verification_storage
+
+
+class OverolUserManager(BaseUserManager):
+    use_in_migrations = True
+
+    def create_user(self, email, password=None, **extra_fields):
+        if not email:
+            raise ValueError('El correo electrónico es obligatorio.')
+        email = self.normalize_email(email)
+        extra_fields.setdefault('username', email)
+        user = self.model(email=email, **extra_fields)
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+
+    def create_superuser(self, email, password=None, **extra_fields):
+        extra_fields.setdefault('is_staff', True)
+        extra_fields.setdefault('is_superuser', True)
+        extra_fields.setdefault('role', User.Role.ADMIN)
+        if extra_fields.get('is_staff') is not True:
+            raise ValueError('Un superusuario debe tener is_staff=True.')
+        if extra_fields.get('is_superuser') is not True:
+            raise ValueError('Un superusuario debe tener is_superuser=True.')
+        if extra_fields.get('role') != User.Role.ADMIN:
+            raise ValueError('Un superusuario debe tener rol ADMIN.')
+        return self.create_user(email, password, **extra_fields)
+
 
 class User(AbstractUser):
     class Role(models.TextChoices):
@@ -29,9 +56,11 @@ class User(AbstractUser):
     failed_login_attempts = models.PositiveSmallIntegerField(default=0)
     locked_until = models.DateTimeField(null=True, blank=True)
     profile_photo = models.ImageField(upload_to='profiles/', blank=True)
+    contact_preference = models.CharField(max_length=30, blank=True)
 
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['username', 'first_name', 'last_name']
+    objects = OverolUserManager()
 
     class Meta:
         verbose_name = 'Usuario'
@@ -147,11 +176,31 @@ class VerificationCaseMessage(models.Model):
     professional = models.ForeignKey(ProfessionalProfile, on_delete=models.CASCADE, related_name='case_messages')
     message = models.TextField()
     admin_response = models.TextField(blank=True)
+    admin_read_at = models.DateTimeField(null=True, blank=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ('-created_at',)
+
+
+class VerificationThreadMessage(models.Model):
+    professional = models.ForeignKey(
+        ProfessionalProfile,
+        on_delete=models.CASCADE,
+        related_name='thread_messages',
+    )
+    sender = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name='verification_messages',
+    )
+    body = models.TextField()
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ('created_at', 'pk')
 
 
 class PasswordResetCode(models.Model):

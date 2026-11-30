@@ -144,6 +144,7 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'  # Destino de collectstatic (lo usa la im
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 PRIVATE_MEDIA_ROOT = os.getenv('PRIVATE_MEDIA_ROOT', os.path.join(BASE_DIR, 'private_media'))
+PRIVATE_MEDIA_ENCRYPTION_KEY = os.getenv('PRIVATE_MEDIA_ENCRYPTION_KEY', '')
 
 # Almacenamiento externo compatible con S3 (por ejemplo Supabase Storage) para producción,
 # donde el disco del servidor se borra en cada despliegue. Sin estas variables se usa el disco local.

@@ -209,6 +209,21 @@ class CatalogSearchTestCase(TestCase):
             list(self.pro_aprobado.specialties.values_list('pk', flat=True)),
             [second_specialty.pk],
         )
+        self.assertEqual(
+            response.data['specialties'],
+            [{'id': second_specialty.pk, 'name': second_specialty.name}],
+        )
+
+        trade.is_active = False
+        trade.save(update_fields=['is_active'])
+        reactivate_response = client.patch(
+            f'/api/professionals/me/trades/{trade.pk}/',
+            {'is_active': True},
+            format='json',
+        )
+        self.assertEqual(reactivate_response.status_code, 200)
+        trade.refresh_from_db()
+        self.assertTrue(trade.is_active)
 
     def test_nonexistent_trade_id_returns_404(self):
         client = APIClient()

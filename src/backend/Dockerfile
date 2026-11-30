@@ -18,7 +18,9 @@ RUN pip install -r requirements.txt
 COPY . .
 
 # Archivos estáticos del admin de Django (los sirve WhiteNoise dentro de Gunicorn)
-RUN python manage.py collectstatic --noinput
+RUN SECRET_KEY=collectstatic-build-only \
+    PRIVATE_MEDIA_ENCRYPTION_KEY="$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" \
+    python manage.py collectstatic --noinput
 
 # Sin privilegios de administrador dentro del contenedor. Las carpetas de archivos subidos
 # deben existir y pertenecer al usuario para que los volúmenes hereden el permiso.

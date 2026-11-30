@@ -12,6 +12,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.template.loader import render_to_string
 from django.db import IntegrityError
+from django.db.models import Q
 from django.db import transaction
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -21,7 +22,7 @@ import mimetypes
 from rest_framework import status
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.pagination import PageNumberPagination
-from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated, IsAdminUser
+from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError as DRFValidationError
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
@@ -48,6 +49,7 @@ from .serializers import (
     PendingVerificationSerializer,
     RegistrationSerializer,
     VerificationCaseMessageSerializer,
+    VerificationThreadMessageSerializer,
     VerificationDocumentsSerializer,
 )
 
@@ -88,23 +90,38 @@ class PendingVerificationListView(ListAPIView):
 	queryset = ProfessionalProfile.objects.filter(
 		verification_status=ProfessionalProfile.VerificationStatus.PENDING,
 		user__role=User.Role.PROFESSIONAL,
-	).select_related('user').prefetch_related('trades__category', 'specialties').order_by('pk')
+	).select_related('user').prefetch_related('trades__category', 'specialties').order_by('user__date_joined', 'pk')
 
 
 class PendingVerificationDetailView(RetrieveAPIView):
 	permission_classes = [IsAuthenticated, IsRoleAdmin]
 	serializer_class = PendingVerificationSerializer
 	queryset = ProfessionalProfile.objects.filter(
-		verification_status=ProfessionalProfile.VerificationStatus.PENDING,
 		user__role=User.Role.PROFESSIONAL,
-	).select_related('user').prefetch_related('trades__category', 'specialties').order_by('pk')
+	).select_related('user').prefetch_related('trades__category', 'specialties').order_by('user__date_joined', 'pk')
 
 
 class AdminAccountListView(ListAPIView):
 	permission_classes = [IsAuthenticated, IsRoleAdmin]
 	serializer_class = AdminAccountSerializer
 	pagination_class = AdminListPagination
-	queryset = User.objects.all().order_by('id')
+	def get_queryset(self):
+		queryset = User.objects.all()
+		role = self.request.query_params.get('role')
+		account_status = self.request.query_params.get('status')
+		query = self.request.query_params.get('q', '').strip()
+		if role:
+			queryset = queryset.filter(role=role)
+		if account_status:
+			queryset = queryset.filter(account_status=account_status)
+		if query:
+			queryset = queryset.filter(
+				Q(email__icontains=query)
+				| Q(first_name__icontains=query)
+				| Q(last_name__icontains=query)
+				| Q(username__icontains=query)
+			)
+		return queryset.order_by('id')
 
 
 class AdminAccountDetailView(RetrieveAPIView):
@@ -312,10 +329,15 @@ class MeView(APIView):
 	parser_classes = [MultiPartParser, FormParser, JSONParser]
 
 	def get(self, request):
-		return Response(ProfileSerializer(request.user).data)
+		return Response(ProfileSerializer(request.user, context={'request': request}).data)
 
 	def patch(self, request):
-		serializer = ProfileSerializer(request.user, data=request.data, partial=True)
+		serializer = ProfileSerializer(
+			request.user,
+			data=request.data,
+			partial=True,
+			context={'request': request},
+		)
 		serializer.is_valid(raise_exception=True)
 		user_data = {key: value for key, value in serializer.validated_data.items() if key not in ('professional_profile',)}
 		profile_data = serializer.validated_data.get('professional_profile', {})
@@ -486,6 +508,13 @@ class VerificationDocumentsView(APIView):
 			if previous_name and previous_name != new_name:
 				getattr(profile, field_name).storage.delete(previous_name)
 
+		from apps.visits.models import Notification
+		for admin in User.objects.filter(role=User.Role.ADMIN, is_active=True):
+			Notification.objects.create(
+				recipient=admin,
+				title='Documentos de verificación actualizados',
+				message=f'{request.user.get_full_name()} actualizó sus documentos de verificación.',
+			)
 		return self.get(request)
 
 	@staticmethod
@@ -503,20 +532,67 @@ class VerificationMessageListCreateView(APIView):
 
 	def get(self, request):
 		professional = self._professional(request)
-		return Response(VerificationCaseMessageSerializer(professional.case_messages.all(), many=True).data)
+		now = timezone.now()
+		professional.thread_messages.filter(
+			sender__role=User.Role.ADMIN,
+			read_at__isnull=True,
+		).update(read_at=now)
+		return Response(VerificationThreadMessageSerializer(
+			professional.thread_messages.select_related('sender'),
+			many=True,
+		).data)
 
 	def post(self, request):
 		professional = self._professional(request)
-		serializer = VerificationCaseMessageSerializer(data=request.data)
+		serializer = VerificationThreadMessageSerializer(data=request.data)
 		serializer.is_valid(raise_exception=True)
-		message = serializer.save(professional=professional)
-		return Response(VerificationCaseMessageSerializer(message).data, status=status.HTTP_201_CREATED)
+		message = serializer.save(professional=professional, sender=request.user)
+		from apps.visits.models import Notification
+		for admin in User.objects.filter(role=User.Role.ADMIN, is_active=True):
+			Notification.objects.create(
+				recipient=admin,
+				title='Nuevo mensaje de verificación',
+				message=f'{request.user.get_full_name()} envió un mensaje de verificación.',
+			)
+		return Response(
+			VerificationThreadMessageSerializer(message).data,
+			status=status.HTTP_201_CREATED,
+		)
 
 	@staticmethod
 	def _professional(request):
 		if request.user.role != request.user.Role.PROFESSIONAL:
 			raise PermissionDenied('Solo los profesionales pueden gestionar su verificación.')
-		return ProfessionalProfile.objects.get(user=request.user)
+		return get_object_or_404(ProfessionalProfile, user=request.user)
+
+
+class AdminVerificationMessagesView(APIView):
+	permission_classes = [IsAuthenticated, IsRoleAdmin]
+
+	def get(self, request, pk):
+		profile = get_object_or_404(ProfessionalProfile, pk=pk)
+		messages = profile.thread_messages.select_related('sender')
+		messages.filter(
+			sender__role=User.Role.PROFESSIONAL,
+			read_at__isnull=True,
+		).update(read_at=timezone.now())
+		return Response(VerificationThreadMessageSerializer(messages, many=True).data)
+
+	def post(self, request, pk):
+		profile = get_object_or_404(ProfessionalProfile, pk=pk)
+		serializer = VerificationThreadMessageSerializer(data=request.data)
+		serializer.is_valid(raise_exception=True)
+		message = serializer.save(professional=profile, sender=request.user)
+		from apps.visits.models import Notification
+		Notification.objects.create(
+			recipient=profile.user,
+			title='Respuesta de verificación',
+			message=message.body,
+		)
+		return Response(
+			VerificationThreadMessageSerializer(message).data,
+			status=status.HTTP_201_CREATED,
+		)
 
 
 class VerificationDecisionView(APIView):
@@ -567,8 +643,11 @@ class AccountStatusView(APIView):
 		if status_value not in allowed or not reason:
 			return Response({'detail': 'El estado y el motivo son obligatorios.'}, status=status.HTTP_400_BAD_REQUEST)
 		target.account_status = status_value
-		target.is_active = status_value != User.AccountStatus.DEACTIVATED
+		target.is_active = status_value == User.AccountStatus.ACTIVE
 		target.save(update_fields=['account_status', 'is_active'])
+		if not target.is_active:
+			for token in OutstandingToken.objects.filter(user=target):
+				BlacklistedToken.objects.get_or_create(token=token)
 		AdminAuditLog.objects.create(
 			administrator=request.user,
 			action='account_status_change',
@@ -581,7 +660,7 @@ class AccountStatusView(APIView):
 
 
 class VerificationDocumentView(APIView):
-	permission_classes = [IsAuthenticated, IsAdminUser]
+	permission_classes = [IsAuthenticated]
 
 	def get(self, request, pk):
 		if request.user.role != User.Role.ADMIN:
@@ -600,6 +679,14 @@ class VerificationDocumentView(APIView):
 			content_type=mimetypes.guess_type(field.name)[0] or 'application/octet-stream',
 		)
 		response['X-Content-Type-Options'] = 'nosniff'
+		from apps.visits.models import AdminAuditLog
+		AdminAuditLog.objects.create(
+			administrator=request.user,
+			action='view_verification_document',
+			reason=f'Se consultó el lado {side} del documento.',
+			target_type='ProfessionalProfile',
+			target_id=profile.pk,
+		)
 		return response
 
 # Create your views here.

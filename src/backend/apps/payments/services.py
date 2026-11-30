@@ -14,7 +14,6 @@ from transbank.error.transbank_error import TransbankError
 from transbank.webpay.webpay_plus.transaction import Transaction
 
 from apps.authentication.models import ProfessionalProfile, User
-from apps.visits.models import VisitRequest
 from .models import PaymentTransaction, ProfessionalSubscriptionPlan
 
 
@@ -44,41 +43,6 @@ def webpay_transaction():
 
 def token_digest(token):
     return hashlib.sha256(token.encode('utf-8')).hexdigest()
-
-
-def create_visit_payment(user, visit_id, return_url):
-    with transaction.atomic():
-        visit = (
-            VisitRequest.objects.select_for_update()
-            .select_related('professional')
-            .filter(pk=visit_id, client=user)
-            .first()
-        )
-        if visit is None:
-            return None, 'No se encontró la solicitud de visita.'
-        if visit.status != VisitRequest.Status.ACCEPTED:
-            return None, 'Solo puedes pagar una solicitud aceptada por el profesional.'
-        if visit.professional.visit_fee <= 0:
-            return None, 'El profesional no tiene una tarifa de visita válida.'
-        if visit.payments.filter(status=PaymentTransaction.Status.AUTHORIZED).exists():
-            return None, 'Esta solicitud ya tiene un pago autorizado.'
-        PaymentTransaction.objects.filter(
-            visit=visit,
-            status=PaymentTransaction.Status.PENDING,
-            created_at__lt=timezone.now() - PENDING_PAYMENT_LIFETIME,
-        ).update(status=PaymentTransaction.Status.FAILED, updated_at=timezone.now())
-        if visit.payments.filter(status=PaymentTransaction.Status.PENDING).exists():
-            return None, 'Ya existe un pago pendiente para esta solicitud.'
-
-        payment = PaymentTransaction.objects.create(
-            visit=visit,
-            payer=user,
-            amount=visit.professional.visit_fee,
-            buy_order=f'ov-{uuid.uuid4().hex[:23]}',
-            session_id=f'ov-{user.pk}-{uuid.uuid4().hex}',
-        )
-
-    return _start_payment(payment, return_url)
 
 
 def create_professional_subscription_payment(user, return_url):
@@ -165,6 +129,8 @@ def confirm_payment(token):
         )
         if payment is None or not hmac.compare_digest(payment.token_hash, digest):
             return None, 'No se encontró una transacción válida.'
+        if payment.visit_id is not None:
+            return None, 'Los pagos de visitas ya no están habilitados.'
         if payment.status == PaymentTransaction.Status.AUTHORIZED:
             return payment, None
         if payment.status != PaymentTransaction.Status.PENDING:
@@ -214,10 +180,14 @@ def confirm_visit_payment(token):
     return confirm_payment(token)
 
 
-def cancel_visit_payment(buy_order):
+def cancel_subscription_payment(buy_order):
     if not buy_order:
         return None
-    payment = PaymentTransaction.objects.filter(buy_order=buy_order).first()
+    payment = PaymentTransaction.objects.filter(
+        buy_order=buy_order,
+        visit__isnull=True,
+        professional__isnull=False,
+    ).first()
     if payment and payment.status == PaymentTransaction.Status.PENDING:
         payment.status = PaymentTransaction.Status.REJECTED
         payment.save(update_fields=['status', 'updated_at'])

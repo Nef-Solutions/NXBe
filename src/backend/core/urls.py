@@ -19,7 +19,7 @@ from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 from django.conf import settings
 from django.views.static import serve
-from apps.authentication.views import VerificationDocumentView
+from apps.authentication.views import AdminVerificationMessagesView, VerificationDocumentView
 from apps.authentication.views import local_dashboard
 
 urlpatterns = [
@@ -28,6 +28,7 @@ urlpatterns = [
     path('local-dashboard/', local_dashboard, name='local-dashboard'),
     path('api/auth/', include('apps.authentication.urls')),
     path('api/admin/verifications/<int:pk>/document/', VerificationDocumentView.as_view(), name='admin-verification-document'),
+    path('api/admin/verifications/<int:pk>/messages/', AdminVerificationMessagesView.as_view(), name='admin-verification-messages'),
     path('api/catalog/', include('apps.catalog.urls')),
     path('api/professionals/', include('apps.catalog.professional_urls')),
     path('api/assistant/', include('apps.assistant.urls')),

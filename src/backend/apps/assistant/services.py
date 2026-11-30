@@ -56,7 +56,7 @@ def answer_message(user, message):
         raise AssistantUnavailableError('El asistente requiere configurar GEMINI_API_KEY.')
 
     categories = list(
-        TradeCategory.objects.only('name', 'keywords').order_by('name')
+        TradeCategory.objects.filter(is_active=True).only('name', 'keywords').order_by('name')
     )
     if not categories:
         logger.error('No hay oficios en el catálogo para clasificar la consulta de Overil.')

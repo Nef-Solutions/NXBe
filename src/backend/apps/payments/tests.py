@@ -168,37 +168,16 @@ class PaymentApiTests(APITestCase):
         self.assertEqual(status_response.status_code, 503)
         self.assertEqual(create_response.status_code, 409)
 
-    @patch('apps.payments.services.webpay_transaction')
-    def test_initiates_sandbox_payment_using_professional_visit_fee(self, transaction_factory):
-        transbank = Mock()
-        transbank.create.return_value = {'token': 'sandbox-token', 'url': 'https://sandbox.transbank.cl'}
-        transaction_factory.return_value = transbank
-
+    def test_visit_payment_endpoints_are_disabled(self):
         response = self.client.post(
             f'/api/payments/visits/{self.visit.pk}/transbank/',
             {},
             format='json',
         )
-
-        self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.data['amount'], '15000')
-        self.assertEqual(response.data['environment'], 'sandbox')
-        self.assertEqual(
-            PaymentTransaction.objects.get().token_hash,
-            token_digest('sandbox-token'),
-        )
-
-    def test_payment_requires_accepted_visit(self):
-        self.visit.status = VisitRequest.Status.PENDING
-        self.visit.save(update_fields=['status'])
-
-        response = self.client.post(
-            f'/api/payments/visits/{self.visit.pk}/transbank/',
-            {},
-            format='json',
-        )
-
-        self.assertEqual(response.status_code, 409)
+        status_response = self.client.get(f'/api/payments/visits/{self.visit.pk}/')
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(status_response.status_code, 404)
+        self.assertFalse(PaymentTransaction.objects.exists())
 
     def test_expire_pending_payments_marks_only_old_transactions_failed(self):
         old_payment = PaymentTransaction.objects.create(
@@ -226,11 +205,12 @@ class PaymentApiTests(APITestCase):
         self.assertEqual(recent_payment.status, PaymentTransaction.Status.PENDING)
 
     @patch('apps.payments.services.webpay_transaction')
-    def test_expired_pending_payment_can_be_retried(self, transaction_factory):
+    def test_expired_subscription_payment_can_be_retried(self, transaction_factory):
         old_payment = PaymentTransaction.objects.create(
-            visit=self.visit,
-            payer=self.client_user,
-            amount=15000,
+            professional=self.professional,
+            payer=self.professional_user,
+            subscription_plan=self.plan,
+            amount=self.plan.amount,
             buy_order='ov-expired-order',
             session_id='ov-expired-session',
         )
@@ -240,9 +220,10 @@ class PaymentApiTests(APITestCase):
         transbank = Mock()
         transbank.create.return_value = {'token': 'new-token', 'url': 'https://sandbox.transbank.cl'}
         transaction_factory.return_value = transbank
+        self.client.force_authenticate(self.professional_user)
 
         response = self.client.post(
-            f'/api/payments/visits/{self.visit.pk}/transbank/',
+            '/api/payments/professional-subscription/transbank/',
             {},
             format='json',
         )
@@ -250,7 +231,7 @@ class PaymentApiTests(APITestCase):
         old_payment.refresh_from_db()
         self.assertEqual(response.status_code, 201)
         self.assertEqual(old_payment.status, PaymentTransaction.Status.FAILED)
-        self.assertEqual(PaymentTransaction.objects.filter(visit=self.visit).count(), 2)
+        self.assertEqual(PaymentTransaction.objects.filter(professional=self.professional).count(), 2)
 
     def test_another_client_cannot_access_payment_status(self):
         other_user = User.objects.create_user(
@@ -265,7 +246,7 @@ class PaymentApiTests(APITestCase):
 
     @patch('apps.payments.services.webpay_transaction')
     @override_settings(PAYMENT_RESULT_URL='http://localhost:3000/payment-result')
-    def test_return_marks_matching_transaction_authorized(self, transaction_factory):
+    def test_return_does_not_confirm_legacy_visit_payment(self, transaction_factory):
         payment = PaymentTransaction.objects.create(
             visit=self.visit,
             payer=self.client_user,
@@ -291,9 +272,10 @@ class PaymentApiTests(APITestCase):
         )
 
         payment.refresh_from_db()
-        self.assertEqual(payment.status, PaymentTransaction.Status.AUTHORIZED)
+        self.assertEqual(payment.status, PaymentTransaction.Status.PENDING)
         self.assertEqual(response.status_code, 302)
-        self.assertIn('status=authorized', response['Location'])
+        self.assertIn('status=error', response['Location'])
+        transbank.commit.assert_not_called()
 
     @patch('apps.payments.services.webpay_transaction')
     @override_settings(PAYMENT_RESULT_URL='http://localhost:3000/payment-result')
@@ -336,9 +318,9 @@ class PaymentApiTests(APITestCase):
     @override_settings(PAYMENT_RESULT_URL='http://localhost:3000/payment-result')
     def test_get_return_cancels_payment_from_query_string(self):
         payment = PaymentTransaction.objects.create(
-            visit=self.visit,
-            payer=self.client_user,
-            amount=15000,
+            professional=self.professional,
+            payer=self.professional_user,
+            amount=self.plan.amount,
             buy_order='ov-cancelled-order',
             session_id='ov-cancelled-session',
             token_hash=token_digest('cancelled-token'),
@@ -356,7 +338,8 @@ class PaymentApiTests(APITestCase):
         self.assertEqual(payment.status, PaymentTransaction.Status.REJECTED)
         self.assertEqual(response.status_code, 302)
         self.assertIn('status=cancelled', response['Location'])
-        self.assertIn(f'visit_id={self.visit.pk}', response['Location'])
+        self.assertIn(f'professional_profile_id={self.professional.pk}', response['Location'])
+        self.assertNotIn('visit_id=', response['Location'])
 
     @patch('apps.payments.services.webpay_transaction')
     @override_settings(PAYMENT_RESULT_URL='http://localhost:3000/payment-result')

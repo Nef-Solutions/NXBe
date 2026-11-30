@@ -5,17 +5,49 @@ import re
 import tempfile
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.files.base import ContentFile
+from django.core.files.storage import FileSystemStorage
 from django.core import mail
 from django.core.cache import cache
-from django.test import Client, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from PIL import Image
 from rest_framework.test import APIClient
 from django.core.exceptions import ValidationError
 from apps.authentication.models import PasswordResetCode, User, ProfessionalProfile
-from apps.authentication.storage import private_verification_storage
+from apps.authentication.storage import EncryptedPrivateFileSystemStorage, private_verification_storage
 from apps.authentication.validators import sanitize_person_name, validate_rut_chileno
 from apps.catalog.models import TradeCategory
+
+
+class PrivateVerificationStorageTests(SimpleTestCase):
+
+    def test_local_documents_are_encrypted_and_readable(self):
+        with tempfile.TemporaryDirectory() as root:
+            storage = EncryptedPrivateFileSystemStorage(location=root, base_url=None)
+            plaintext = b'private identity document'
+            name = storage.save(
+                'verifications/id.png',
+                ContentFile(plaintext, name='id.png'),
+            )
+
+            with open(storage.path(name), 'rb') as stored_file:
+                stored_bytes = stored_file.read()
+            with storage.open(name, 'rb') as decrypted_file:
+                decrypted_bytes = decrypted_file.read()
+
+            self.assertTrue(storage.is_encrypted(name))
+            self.assertNotIn(plaintext, stored_bytes)
+            self.assertEqual(decrypted_bytes, plaintext)
+
+            legacy_storage = FileSystemStorage(location=root, base_url=None)
+            legacy_name = legacy_storage.save(
+                'verifications/legacy.png',
+                ContentFile(plaintext, name='legacy.png'),
+            )
+            with storage.open(legacy_name, 'rb') as legacy_file:
+                self.assertEqual(legacy_file.read(), plaintext)
+
 
 class UserSecurityAndBusinessRulesTestCase(TestCase):
 

@@ -155,7 +155,7 @@ Tampoco subas archivos subidos por usuarios (`src/backend/media/`, `src/backend/
 
 Las credenciales de desarrollo no deben reutilizarse en producción. Antes de desplegar se deben cambiar `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, CORS y las credenciales de la base de datos.
 
-Las solicitudes pendientes con más de 30 días pueden marcarse como vencidas:
+Las solicitudes pendientes se vencen cuando pasa su `expires_at` (72 horas después de crearlas, por defecto). El comando también avisa al cliente y al profesional:
 
 ```powershell
 docker compose exec backend python manage.py expire_visit_requests   # con Docker, desde src/overol-front/

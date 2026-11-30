@@ -30,6 +30,7 @@ class ProfessionalSearchView(ListAPIView):
 	pagination_class = ProfessionalSearchPagination
 
 	def get_queryset(self):
+		user = self.request.user
 		return ProfessionalSearchService.search(
 			keyword=self.request.query_params.get('keyword'),
 			zone_id=self.request.query_params.get('zone_id'),
@@ -39,6 +40,10 @@ class ProfessionalSearchView(ListAPIView):
 			latitude=self.request.query_params.get('latitude'),
 			longitude=self.request.query_params.get('longitude'),
 			radius=self.request.query_params.get('radius'),
+			search_names=(
+				user.is_authenticated
+				and user.role in (User.Role.CLIENT, User.Role.ADMIN)
+			),
 		)
 
 
@@ -51,12 +56,15 @@ class ProfessionalDetailView(RetrieveAPIView):
 			verification_status=ProfessionalProfile.VerificationStatus.APPROVED,
 			user__account_status=User.AccountStatus.ACTIVE,
 			subscription_expires_at__gt=timezone.now(),
-		).select_related('user').prefetch_related('specialties', 'trades')
+			is_available=True,
+			trades__is_active=True,
+			trades__category__is_active=True,
+		).select_related('user').prefetch_related('specialties', 'trades').distinct()
 
 
 class CategoryListView(ListAPIView):
 	permission_classes = [AllowAny]
-	queryset = TradeCategory.objects.prefetch_related('home_zones')
+	queryset = TradeCategory.objects.filter(is_active=True).prefetch_related('home_zones')
 	serializer_class = CategorySerializer
 
 
@@ -65,7 +73,7 @@ class SpecialtyListView(ListAPIView):
 	serializer_class = SpecialtySerializer
 
 	def get_queryset(self):
-		queryset = Specialty.objects.all()
+		queryset = Specialty.objects.filter(category__is_active=True)
 		if self.request.query_params.get('category_id'):
 			queryset = queryset.filter(category_id=self.request.query_params['category_id'])
 		return queryset
@@ -85,7 +93,10 @@ class CommuneListView(APIView):
 			verification_status=ProfessionalProfile.VerificationStatus.APPROVED,
 			user__account_status=User.AccountStatus.ACTIVE,
 			subscription_expires_at__gt=timezone.now(),
-		).values_list('coverage_communes', flat=True)
+			is_available=True,
+			trades__is_active=True,
+			trades__category__is_active=True,
+		).values_list('coverage_communes', flat=True).distinct()
 		return Response(sorted({commune for values in communes for commune in (values or [])}))
 
 
@@ -95,7 +106,7 @@ class AvailabilityView(APIView):
 	def get_profile(self, request):
 		if request.user.role != User.Role.PROFESSIONAL:
 			return None
-		return ProfessionalProfile.objects.get(user=request.user)
+		return get_object_or_404(ProfessionalProfile, user=request.user)
 
 	def get(self, request):
 		profile = self.get_profile(request)
@@ -140,7 +151,7 @@ class TradeListCreateView(APIView):
 	def get_profile(self, request):
 		if request.user.role != User.Role.PROFESSIONAL:
 			return None
-		return ProfessionalProfile.objects.get(user=request.user)
+		return get_object_or_404(ProfessionalProfile, user=request.user)
 
 	def get(self, request):
 		profile = self.get_profile(request)
@@ -191,11 +202,15 @@ class ProfessionalWorkPhotoListCreateView(APIView):
 	def get(self, request):
 		profile = self.get_profile(request)
 		photos = profile.work_photos.all()
-		return Response(ProfessionalWorkPhotoSerializer(photos, many=True).data)
+		return Response(ProfessionalWorkPhotoSerializer(
+			photos,
+			many=True,
+			context={'request': request},
+		).data)
 
 	def post(self, request):
 		profile = self.get_profile(request)
-		serializer = ProfessionalWorkPhotoSerializer(data=request.data)
+		serializer = ProfessionalWorkPhotoSerializer(data=request.data, context={'request': request})
 		serializer.is_valid(raise_exception=True)
 		with transaction.atomic():
 			ProfessionalProfile.objects.select_for_update().get(pk=profile.pk)
@@ -206,7 +221,7 @@ class ProfessionalWorkPhotoListCreateView(APIView):
 				)
 			photo = serializer.save(professional=profile)
 		return Response(
-			ProfessionalWorkPhotoSerializer(photo).data,
+			ProfessionalWorkPhotoSerializer(photo, context={'request': request}).data,
 			status=status.HTTP_201_CREATED,
 		)
 

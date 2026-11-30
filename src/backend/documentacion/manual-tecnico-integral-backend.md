@@ -129,6 +129,7 @@ con `python-dotenv`.
 | `PAYMENT_RESULT_URL` | Destino de redirección después del callback. | `http://localhost:8501/` (el front Streamlit). |
 | `EMAIL_BACKEND` | Backend de correo Django. | Si no se define, se usa el backend de consola. |
 | `PRIVATE_MEDIA_ROOT` | Carpeta privada para documentos de verificación. | `backend/private_media`. |
+| `PRIVATE_MEDIA_ENCRYPTION_KEY` | Clave estable de cifrado Fernet para cédulas locales. | Si falta, se deriva de `SECRET_KEY`. |
 | `DATABASE_URL` | Conexión completa a PostgreSQL; si existe, reemplaza a `POSTGRES_*`. | No definida (producción). |
 | `S3_ENDPOINT_URL`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Almacenamiento compatible con S3 (Supabase Storage). | No definidas: se usa el disco local. |
 | `S3_MEDIA_BUCKET`, `S3_MEDIA_PUBLIC_URL` | Bucket público de fotos/certificaciones y su URL pública. | No definidas. |
@@ -325,7 +326,8 @@ Todas las rutas de esta sección usan el prefijo `/api/auth/`.
 El alta requiere `email`, `first_name`, `last_name`, `rut`, contraseña, rol,
 aceptación de privacidad y versión. No se permite registrarse como admin. RUT
 validado por Módulo 11; para profesional también es obligatorio `address` y
-`professional_profile` con al menos una comuna de cobertura y un oficio.
+`professional_profile` con al menos un oficio. La cobertura por comunas es
+opcional.
 
 Ejemplo mínimo de registro cliente:
 
@@ -352,8 +354,8 @@ usuarios cuyo rol sea admin.
 ### Cédulas y verificación
 
 `GET /api/admin/verifications/{profile_id}/document/?side=front|back` devuelve el
-archivo privado. Requiere usuario autenticado con rol `ADMIN` y permisos Django
-de staff; `side` admite `front` o `back`. Si falta el archivo responde `404`;
+archivo privado. Requiere usuario autenticado con rol `ADMIN`; `side` admite
+`front` o `back`. Si falta el archivo responde `404`;
 si el parámetro no es válido, `400`.
 
 La decisión administrativa y el cambio de cuenta escriben `AdminAuditLog` y
@@ -370,10 +372,13 @@ extracción de datos. La respuesta expone
 no se sirven desde `MEDIA_URL` y se almacenan bajo `PRIVATE_MEDIA_ROOT`. Una
 reposición deja el perfil en `PENDING`; la acción administrativa de aprobación
 rechaza perfiles que no tengan ambos archivos. El endpoint de lectura
-administrativa devuelve binario y exige rol `ADMIN` más `is_staff`.
-En despliegue, restringir permisos del directorio privado y sus respaldos al
-servicio backend y al personal autorizado; no exponerlo como carpeta estática ni
-servir esos archivos desde el host web público.
+administrativa devuelve binario. La descarga registra cada acceso. Los
+documentos se cifran con Fernet antes de guardarse tanto en disco como en S3;
+mantener estable `PRIVATE_MEDIA_ENCRYPTION_KEY` (o `SECRET_KEY` si no se
+configura). Para cifrar archivos existentes, ejecutar
+`python manage.py encrypt_verification_documents`. Mantener privado el
+bucket/directorio y sus respaldos; no exponerlos como carpeta estática ni
+servirlos desde el host web público.
 
 El inicio `POST /api/auth/password/reset/` recibe `{"email":"..."}` y envía un
 código aleatorio de seis dígitos. La respuesta es `202` genérica para evitar
@@ -475,7 +480,7 @@ fecha, hora, comuna y dirección. El serializer también valida:
 - Sin otra solicitud `PENDING` del mismo cliente al mismo profesional.
 - Si se configura cobertura por comuna, la comuna solicitada debe estar incluida.
 
-Se asigna vencimiento a 30 días. El acceso a teléfono/dirección/comuna de
+Se asigna vencimiento a 72 horas en `expires_at`. El acceso a teléfono/dirección/comuna de
 contacto se habilita solo a las dos partes de una visita `ACCEPTED`,
 `PROFESSIONAL_FINISHED` o `COMPLETED`.
 
@@ -491,9 +496,9 @@ Las transiciones `accept`, `reject`, `cancel`, `cancel_professional`, `finish` y
 ### Expiración
 
 El método `expire_pending_requests()` marca `EXPIRED` las solicitudes `PENDING`
-con antigüedad de 30 días o más y crea una notificación al cliente. Se ejecuta al
-listar solicitudes y al validar una solicitud nueva. También puede dispararse
-manualmente:
+cuando `expires_at` ya venció y notifica al cliente y al profesional. Se ejecuta
+al listar solicitudes y al validar una solicitud nueva. También puede
+dispararse manualmente:
 
 ```powershell
 python manage.py expire_visit_requests
@@ -702,18 +707,10 @@ Respuesta de inicio (ejemplo):
 }
 ```
 
-### Pagos de visita existentes
-
-El pago de visita es distinto a la suscripción y no la reemplaza:
-
-| Método y ruta | Rol | Reglas |
-|---|---|---|
-| `POST /api/payments/visits/{visit_id}/transbank/` | Cliente dueño | Visita debe estar `ACCEPTED`; monto se toma de `visit_fee`. |
-| `GET /api/payments/visits/{visit_id}/` | Cliente que pagó | Devuelve el pago más reciente propio de esa visita. |
-
-No se recibe el importe desde el cliente. No se acepta visita no aceptada,
-profesional sin tarifa válida o pago ya autorizado. El retorno es el mismo
-`GET` o `POST /api/payments/transbank/return/` que se usa para la suscripción.
+`visit_fee` es una tarifa informativa del profesional. Overol no procesa pagos
+por visitas: el cliente paga directamente al profesional. Los antiguos
+endpoints `/api/payments/visits/{visit_id}/` y
+`/api/payments/visits/{visit_id}/transbank/` ya no están publicados.
 
 ### Callback común
 
@@ -724,9 +721,10 @@ Transbank:
   e importe contra la transacción local.
 - Los campos `token_ws`, `TBK_TOKEN` y `TBK_ORDEN_COMPRA` se aceptan desde la
   query string o el body. Sin `token_ws`, toma `TBK_ORDEN_COMPRA` como retorno
-  cancelado y actualiza la transacción pendiente correspondiente.
-- Redirige a `PAYMENT_RESULT_URL` con `status`; pagos de visita agregan
-  `visit_id`, pagos de suscripción agregan `professional_profile_id`.
+  cancelado y actualiza solo una suscripción pendiente.
+- Redirige a `PAYMENT_RESULT_URL` con `status` y, si corresponde,
+  `professional_profile_id`. Los tokens de pagos antiguos de visitas no se
+  confirman.
 - Respuesta de error/cancelación también se expresa como query string; el
   frontend debe interpretar el resultado y consultar la API si necesita el
   estado persistido.
@@ -745,7 +743,7 @@ compra real.
 verificaciones, visitas, ratings, reclamos, soporte, notificaciones, contenidos,
 avance y auditoría. Permite consultar la fecha de vencimiento de suscripción en
 el perfil profesional. Las rutas administrativas de API validan el rol `ADMIN`;
-la vista de documento también requiere permiso staff de Django.
+la descarga privada valida este rol y registra el acceso.
 
 ### Panel local de demostración
 
@@ -760,12 +758,11 @@ modifican la base activa. No usar como panel público de producción.
 python manage.py seed_demo
 ```
 
-El comando crea catálogo/usuarios de muestra para desarrollo. El código asigna
-una contraseña de demostración conocida y los perfiles se marcan aprobados; no
-es una herramienta de producción. Los perfiles seed actuales no reciben
-automáticamente una suscripción vigente, por lo que, con las reglas nuevas, no
-aparecen en búsquedas y no reciben nuevas solicitudes hasta pagar o hasta
-configurar vigencia de prueba en una base local.
+El comando crea catálogo, usuarios, solicitudes, valoraciones, reclamos,
+notificaciones, contenido y una verificación pendiente para desarrollo. Asigna
+una contraseña de demostración conocida, marca aprobados los tres perfiles de
+catálogo y les da siete días de suscripción vigente; no es una herramienta de
+producción.
 
 ### Consola local de endpoints
 
@@ -826,7 +823,7 @@ flujo completo de retorno necesita callback accesible desde Transbank.
 | Transición de visita no permitida | `409 Conflict`. |
 | Profesional aprobado, pero suscripción ausente/vencida | Oculto en catálogo; nueva solicitud rechazada por validación. |
 | Inicio de segundo pago mientras hay uno pendiente vigente | `409 Conflict`. |
-| Intento de pago de visita no `ACCEPTED` | `409 Conflict`. |
+| Uso de antiguos endpoints de pago de visita | `404 Not Found`. |
 | Límite horario de Overil | `429 Too Many Requests`. |
 | Límite diario de Overil | `429 Too Many Requests`. |
 | Falta clave Gemini o proveedor no disponible | `503 Service Unavailable`. |

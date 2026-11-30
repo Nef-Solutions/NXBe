@@ -12,65 +12,13 @@ from transbank.error.transbank_error import TransbankError
 from .models import PaymentTransaction, ProfessionalSubscriptionPlan
 from .serializers import PaymentTransactionSerializer
 from .services import (
-    cancel_visit_payment,
+    cancel_subscription_payment,
     confirm_payment,
     create_professional_subscription_payment,
-    create_visit_payment,
 )
 
 
 logger = logging.getLogger(__name__)
-
-
-class VisitPaymentView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request, visit_id):
-        try:
-            payment_result, error = create_visit_payment(
-                request.user,
-                visit_id,
-                settings.TRANSBANK_RETURN_URL,
-            )
-        except TransbankError:
-            return Response(
-                {'detail': 'No fue posible iniciar el pago en Transbank. Inténtalo nuevamente.'},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
-        if error:
-            response_status = (
-                status.HTTP_404_NOT_FOUND
-                if error.startswith('No se encontró')
-                else status.HTTP_409_CONFLICT
-            )
-            return Response({'detail': error}, status=response_status)
-
-        payment, transbank_response = payment_result
-        return Response(
-            {
-                **PaymentTransactionSerializer(payment).data,
-                'url': transbank_response['url'],
-                'token': transbank_response['token'],
-                'environment': 'sandbox',
-            },
-            status=status.HTTP_201_CREATED,
-        )
-
-
-class VisitPaymentStatusView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request, visit_id):
-        payment = (
-            PaymentTransaction.objects.filter(visit_id=visit_id, payer=request.user)
-            .first()
-        )
-        if payment is None:
-            return Response(
-                {'detail': 'No existe un pago para esta solicitud.'},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-        return Response(PaymentTransactionSerializer(payment).data)
 
 
 class ProfessionalSubscriptionView(APIView):
@@ -180,20 +128,15 @@ class TransbankReturnView(APIView):
                 return self._redirect('error')
             return self._redirect(
                 payment.status.lower(),
-                payment.visit_id,
-                payment.professional_id,
+                professional_id=payment.professional_id,
             )
 
         cancel_token = self._get_parameter(request, 'TBK_TOKEN')
         buy_order = self._get_parameter(request, 'TBK_ORDEN_COMPRA')
-        payment = (
-            cancel_visit_payment(buy_order)
-            if cancel_token or buy_order
-            else None
-        )
+        payment = cancel_subscription_payment(buy_order) if cancel_token or buy_order else None
         return self._redirect(
             'cancelled',
-            payment.visit_id if payment else None,
+            None,
             payment.professional_id if payment else None,
         )
 

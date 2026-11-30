@@ -21,7 +21,20 @@ class VisitRequest(models.Model):
 
 	client = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='visit_requests')
 	professional = models.ForeignKey(ProfessionalProfile, on_delete=models.PROTECT, related_name='visit_requests')
-	specialty = models.ForeignKey(Specialty, on_delete=models.PROTECT, related_name='visit_requests')
+	specialty = models.ForeignKey(
+		Specialty,
+		on_delete=models.PROTECT,
+		null=True,
+		blank=True,
+		related_name='visit_requests',
+	)
+	trade = models.ForeignKey(
+		'catalog.ProfessionalTrade',
+		on_delete=models.PROTECT,
+		null=True,
+		blank=True,
+		related_name='visit_requests',
+	)
 	problem_description = models.TextField()
 	tentative_schedule = models.CharField(max_length=255, blank=True)
 	visit_date = models.DateField(null=True, blank=True)
@@ -109,6 +122,9 @@ class Rating(models.Model):
 	punctuality = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)])
 	treatment = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)])
 	comment = models.TextField(blank=True)
+	is_visible = models.BooleanField(default=True)
+	is_reported = models.BooleanField(default=False)
+	report_reason = models.CharField(max_length=500, blank=True)
 	created_at = models.DateTimeField(auto_now_add=True)
 
 	class Meta:
@@ -120,12 +136,14 @@ class AfterSalesClaim(models.Model):
 		OPEN = 'OPEN', 'Abierto'
 		PROFESSIONAL_RESPONDED = 'PROFESSIONAL_RESPONDED', 'Respondido por profesional'
 		ESCALATED = 'ESCALATED', 'Escalado'
+		MEDIATED = 'MEDIATED', 'Mediación'
 		RESOLVED = 'RESOLVED', 'Resuelto'
 
 	visit = models.OneToOneField(VisitRequest, on_delete=models.CASCADE, related_name='after_sales_claim')
 	client = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='claims_opened')
 	description = models.TextField()
 	professional_response = models.TextField(blank=True)
+	admin_message = models.TextField(blank=True)
 	admin_resolution = models.TextField(blank=True)
 	status = models.CharField(max_length=30, choices=Status.choices, default=Status.OPEN)
 	created_at = models.DateTimeField(auto_now_add=True)
@@ -146,6 +164,16 @@ class SupportTicket(models.Model):
 	status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN)
 	created_at = models.DateTimeField(auto_now_add=True)
 	updated_at = models.DateTimeField(auto_now=True)
+
+
+class SupportTicketMessage(models.Model):
+	ticket = models.ForeignKey(SupportTicket, on_delete=models.CASCADE, related_name='messages')
+	sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='support_messages')
+	body = models.TextField()
+	created_at = models.DateTimeField(auto_now_add=True)
+
+	class Meta:
+		ordering = ('created_at', 'pk')
 
 
 class Notification(models.Model):

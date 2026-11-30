@@ -1,17 +1,31 @@
 from django.shortcuts import get_object_or_404
+from django.db.models import Avg
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from rest_framework import status
-from rest_framework.generics import CreateAPIView, ListCreateAPIView, ListAPIView
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.generics import ListCreateAPIView, ListAPIView
+from rest_framework.permissions import BasePermission, IsAuthenticated
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.pagination import PageNumberPagination
 
-from apps.authentication.models import ProfessionalProfile
+from apps.authentication.models import ProfessionalProfile, User
 
-from .models import AdminAuditLog, AfterSalesClaim, ContentProgress, Notification, ProfessionalContent, SupportTicket, VisitRequest
+from .models import AdminAuditLog, AfterSalesClaim, Notification, ProfessionalContent, Rating, SupportTicket, SupportTicketMessage, VisitRequest
 from .services import expire_pending_requests
-from .serializers import ClaimSerializer, ContentProgressSerializer, ContentSerializer, NotificationSerializer, RatingSerializer, RejectSerializer, TicketSerializer, VisitRequestSerializer
+from .serializers import AdminContentSerializer, AdminRatingSerializer, ClaimSerializer, ContentProgressSerializer, ContentSerializer, NotificationSerializer, RatingReportSerializer, RatingSerializer, RejectSerializer, SupportTicketMessageSerializer, TicketSerializer, VisitRequestSerializer
+
+
+class IsRoleAdmin(BasePermission):
+	def has_permission(self, request, view):
+		return bool(request.user and request.user.is_authenticated and request.user.role == request.user.Role.ADMIN)
+
+
+class AdminPagination(PageNumberPagination):
+	page_size = 20
+	page_size_query_param = 'page_size'
+	max_page_size = 100
 
 
 def notify(recipient, title, message, visit=None):
@@ -88,9 +102,93 @@ class VisitActionView(APIView):
 			raise ValueError('No tienes permisos para esta solicitud.')
 
 
-class RatingCreateView(CreateAPIView):
+class RatingListCreateView(ListCreateAPIView):
 	permission_classes = [IsAuthenticated]
 	serializer_class = RatingSerializer
+	queryset = Rating.objects.all()
+
+	def get_queryset(self):
+		user = self.request.user
+		queryset = Rating.objects.select_related('author', 'target', 'trade__category', 'visit')
+		if user.role == user.Role.ADMIN:
+			return queryset
+		visit_id = self.request.query_params.get('visit')
+		if visit_id:
+			return queryset.filter(visit_id=visit_id).filter(
+				visit__client=user
+			) | queryset.filter(visit_id=visit_id, visit__professional__user=user)
+		if self.request.query_params.get('mine') == '1':
+			return queryset.filter(author=user)
+		return queryset.filter(target=user, is_visible=True)
+
+
+class RatingReportView(APIView):
+	permission_classes = [IsAuthenticated]
+
+	def post(self, request, pk):
+		rating = get_object_or_404(
+			Rating.objects.select_related('visit'),
+			pk=pk,
+		)
+		if request.user not in (rating.visit.client, rating.visit.professional.user):
+			raise PermissionDenied('Solo los participantes del servicio pueden reportar esta valoración.')
+		serializer = RatingReportSerializer(data=request.data)
+		serializer.is_valid(raise_exception=True)
+		rating.is_reported = True
+		rating.report_reason = serializer.validated_data['reason']
+		rating.save(update_fields=['is_reported', 'report_reason'])
+		for admin in User.objects.filter(role=User.Role.ADMIN, is_active=True):
+			notify(admin, 'Valoración reportada', rating.report_reason, rating.visit)
+		return Response(RatingSerializer(rating).data)
+
+
+class AdminRatingListView(ListAPIView):
+	permission_classes = [IsAuthenticated, IsRoleAdmin]
+	serializer_class = AdminRatingSerializer
+	pagination_class = AdminPagination
+
+	def get_queryset(self):
+		queryset = Rating.objects.select_related('author', 'target', 'trade__category', 'visit')
+		reported = self.request.query_params.get('reported')
+		if reported in ('true', 'false'):
+			queryset = queryset.filter(is_reported=reported == 'true')
+		return queryset
+
+
+class AdminRatingVisibilityView(APIView):
+	permission_classes = [IsAuthenticated, IsRoleAdmin]
+
+	def post(self, request, pk, action):
+		if action not in ('hide', 'show'):
+			return Response({'detail': 'Acción no soportada.'}, status=status.HTTP_400_BAD_REQUEST)
+		rating = get_object_or_404(Rating, pk=pk)
+		rating.is_visible = action == 'show'
+		rating.save(update_fields=['is_visible'])
+		if rating.target.role == User.Role.PROFESSIONAL:
+			profile = get_object_or_404(ProfessionalProfile, user=rating.target)
+			scores = Rating.objects.filter(
+				target=rating.target,
+				trade__isnull=False,
+				is_visible=True,
+			).aggregate(
+				quality=Avg('quality'),
+				punctuality=Avg('punctuality'),
+				treatment=Avg('treatment'),
+			)
+			profile.rating_avg = sum(value or 0 for value in scores.values()) / 3
+			profile.save(update_fields=['rating_avg'])
+		AdminAuditLog.objects.create(
+			administrator=request.user,
+			action=f'rating_{action}',
+			reason=(
+				request.data.get('reason').strip()
+				if isinstance(request.data.get('reason'), str) and request.data.get('reason').strip()
+				else f'Valoración {action}.'
+			),
+			target_type='Rating',
+			target_id=rating.pk,
+		)
+		return Response(AdminRatingSerializer(rating).data)
 
 
 class ClaimListCreateView(ListCreateAPIView):
@@ -111,7 +209,10 @@ class ClaimActionView(APIView):
 	def post(self, request, pk, action):
 		claim = get_object_or_404(AfterSalesClaim.objects.select_related('visit__professional__user'), pk=pk)
 		if action == 'respond':
-			if request.user != claim.visit.professional.user or claim.status != AfterSalesClaim.Status.OPEN:
+			if request.user != claim.visit.professional.user or claim.status not in (
+				AfterSalesClaim.Status.OPEN,
+				AfterSalesClaim.Status.MEDIATED,
+			):
 				raise PermissionDenied('No puedes responder este reclamo.')
 			response = request.data.get('response', '').strip()
 			if not response:
@@ -136,6 +237,26 @@ class ClaimActionView(APIView):
 			claim.resolved_at = timezone.now()
 			claim.save(update_fields=['admin_resolution', 'status', 'resolved_at'])
 			AdminAuditLog.objects.create(administrator=request.user, action='resolve_claim', reason=resolution, target_type='AfterSalesClaim', target_id=claim.pk)
+			notify(claim.client, 'Reclamo resuelto', resolution)
+			notify(claim.visit.professional.user, 'Reclamo resuelto', resolution)
+		elif action == 'mediate':
+			if request.user.role != request.user.Role.ADMIN:
+				raise PermissionDenied('Solo un administrador puede mediar reclamos.')
+			message = request.data.get('message', '').strip()
+			if not message:
+				return Response({'detail': 'El mensaje de mediación es obligatorio.'}, status=status.HTTP_400_BAD_REQUEST)
+			claim.admin_message = message
+			claim.status = AfterSalesClaim.Status.MEDIATED
+			claim.save(update_fields=['admin_message', 'status'])
+			AdminAuditLog.objects.create(
+				administrator=request.user,
+				action='mediate_claim',
+				reason=message,
+				target_type='AfterSalesClaim',
+				target_id=claim.pk,
+			)
+			notify(claim.client, 'Mediación de reclamo', message)
+			notify(claim.visit.professional.user, 'Mediación de reclamo', message)
 		else:
 			return Response({'detail': 'Acción no soportada.'}, status=status.HTTP_400_BAD_REQUEST)
 		return Response(ClaimSerializer(claim).data)
@@ -149,6 +270,11 @@ class TicketListCreateView(ListCreateAPIView):
 		queryset = SupportTicket.objects.all() if self.request.user.role == self.request.user.Role.ADMIN else SupportTicket.objects.filter(user=self.request.user)
 		status_filter = self.request.query_params.get('status')
 		return queryset.filter(status=status_filter) if status_filter else queryset
+
+	def perform_create(self, serializer):
+		ticket = serializer.save()
+		for admin in User.objects.filter(role=User.Role.ADMIN, is_active=True):
+			notify(admin, 'Nuevo ticket de soporte', ticket.subject, ticket.visit)
 
 
 class TicketResolveView(APIView):
@@ -164,8 +290,64 @@ class TicketResolveView(APIView):
 		ticket.response = response
 		ticket.status = SupportTicket.Status.RESOLVED
 		ticket.save(update_fields=['response', 'status', 'updated_at'])
+		SupportTicketMessage.objects.create(ticket=ticket, sender=request.user, body=response)
 		AdminAuditLog.objects.create(administrator=request.user, action='resolve_ticket', reason=response, target_type='SupportTicket', target_id=ticket.pk)
 		notify(ticket.user, 'Ticket resuelto', response)
+		return Response(TicketSerializer(ticket).data)
+
+
+class TicketMessagesView(APIView):
+	permission_classes = [IsAuthenticated]
+
+	def get_ticket(self, request, pk):
+		ticket = get_object_or_404(SupportTicket.objects.select_related('user'), pk=pk)
+		if request.user.role != request.user.Role.ADMIN and ticket.user_id != request.user.pk:
+			raise PermissionDenied('No puedes acceder a este ticket.')
+		return ticket
+
+	def get(self, request, pk):
+		ticket = self.get_ticket(request, pk)
+		return Response(SupportTicketMessageSerializer(
+			ticket.messages.select_related('sender'),
+			many=True,
+		).data)
+
+	def post(self, request, pk):
+		ticket = self.get_ticket(request, pk)
+		serializer = SupportTicketMessageSerializer(data=request.data)
+		serializer.is_valid(raise_exception=True)
+		message = serializer.save(ticket=ticket, sender=request.user)
+		if request.user.role == request.user.Role.ADMIN:
+			notify(ticket.user, 'Nuevo mensaje de soporte', message.body, ticket.visit)
+		else:
+			ticket.status = SupportTicket.Status.OPEN
+			ticket.save(update_fields=['status', 'updated_at'])
+			for admin in User.objects.filter(role=request.user.Role.ADMIN, is_active=True):
+				notify(admin, 'Nuevo mensaje de soporte', message.body, ticket.visit)
+		return Response(
+			SupportTicketMessageSerializer(message).data,
+			status=status.HTTP_201_CREATED,
+		)
+
+
+class TicketStatusView(APIView):
+	permission_classes = [IsAuthenticated, IsRoleAdmin]
+
+	def patch(self, request, pk):
+		ticket = get_object_or_404(SupportTicket, pk=pk)
+		status_value = request.data.get('status')
+		if status_value not in (SupportTicket.Status.OPEN, SupportTicket.Status.IN_REVIEW):
+			return Response({'detail': 'El estado debe ser OPEN o IN_REVIEW.'}, status=status.HTTP_400_BAD_REQUEST)
+		ticket.status = status_value
+		ticket.save(update_fields=['status', 'updated_at'])
+		reason = request.data.get('reason')
+		AdminAuditLog.objects.create(
+			administrator=request.user,
+			action='ticket_status_change',
+			reason=reason.strip() if isinstance(reason, str) and reason.strip() else status_value,
+			target_type='SupportTicket',
+			target_id=ticket.pk,
+		)
 		return Response(TicketSerializer(ticket).data)
 
 
@@ -187,6 +369,14 @@ class NotificationReadView(APIView):
 		return Response(NotificationSerializer(notification).data)
 
 
+class NotificationReadAllView(APIView):
+	permission_classes = [IsAuthenticated]
+
+	def post(self, request):
+		updated = Notification.objects.filter(recipient=request.user, is_read=False).update(is_read=True)
+		return Response({'updated': updated})
+
+
 class ProfessionalContentListView(ListAPIView):
 	permission_classes = [IsAuthenticated]
 	serializer_class = ContentSerializer
@@ -198,15 +388,147 @@ class ProfessionalContentListView(ListAPIView):
 		return super().get(request, *args, **kwargs)
 
 
-class ContentProgressCreateView(CreateAPIView):
+class ContentProgressCreateView(APIView):
 	permission_classes = [IsAuthenticated]
-	serializer_class = ContentProgressSerializer
 
-	def perform_create(self, serializer):
-		from rest_framework.exceptions import PermissionDenied
+	def get_professional(self, request):
 		if self.request.user.role != self.request.user.Role.PROFESSIONAL:
 			raise PermissionDenied('Solo los profesionales pueden registrar progreso.')
-		professional = get_object_or_404(ProfessionalProfile, user=self.request.user)
-		serializer.save(professional=professional)
+		return get_object_or_404(ProfessionalProfile, user=request.user)
+
+	def get(self, request):
+		professional = self.get_professional(request)
+		return Response(ContentProgressSerializer(
+			professional.content_progress.select_related('content'),
+			many=True,
+		).data)
+
+	def post(self, request):
+		professional = self.get_professional(request)
+		serializer = ContentProgressSerializer(data=request.data)
+		serializer.is_valid(raise_exception=True)
+		progress = serializer.save(professional=professional)
+		return Response(ContentProgressSerializer(progress).data, status=status.HTTP_201_CREATED)
+
+
+class AdminContentListCreateView(APIView):
+	permission_classes = [IsAuthenticated, IsRoleAdmin]
+
+	def get(self, request):
+		return Response(ContentSerializer(
+			ProfessionalContent.objects.all().order_by('module', 'order'),
+			many=True,
+		).data)
+
+	def post(self, request):
+		serializer = AdminContentSerializer(data=request.data)
+		serializer.is_valid(raise_exception=True)
+		content = serializer.save()
+		AdminAuditLog.objects.create(
+			administrator=request.user,
+			action='create_professional_content',
+			reason=content.title,
+			target_type='ProfessionalContent',
+			target_id=content.pk,
+		)
+		return Response(AdminContentSerializer(content).data, status=status.HTTP_201_CREATED)
+
+
+class AdminContentDetailView(APIView):
+	permission_classes = [IsAuthenticated, IsRoleAdmin]
+
+	def patch(self, request, pk):
+		content = get_object_or_404(ProfessionalContent, pk=pk)
+		serializer = AdminContentSerializer(content, data=request.data, partial=True)
+		serializer.is_valid(raise_exception=True)
+		content = serializer.save()
+		AdminAuditLog.objects.create(
+			administrator=request.user,
+			action='update_professional_content',
+			reason=content.title,
+			target_type='ProfessionalContent',
+			target_id=content.pk,
+		)
+		return Response(AdminContentSerializer(content).data)
+
+	def delete(self, request, pk):
+		content = get_object_or_404(ProfessionalContent, pk=pk)
+		content.is_visible = False
+		content.save(update_fields=['is_visible'])
+		AdminAuditLog.objects.create(
+			administrator=request.user,
+			action='hide_professional_content',
+			reason=content.title,
+			target_type='ProfessionalContent',
+			target_id=content.pk,
+		)
+		return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class AdminStatsView(APIView):
+	permission_classes = [IsAuthenticated, IsRoleAdmin]
+
+	def get(self, request):
+		from django.db.models import Count
+		from apps.authentication.models import User
+		return Response({
+			'users': User.objects.count(),
+			'professionals': ProfessionalProfile.objects.count(),
+			'verified_professionals': ProfessionalProfile.objects.filter(
+				verification_status=ProfessionalProfile.VerificationStatus.APPROVED,
+			).count(),
+			'requests_by_status': {
+				row['status']: row['count']
+				for row in VisitRequest.objects.values('status').annotate(count=Count('id'))
+			},
+			'claims_by_status': {
+				row['status']: row['count']
+				for row in AfterSalesClaim.objects.values('status').annotate(count=Count('id'))
+			},
+		})
+
+
+class AdminAuditLogView(ListAPIView):
+	permission_classes = [IsAuthenticated, IsRoleAdmin]
+	pagination_class = AdminPagination
+
+	def get_queryset(self):
+		queryset = AdminAuditLog.objects.select_related('administrator')
+		user_id = self.request.query_params.get('user')
+		action = self.request.query_params.get('action')
+		date_from = self.request.query_params.get('from')
+		date_to = self.request.query_params.get('to')
+		if user_id:
+			try:
+				user_id = int(user_id)
+			except (TypeError, ValueError):
+				raise ValidationError({'user': 'Debe ser un id numérico.'})
+			queryset = queryset.filter(target_type='User', target_id=user_id)
+		if action:
+			queryset = queryset.filter(action=action)
+		if date_from:
+			parsed_from = parse_date(date_from)
+			if parsed_from is None:
+				raise ValidationError({'from': 'Usa una fecha con formato AAAA-MM-DD.'})
+			queryset = queryset.filter(created_at__date__gte=parsed_from)
+		if date_to:
+			parsed_to = parse_date(date_to)
+			if parsed_to is None:
+				raise ValidationError({'to': 'Usa una fecha con formato AAAA-MM-DD.'})
+			queryset = queryset.filter(created_at__date__lte=parsed_to)
+		return queryset
+
+	def list(self, request, *args, **kwargs):
+		page = self.paginate_queryset(self.get_queryset())
+		data = [{
+			'id': entry.pk,
+			'administrator': entry.administrator_id,
+			'action': entry.action,
+			'reason': entry.reason,
+			'target_type': entry.target_type,
+			'target_id': entry.target_id,
+			'created_at': entry.created_at,
+		} for entry in page]
+		return self.get_paginated_response(data)
 
 # Create your views here.

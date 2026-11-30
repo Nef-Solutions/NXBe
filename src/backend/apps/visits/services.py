@@ -19,5 +19,11 @@ def expire_pending_requests(now=None):
             message='La solicitud superó el plazo de respuesta. Puedes solicitar otra visita.',
             related_visit=visit,
         )
+        Notification.objects.create(
+            recipient=visit.professional.user,
+            title='Solicitud vencida',
+            message=f'La solicitud #{visit.pk} venció sin respuesta.',
+            related_visit=visit,
+        )
         expired_count += 1
     return expired_count

@@ -1,4 +1,4 @@
-from django.db.models import BooleanField, Q
+from django.db.models import BooleanField, F, Q
 from django.db import connection
 from django.db.models.expressions import RawSQL
 from rest_framework.exceptions import ValidationError
@@ -16,6 +16,7 @@ class ProfessionalSearchService:
         latitude: str = None,
         longitude: str = None,
         radius: str = None,
+        search_names: bool = True,
     ):
         """
         Reglas de negocio (Épica 002):
@@ -29,20 +30,32 @@ class ProfessionalSearchService:
             verification_status=ProfessionalProfile.VerificationStatus.APPROVED,
             user__account_status=User.AccountStatus.ACTIVE,
             subscription_expires_at__gt=timezone.now(),
+            is_available=True,
         ).select_related('user')
 
         # Regla 2: Filtrado por Zona del Hogar
         if zone_id:
-            qs = qs.filter(specialties__category__home_zones__id=zone_id)
+            qs = qs.filter(
+                trades__is_active=True,
+                trades__category__is_active=True,
+                trades__category__home_zones__id=zone_id,
+            )
 
         # Regla 3: Filtrado por Oficio / Categoría
-        active_trade = Q(trades__is_active=True) | Q(trades__isnull=True)
-
         if category_id:
-            qs = qs.filter(specialties__category__id=category_id).filter(active_trade)
+            qs = qs.filter(
+                trades__category_id=category_id,
+                trades__category__is_active=True,
+                trades__is_active=True,
+            )
 
         if specialty_id:
-            qs = qs.filter(specialties__id=specialty_id).filter(active_trade)
+            qs = qs.filter(
+                specialties__id=specialty_id,
+                specialties__category__is_active=True,
+                trades__category_id=F('specialties__category_id'),
+                trades__is_active=True,
+            )
 
         if commune:
             qs = qs.filter(coverage_communes__contains=[commune])
@@ -80,12 +93,20 @@ class ProfessionalSearchService:
         if keyword:
             term = keyword.strip()
             if term:
-                qs = qs.filter(
-                    Q(user__first_name__icontains=term) |
-                    Q(user__last_name__icontains=term) |
-                    Q(specialties__name__icontains=term) |
-                    Q(specialties__category__name__icontains=term) |
-                    Q(specialties__category__keywords__icontains=term)
+                search = (
+                    Q(
+                        specialties__name__icontains=term,
+                        specialties__category__is_active=True,
+                        trades__category_id=F('specialties__category_id'),
+                    ) |
+                    Q(trades__category__name__icontains=term) |
+                    Q(trades__category__keywords__icontains=term)
                 )
+                if search_names:
+                    search |= Q(user__first_name__icontains=term) | Q(user__last_name__icontains=term)
+                qs = qs.filter(search, trades__is_active=True, trades__category__is_active=True)
 
-        return qs.filter(active_trade).distinct()
+        return qs.filter(
+            trades__is_active=True,
+            trades__category__is_active=True,
+        ).distinct()
