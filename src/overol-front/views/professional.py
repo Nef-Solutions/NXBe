@@ -406,6 +406,7 @@ def professional_coverage(user):
                 st.error(f"No se pudo guardar tu disponibilidad en el servidor. {error}")
                 return
 
+            st.cache_data.clear()  # el perfil público cacheado debe mostrar el horario nuevo
             flash("Cobertura, días, horario y tarifa actualizados. Ya se reflejan en tu perfil.")
             st.rerun()
 

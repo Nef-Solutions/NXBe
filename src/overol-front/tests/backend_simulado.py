@@ -220,6 +220,7 @@ class BackendSimulado:
         user = self.users.get(self.access.get(token)) if token else None
         if user and user["account_status"] == "DEACTIVATED":
             user = None  # JWTAuthentication rechaza un usuario con is_active=False
+        self._viewer = user  # quien mira el catálogo (None: visitante sin token)
         body = json or kwargs.get("data") or {}
         self._files = kwargs.get("files")  # multipart: {campo: (nombre, bytes, tipo)}
         path = parts.path
@@ -1341,8 +1342,15 @@ class BackendSimulado:
         return Respuesta(200, [{"id": sid, "name": name, "category_id": c}
                                for sid, (name, c) in self.specialties.items() if not cid or str(c) == cid])
 
+    def _can_see_profile(self, user):
+        """Como catalog/serializers._can_see_profile: nombre, foto, cobertura y horario solo
+        para clientes y administradores con sesión y para el propio profesional."""
+        viewer = getattr(self, "_viewer", None)
+        return bool(viewer) and (viewer["role"] in ("CLIENT", "ADMIN") or viewer["id"] == user["id"])
+
     def _serialize(self, user, detail=False):
         pro = user["professional"]
+        visible = self._can_see_profile(user)
         trades = [{
             "id": t["id"], "category_id": t["category_id"], "category": CATEGORIES[t["category_id"]][0],
             "years_experience": t["years_experience"], "description": "",
@@ -1351,20 +1359,23 @@ class BackendSimulado:
                             if c == t["category_id"] and name in t["specialties"]],
         } for t in pro["trades"] if t.get("is_active", True)]
         data = {
-            "id": pro["id"], "name": f"{user['first_name']} {user['last_name']}",
-            "first_name": user["first_name"], "last_name": user["last_name"],
+            "id": pro["id"], "name": f"{user['first_name']} {user['last_name']}" if visible else None,
+            "first_name": user["first_name"] if visible else None,
+            "last_name": user["last_name"] if visible else None,
             "specialties": [s["name"] for t in trades for s in t["specialties"]],
             "categories": [t["category"] for t in trades], "visit_fee": f"{pro['visit_fee']}",
             "rating_avg": f"{pro['rating_avg']:.2f}", "verification_status": pro["verification_status"],
-            "trades": trades, "profile_photo": self._abs(user.get("profile_photo")),
+            "trades": trades, "profile_photo": self._abs(user.get("profile_photo")) if visible else None,
             "commune": None, "bio": pro["bio"],
             "certifications": [
                 {"trade_id": t["id"], "category": t["category"], "url": t["certification"], "verified": False}
                 for t in trades if t["certification"]
             ],
             "work_photos": [self._photo_data(f) for f in pro.get("work_photos", [])],
-            "coverage": pro["coverage_communes"], "work_days": pro["work_days"],
-            "work_start": pro["work_start"], "work_end": pro["work_end"], "rut": None, "address": None,
+            "coverage": pro["coverage_communes"] if visible else [],
+            "work_days": pro["work_days"] if visible else [],
+            "work_start": pro["work_start"] if visible else None,
+            "work_end": pro["work_end"] if visible else None, "rut": None, "address": None,
         }
         if detail:
             data["opinions"] = pro["opinions"]

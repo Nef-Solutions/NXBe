@@ -238,7 +238,12 @@ def format_professional_card(professional, anonymous=False):
     coverage = [
         x.strip() for x in professional["coverage"].split(",") if x.strip()
     ]
-    coverage_text = escape(", ".join(coverage)) if coverage else "Sin cobertura definida"
+    if coverage:
+        coverage_text = escape(", ".join(coverage))
+    elif anonymous:
+        coverage_text = "Visible al iniciar sesión"  # el backend no la entrega a visitantes
+    else:
+        coverage_text = "Sin cobertura definida"
 
     if total:
         rating_html = (
