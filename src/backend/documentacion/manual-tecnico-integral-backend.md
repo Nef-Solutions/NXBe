@@ -135,7 +135,7 @@ con `python-dotenv`.
 | `S3_MEDIA_BUCKET`, `S3_MEDIA_PUBLIC_URL` | Bucket público de fotos/certificaciones y su URL pública. | No definidas. |
 | `S3_PRIVATE_BUCKET` | Bucket privado de cédulas (se leen solo vía API). | No definida: `PRIVATE_MEDIA_ROOT`. |
 | `CSRF_TRUSTED_ORIGINS`, `CORS_ALLOWED_ORIGINS` | Orígenes https permitidos. Con `DEBUG=True` y sin lista, CORS acepta todo. | Vacías. |
-| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `DEFAULT_FROM_EMAIL` | Correo SMTP cuando `EMAIL_BACKEND` es el de SMTP. | Valores de Django. |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_TIMEOUT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `DEFAULT_FROM_EMAIL` | Correo SMTP cuando `EMAIL_BACKEND` es el de SMTP. `EMAIL_TIMEOUT` limita el intento de conexión en segundos. | Timeout: 10 segundos por defecto. |
 
 Con `DEBUG=False` se activan `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` y
 `SECURE_PROXY_SSL_HEADER`. En Render, `RENDER_EXTERNAL_HOSTNAME` se agrega solo a

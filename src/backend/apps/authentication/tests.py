@@ -9,6 +9,7 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import FileSystemStorage
 from django.core import mail
 from django.core.cache import cache
+from django.core.mail.backends.smtp import EmailBackend
 from django.db.migrations.writer import MigrationWriter
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
@@ -63,6 +64,15 @@ class PrivateVerificationStorageTests(SimpleTestCase):
             )
             with storage.open(legacy_name, 'rb') as legacy_file:
                 self.assertEqual(legacy_file.read(), plaintext)
+
+
+class EmailTimeoutSettingsTests(SimpleTestCase):
+
+    def test_smtp_connection_timeout_is_below_gunicorn_worker_timeout(self):
+        timeout = EmailBackend().timeout
+
+        self.assertIsNotNone(timeout)
+        self.assertLess(timeout, 30)
 
 
 class UserSecurityAndBusinessRulesTestCase(TestCase):
