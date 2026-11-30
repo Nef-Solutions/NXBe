@@ -1,7 +1,7 @@
 """Login contra el backend (401, bloqueo 429 con retry_after, sin contador local) y sesión
-persistente: la cookie lleva solo un identificador aleatorio, el token de renovación vive en
-la memoria del servidor, se restaura al recargar, rota, se borra al cerrar sesión y se pierde
-si el servidor se reinicia. Modo demo vs producción (OVEROL_MODO_DEMO) y cookie Secure
+persistente: la cookie lleva un identificador aleatorio y el token de renovación cifrado; la
+sesión se restaura al recargar (con o sin «Mantener sesión»), sobrevive a reiniciar el servidor,
+rota, vence a los 7 días y se borra al cerrar sesión. Modo demo vs producción (OVEROL_MODO_DEMO) y cookie Secure
 (OVEROL_COOKIE_SECURE)."""
 
 import os
@@ -89,7 +89,17 @@ check(not at.session_state["authenticated"] and not calls("GET", "/auth/me/"), "
 backend.by_email(victim)["locked_until"] = 0
 backend.by_email(victim)["failed"] = 0
 
-# ---------- Login con «Mantener sesión»: cookie solo con un identificador ----------
+# ---------- Login con «Mantener sesión»: cookie con identificador + sobre cifrado ----------
+import re  # noqa: E402
+
+COOKIE_VALUE = re.compile(r"overol_session=([A-Za-z0-9_.=-]+);")
+
+
+def cookie_value(script):
+    found = COOKIE_VALUE.findall(script)
+    return found[-1] if found else None
+
+
 cookie_html.clear()
 before = stored()
 at = login(login_page(), CLIENTE, PASSWORD)
@@ -104,9 +114,12 @@ check(token and len(token) >= 40 and "acc-" not in token and "ref-" not in token
 check(len(new_entries) == 1 and list(new_entries.values())[0]["refresh"] == refresh and token not in stored(),
       "el token de renovación vive en la memoria del servidor (indexado por el hash del identificador)")
 script = " ".join(cookie_html)
-check(f"overol_session={token}" in script and "SameSite=Lax" in script and refresh not in script
-      and CLIENTE not in script and "acc-" not in script,
-      "la cookie lleva solo el identificador, con SameSite y sin tokens ni datos personales")
+cookie = cookie_value(script)
+check(cookie and cookie.startswith(token + ".") and "SameSite=Lax" in script and refresh not in script
+      and CLIENTE not in script and "acc-" not in script and "max-age=" in script,
+      "la cookie lleva el identificador y el token CIFRADO (no legible), con SameSite y 7 días de duración")
+check(session._open(cookie.split(".", 1)[1])["refresh"] == refresh,
+      "el sobre de la cookie se descifra con la clave del servidor")
 check("location.protocol === 'https:'" in script and "const s = '; Secure';" not in script,
       "sin OVEROL_COOKIE_SECURE: Secure solo si la página carga por https (en local funciona por http)")
 
@@ -121,41 +134,86 @@ check(at_secure.session_state["authenticated"] and "const s = '; Secure';" in sc
 os.environ.pop("OVEROL_COOKIE_SECURE", None)
 
 # ---------- Recargar la página: la sesión se restaura ----------
-at = reload_page(token)
+cookie_html.clear()
+at = reload_page(cookie)
 rotated = stored()[session._hash(token)]["refresh"]
 check(not at.exception and at.session_state["authenticated"] and at.session_state["me"]["email"] == CLIENTE
       and "side_client_navigation_btn_0" in [b.key for b in at.button],
       "al recargar con la cookie, entra sin pedir la contraseña")
 check(rotated != refresh and refresh in backend.blacklist,
       "el backend rotó el token de renovación y el nuevo quedó guardado en memoria")
+cookie = cookie_value(" ".join(cookie_html))
+check(cookie and session._open(cookie.split(".", 1)[1])["refresh"] == rotated,
+      "tras la rotación, la cookie se reescribe con el token nuevo")
 
-# ---------- Identificador desconocido o servidor reiniciado ----------
+# ---------- Varias recargas seguidas: la sesión sigue ----------
+for _ in range(3):
+    cookie_html.clear()
+    at = reload_page(cookie)
+    cookie = cookie_value(" ".join(cookie_html)) or cookie
+check(not at.exception and at.session_state["authenticated"], "recargar varias veces no cierra la sesión")
+
+# ---------- El servidor de Streamlit se reinicia: la cookie cifrada basta ----------
+session._store.clear()  # la memoria se pierde (Streamlit Cloud duerme o vuelve a publicar la app)
+cookie_html.clear()
+at = reload_page(cookie)
+check(not at.exception and at.session_state["authenticated"] and at.session_state["me"]["email"] == CLIENTE,
+      "si el servidor se reinicia, la sesión se recupera desde la cookie cifrada")
+cookie = cookie_value(" ".join(cookie_html)) or cookie
+
+# ---------- Cookies inválidas ----------
 cookie_html.clear()
 at = reload_page("x" * 43)
 check(not at.exception and not at.session_state["authenticated"] and "max-age=0" in " ".join(cookie_html),
       "un identificador desconocido no abre sesión y borra la cookie")
-session._store.clear()  # el servidor de Streamlit se reinicia: la memoria se pierde
-at = reload_page(token)
-check(not at.exception and not at.session_state["authenticated"],
-      "si el servidor se reinicia, la cookie ya no sirve: hay que ingresar de nuevo")
+session_id, envelope = cookie.split(".", 1)
+tampered = session_id + "." + envelope[:-6] + ("A" if envelope[-6] != "A" else "B") + envelope[-5:]
+session._store.clear()
+at = reload_page(tampered)
+check(not at.exception and not at.session_state["authenticated"], "un sobre alterado no abre sesión")
 
-# ---------- Sin «Mantener sesión» ----------
+# ---------- La sesión vence a los 7 días ----------
+vencido = "y" * 43 + "." + session._seal(rotated, 1, True)
+at = reload_page(vencido)
+check(not at.exception and not at.session_state["authenticated"], "un sobre vencido no abre sesión")
+
+# ---------- Sin «Mantener sesión»: recargar tampoco la cierra ----------
 cookie_html.clear()
-before = stored()
 at = login(login_page(), CLIENTE, PASSWORD, remember=False)
-check(at.session_state["authenticated"] and "session_token" not in at.session_state and stored() == before
-      and "max-age=0" in " ".join(cookie_html), "sin «Mantener sesión»: no guarda nada en el servidor y borra la cookie")
+script = " ".join(cookie_html)
+cookie = cookie_value(script)
+check(at.session_state["authenticated"] and cookie and "max-age" not in script,
+      "sin «Mantener sesión»: cookie del navegador (sin max-age), se borra al cerrarlo")
+cookie_html.clear()
+at = reload_page(cookie)
+check(not at.exception and at.session_state["authenticated"] and "max-age" not in " ".join(cookie_html),
+      "sin «Mantener sesión»: recargar la página no cierra la sesión")
+
+# ---------- Otra pestaña ya rotó el token: se usa el de la memoria ----------
+at = login(login_page(), CLIENTE, PASSWORD)
+token = at.session_state["session_token"]
+other_tab = reload_page(cookie_value(" ".join(cookie_html)))  # rota y deja el nuevo en memoria
+backend.expire_access()
+at.session_state["_me_loaded_at"] = 0
+at.run()
+check(not at.exception and at.session_state["authenticated"],
+      "dos pestañas: si la otra rotó el token, esta lo toma de la memoria y sigue")
 
 # ---------- Cerrar sesión ----------
+cookie_html.clear()
 at = login(login_page(), CLIENTE, PASSWORD)
 token = at.session_state["session_token"]
 refresh = at.session_state["api_refresh"]
+cookie = cookie_value(" ".join(cookie_html))
 cookie_html.clear()
 at.button(key="logout_button").click().run()
 check(session._hash(token) not in stored() and refresh in backend.blacklist and "max-age=0" in " ".join(cookie_html),
       "cerrar sesión borra la memoria del servidor, anula el token en el backend y la cookie")
-at = reload_page(token)
+at = reload_page(cookie)
 check(not at.session_state["authenticated"], "después de cerrar sesión, la cookie vieja no abre sesión")
+session._store.clear()
+at = reload_page(cookie)
+check(not at.session_state["authenticated"], "ni siquiera tras reiniciar el servidor (el backend anuló el token)")
 
 # ---------- El acceso vence durante la sesión: se renueva solo ----------
 at = login(login_page(), CLIENTE, PASSWORD)

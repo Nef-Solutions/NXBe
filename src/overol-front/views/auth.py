@@ -138,7 +138,7 @@ def login_screen():
             )
 
             remember = st.checkbox(
-                "Mantener mi sesión iniciada por 7 días en este dispositivo",
+                "Mantener mi sesión iniciada por 7 días aunque cierre el navegador",
                 value=True,
                 key="login_remember",
             )

@@ -181,11 +181,23 @@ def refresh():
     try:
         data = _send("POST", "auth/token/refresh/", {"refresh": refresh_token})
     except ApiError as error:
-        # 400/401: el token de renovación venció o es inválido
-        if error.status in (400, 401):
+        if error.status not in (400, 401):
+            raise
+        # 400/401: el token venció o fue anulado. Si otra pestaña con la misma sesión ya lo
+        # rotó, la memoria del servidor tiene el nuevo: se reintenta una vez con ese
+        from core.session import get_session_refresh
+
+        newer = get_session_refresh(st.session_state.get("session_token"))
+        if not newer or newer == refresh_token:
             clear_tokens()
             return False
-        raise
+        try:
+            data = _send("POST", "auth/token/refresh/", {"refresh": newer})
+        except ApiError as retry_error:
+            if retry_error.status in (400, 401):
+                clear_tokens()
+                return False
+            raise
 
     st.session_state[ACCESS_KEY] = data["access"]
 
