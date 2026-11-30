@@ -46,6 +46,7 @@ from .serializers import (
     PasswordChangeSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
+    ProfilePhotoSerializer,
     ProfileSerializer,
     PendingVerificationSerializer,
     RegistrationSerializer,
@@ -351,6 +352,48 @@ class MeView(APIView):
 				setattr(profile, key, value)
 			profile.save()
 		return Response(serializer.data)
+
+
+def _profile_photo_payload(request, user):
+	photo = user.profile_photo
+	return {'profile_photo': request.build_absolute_uri(photo.url) if photo else None}
+
+
+class ProfilePhotoView(APIView):
+	"""Foto personal del usuario autenticado (cliente o profesional).
+
+	GET    devuelve la URL actual (o null).
+	PUT    multipart con el campo «photo» (JPG o PNG, hasta 5 MB): sube o reemplaza la foto.
+	DELETE quita la foto.
+	"""
+	permission_classes = [IsAuthenticated]
+	parser_classes = [MultiPartParser, FormParser]
+
+	def get(self, request):
+		return Response(_profile_photo_payload(request, request.user))
+
+	def put(self, request):
+		serializer = ProfilePhotoSerializer(data=request.data)
+		serializer.is_valid(raise_exception=True)
+		user = request.user
+		previous = user.profile_photo.name if user.profile_photo else ''
+		user.profile_photo = serializer.validated_data['photo']
+		user.save(update_fields=['profile_photo'])
+		if previous and previous != user.profile_photo.name:
+			user.profile_photo.storage.delete(previous)
+		return Response(_profile_photo_payload(request, user))
+
+	post = put
+
+	def delete(self, request):
+		user = request.user
+		if user.profile_photo:
+			name = user.profile_photo.name
+			storage = user.profile_photo.storage
+			user.profile_photo = ''
+			user.save(update_fields=['profile_photo'])
+			storage.delete(name)
+		return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class ChangePasswordView(APIView):

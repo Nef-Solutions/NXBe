@@ -19,7 +19,7 @@ import streamlit as st
 
 from core.constants import DIAS_SEMANA, FEE_NOTE, ROLES
 from core import api_client, catalog_api, requests_api
-from ui.components import AVATAR_ANONIMO, _html, initials, stars
+from ui.components import _html, avatar_content, stars
 
 
 
@@ -55,8 +55,8 @@ def profile_header(professional, anonymous=False):
     coverage = _split(professional["coverage"])
 
     name = f'Profesional #{professional["id"]}' if anonymous else professional["name"]
-    # HTML ya seguro: el SVG fijo tal cual; las iniciales (vienen del nombre) se escapan
-    avatar = AVATAR_ANONIMO if anonymous else escape(initials(professional["name"]))
+    # HTML ya seguro: foto personal, iniciales escapadas o el ícono anónimo
+    avatar = avatar_content(professional["name"], professional.get("profile_photo"), anonymous)
 
     headline = " · ".join(t["trade"] for t in trades[:3])
     if len(trades) > 3:
@@ -196,24 +196,31 @@ def profile_sections(professional, owner=False):
         )
 
     # ---------- Certificaciones ----------
+    # El backend entrega la lista completa en «certifications»; si viniera vacía (versión
+    # anterior del backend) se usan las de cada oficio
+    cert_list = professional.get("certifications") or [
+        {"trade": t["trade"], "url": t.get("certification_url"), "verified": None}
+        for t in trades if t.get("certification_url")
+    ]
     certs = ""
-    for trade in trades:
-        url = trade.get("certification_url")
-        if url:
-            kind = "PDF" if url.lower().split("?")[0].endswith(".pdf") else "Imagen"
-            certs += (
-                '<div class="cert-item">'
-                f'<div><div class="exp-title">Certificación de {escape(trade["trade"])}</div>'
-                f'<div class="exp-sub">{kind} adjunta por el profesional</div></div>'
-                f'<a class="cert-link" href="{escape(url, quote=True)}" target="_blank" rel="noopener">Ver certificación</a>'
-                "</div>"
-            )
+    for cert in cert_list:
+        url = cert["url"]
+        kind = "PDF" if url.lower().split("?")[0].endswith(".pdf") else "Imagen"
+        title = f'Certificación de {escape(cert["trade"])}' if cert["trade"] else "Certificación general"
+        state = " · revisada por Overol" if cert.get("verified") else ""
+        certs += (
+            '<div class="cert-item">'
+            f'<div><div class="exp-title">{title}</div>'
+            f'<div class="exp-sub">{kind} adjunta por el profesional{state}</div></div>'
+            f'<a class="cert-link" href="{escape(url, quote=True)}" target="_blank" rel="noopener">Ver certificación</a>'
+            "</div>"
+        )
     if certs:
         _section("Certificaciones", "", certs)
     elif owner:
         _section(
             "Certificaciones", "",
-            '<p class="muted">Aún no registras certificaciones.</p>',
+            '<p class="muted">Aún no registras certificaciones. Súbelas en «Mi perfil → Oficios».</p>',
         )
 
     # ---------- Disponibilidad ----------
@@ -243,7 +250,7 @@ def profile_sections(professional, owner=False):
         f'<div class="chips">{_chips(coverage, "chip-trade") if coverage else "<span class=muted>Sin cobertura definida</span>"}</div>'
         '<div class="plabel">Tarifa de visita</div>'
         f'<div><b>{escape(professional["visit_fee"] or "Por definir")}</b></div>'
-        f'<div class="muted">{escape(FEE_NOTE)}</div>',
+        f'<div class="fee-note">{escape(FEE_NOTE)}</div>',
     )
 
 
@@ -312,7 +319,7 @@ def profile_user_header(user):
             <div class="profile-card">
                 <div class="profile-cover"></div>
                 <div class="profile-body">
-                    <div class="profile-avatar">{escape(initials(user["name"]))}</div>
+                    <div class="profile-avatar">{avatar_content(user["name"], user.get("profile_photo"))}</div>
                     <h1>{escape(user["name"])}</h1>
                     <div class="profile-headline">{role} en Overol</div>
                     <div class="profile-meta">{place}</div>

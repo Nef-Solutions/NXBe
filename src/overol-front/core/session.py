@@ -122,6 +122,7 @@ def user_from_me(me):
         "bio": me.get("bio") or "",
         "headline": me.get("headline") or "",
         "visit_fee": me.get("visit_fee"),
+        "profile_photo": api_client.media_url(me.get("profile_photo")),
         "verification_status": me.get("verification_status"),
         "professional_profile_id": me.get("professional_profile_id"),
     }

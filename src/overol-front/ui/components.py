@@ -200,6 +200,19 @@ def initials(name):
     return "".join(letters).upper() or "?"
 
 
+def avatar_content(name, photo_url="", anonymous=False):
+    """Contenido HTML seguro del círculo de avatar: la foto personal si existe; si no, las
+    iniciales (o el ícono anónimo)."""
+    if anonymous:
+        return AVATAR_ANONIMO
+    if photo_url:
+        return (
+            f'<img class="avatar-photo" src="{escape(photo_url, quote=True)}" '
+            f'alt="Foto de {escape(name or "perfil", quote=True)}" loading="lazy">'
+        )
+    return escape(initials(name))
+
+
 def format_professional_card(professional, anonymous=False):
     """
     Tarjeta resumen del profesional (lista de resultados), con mini portada.

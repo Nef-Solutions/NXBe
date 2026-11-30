@@ -1,6 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.utils import timezone
 from .validators import sanitize_person_name, validate_rut_chileno
 from .storage import private_verification_storage
@@ -117,7 +118,15 @@ class ProfessionalProfile(models.Model):
         choices=VerificationStatus.choices,
         default=VerificationStatus.PENDING
     )
-    visit_fee = models.DecimalField('Tarifa de visita ($CLP)', max_digits=10, decimal_places=0, default=0)
+    MAX_VISIT_FEE = 1_000_000
+    visit_fee = models.DecimalField(
+        'Tarifa de visita ($CLP)',
+        max_digits=10,
+        decimal_places=0,
+        default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(MAX_VISIT_FEE)],
+        help_text='Monto en pesos chilenos que el cliente paga directamente al profesional, fuera de Overol.',
+    )
     subscription_expires_at = models.DateTimeField('Suscripción vigente hasta', null=True, blank=True)
     rating_avg = models.DecimalField('Calificación promedio', max_digits=3, decimal_places=2, default=0.0)
     bio = models.CharField(max_length=500, blank=True)

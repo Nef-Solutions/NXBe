@@ -16,7 +16,7 @@ from core.constants import (
 from core.oficios import GRUPOS_OFICIOS
 from core.security import validate_password_strength, validate_phone
 from core.session import end_session, load_user
-from ui.components import SIDE_SECTIONS_SLOT, flash, section, security_note
+from ui.components import SIDE_SECTIONS_SLOT, avatar_content, flash, section, security_note
 from ui.profile import (
     profile_header,
     profile_reviews,
@@ -62,6 +62,85 @@ def _professional_fields(user, prefix):
         key=f"{prefix}_bio",
     )
     return {"contact_preference": preference, "headline": headline, "bio": bio}
+
+
+# Foto personal: JPG o PNG de hasta 5 MB (el backend también valida el contenido real)
+PHOTO_SIGNATURES = {".png": b"\x89PNG", ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff"}
+MAX_PHOTO_MB = 5
+
+
+def photo_problem(upload):
+    """Revisa extensión, tamaño y firma de una foto antes de enviarla. None si está bien."""
+    name = upload.name
+    ext = ("." + name.rsplit(".", 1)[-1].lower()) if "." in name else ""
+    data = upload.getvalue()
+    if ext not in PHOTO_SIGNATURES:
+        return f"«{name}»: la foto debe ser JPG o PNG."
+    if not data:
+        return f"«{name}» está vacío."
+    if len(data) > MAX_PHOTO_MB * 1024 * 1024:
+        return f"«{name}» supera {MAX_PHOTO_MB} MB."
+    if not data.startswith(PHOTO_SIGNATURES[ext]):
+        return f"«{name}» no parece una imagen {ext[1:].upper()} válida."
+    return None
+
+
+def _delete_profile_photo():
+    """Callback de «Sí, quitar» (corre antes de redibujar)."""
+    try:
+        api_client.delete_profile_photo()
+        load_user()
+    except api_client.ApiError as error:
+        flash(f"No se pudo quitar tu foto. {error}", "error")
+        return
+    st.cache_data.clear()
+    flash("Foto de perfil eliminada.")
+
+
+def profile_photo_manager(user):
+    """Foto personal del cliente o del profesional (PUT/DELETE /api/auth/me/photo/)."""
+    st.markdown("#### Foto de perfil")
+    preview, controls = st.columns([1, 3], vertical_alignment="center")
+    preview.markdown(
+        f'<div class="photo-preview">{avatar_content(user["name"], user.get("profile_photo"))}</div>',
+        unsafe_allow_html=True,
+    )
+    with controls:
+        if user["role"] == "profesional":
+            st.caption("Los clientes verán tu foto en tu perfil público y en tus solicitudes. JPG o PNG, hasta 5 MB.")
+        else:
+            st.caption("El profesional verá tu foto en las solicitudes que le envíes. JPG o PNG, hasta 5 MB.")
+        upload = st.file_uploader(
+            "Cambiar foto" if user.get("profile_photo") else "Subir foto",
+            type=["jpg", "jpeg", "png"],
+            key=f"profile_photo_file_{st.session_state.get('_profile_photo_gen', 0)}",
+            max_upload_size=MAX_PHOTO_MB,
+        )
+        b1, b2 = st.columns(2)
+        if b1.button("Guardar foto", type="primary", key="profile_photo_save",
+                     icon=":material/upload:", use_container_width=True):
+            if upload is None:
+                st.warning("Elige una foto.")
+            elif problem := photo_problem(upload):
+                st.error(problem)
+            else:
+                try:
+                    api_client.upload_profile_photo(
+                        (upload.name, upload.getvalue(), upload.type or "application/octet-stream")
+                    )
+                    load_user()
+                except api_client.ApiError as error:
+                    st.error(f"No se pudo subir tu foto. {error}")
+                else:
+                    st.session_state["_profile_photo_gen"] = st.session_state.get("_profile_photo_gen", 0) + 1
+                    st.cache_data.clear()
+                    flash("Foto de perfil actualizada.")
+                    st.rerun()
+        if user.get("profile_photo"):
+            with b2.popover("Quitar foto", icon=":material/delete:", use_container_width=True):
+                st.markdown("¿Quitar tu foto de perfil?")
+                st.button("Sí, quitar", key="profile_photo_delete", type="primary",
+                          on_click=_delete_profile_photo)
 
 
 def _commune_options(current):
@@ -184,6 +263,8 @@ def user_profile_page(user):
     section("Editar mis datos" if focus == "editar" else "Mi perfil personal")
 
     profile_user_header(user)
+
+    profile_photo_manager(user)
 
     c1, c2, c3 = st.columns(3)
     c1.text_input("Nombre", value=user["name"], disabled=True, key="ro_name")

@@ -114,6 +114,18 @@ def from_api(data, anonymous=False):
             for p in data.get("work_photos") or []
             if p.get("image")
         ],
+        # Foto personal (solo llega a clientes y administradores), URL completa o ""
+        "profile_photo": api_client.media_url(data.get("profile_photo")),
+        # Certificaciones subidas: la general del perfil y la de cada oficio activo
+        "certifications": [
+            {
+                "trade": c.get("category") or "",
+                "url": api_client.media_url(c.get("url")),
+                "verified": c.get("verified"),
+            }
+            for c in data.get("certifications") or []
+            if c.get("url") and (not c.get("category") or oficio_visible(c.get("category")))
+        ],
         "rating_avg": round(float(data.get("rating_avg") or 0), 2),
         "opinions": opinions,
     }

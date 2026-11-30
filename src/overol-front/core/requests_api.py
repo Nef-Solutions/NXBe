@@ -56,6 +56,8 @@ def from_api(data):
         "raw_status": data.get("status"),
         "status": ESTADOS.get(data.get("status"), data.get("status") or ""),
         "client_name": data.get("client_name") or "",
+        # Foto personal de la otra parte (el profesional ve la del cliente y viceversa), o ""
+        "counterpart_photo": api_client.media_url(data.get("counterpart_photo")),
         "professional_name": data.get("professional_name") or "",
         # Una solicitud con un oficio ya retirado de la plataforma se sigue mostrando, marcada
         "trade": (data.get("category_name") or "") + ("" if oficio_visible(data.get("category_name")) else " (oficio retirado)"),

@@ -227,16 +227,33 @@ class ProfessionalWorkPhotoListCreateView(APIView):
 
 
 class ProfessionalWorkPhotoDetailView(APIView):
+	"""Una foto de trabajo del profesional: PUT/PATCH la reemplaza (campo «image»), DELETE la quita."""
 	permission_classes = [IsAuthenticated]
+	parser_classes = [MultiPartParser, FormParser]
 
-	def delete(self, request, pk):
+	def get_object(self, request, pk):
 		if request.user.role != User.Role.PROFESSIONAL:
 			raise PermissionDenied('Solo los profesionales pueden gestionar sus fotos de trabajos.')
-		photo = get_object_or_404(
+		return get_object_or_404(
 			ProfessionalWorkPhoto,
 			pk=pk,
 			professional__user=request.user,
 		)
+
+	def put(self, request, pk):
+		photo = self.get_object(request, pk)
+		serializer = ProfessionalWorkPhotoSerializer(photo, data=request.data, context={'request': request})
+		serializer.is_valid(raise_exception=True)
+		previous = photo.image.name
+		photo = serializer.save()
+		if previous and previous != photo.image.name:
+			photo.image.storage.delete(previous)
+		return Response(ProfessionalWorkPhotoSerializer(photo, context={'request': request}).data)
+
+	patch = put
+
+	def delete(self, request, pk):
+		photo = self.get_object(request, pk)
 		photo.image.storage.delete(photo.image.name)
 		photo.delete()
 		return Response(status=status.HTTP_204_NO_CONTENT)

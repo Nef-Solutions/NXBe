@@ -28,6 +28,7 @@ class VisitRequestSerializer(serializers.ModelSerializer):
     phone = serializers.SerializerMethodField()
     address = serializers.SerializerMethodField()
     contact_commune = serializers.SerializerMethodField()
+    counterpart_photo = serializers.SerializerMethodField()
 
     class Meta:
         model = VisitRequest
@@ -35,7 +36,7 @@ class VisitRequestSerializer(serializers.ModelSerializer):
                   'category_name', 'problem_description', 'tentative_schedule', 'visit_date', 'visit_time',
                   'commune', 'home_zone', 'visit_address', 'status', 'rejection_reason', 'cancelled_by',
                   'cancel_reason', 'client_confirmed_at', 'professional_confirmed_at', 'completed_at', 'expires_at',
-                  'phone', 'address', 'contact_commune', 'created_at')
+                  'phone', 'address', 'contact_commune', 'counterpart_photo', 'created_at')
         read_only_fields = ('id', 'client', 'status', 'rejection_reason', 'cancelled_by', 'cancel_reason',
                             'client_confirmed_at', 'professional_confirmed_at', 'completed_at', 'expires_at', 'created_at')
 
@@ -75,6 +76,16 @@ class VisitRequestSerializer(serializers.ModelSerializer):
             return None
         user = obj.professional.user if self.context['request'].user == obj.client else obj.client
         return user.commune
+
+    def get_counterpart_photo(self, obj):
+        """Foto personal de la otra parte (el profesional ve la del cliente y viceversa)."""
+        request = self.context.get('request')
+        if not request or request.user not in (obj.client, obj.professional.user):
+            return None
+        user = obj.professional.user if request.user == obj.client else obj.client
+        if not user.profile_photo:
+            return None
+        return request.build_absolute_uri(user.profile_photo.url)
 
     @staticmethod
     def _day_matches(visit_date, work_days):

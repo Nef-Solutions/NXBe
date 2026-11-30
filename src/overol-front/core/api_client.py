@@ -244,6 +244,18 @@ def update_me(**fields):
     )
 
 
+def upload_profile_photo(file):
+    """PUT /auth/me/photo/ multipart (campo photo, JPG o PNG hasta 5 MB). Sube o reemplaza
+    la foto personal (cliente o profesional). Devuelve {profile_photo: url}."""
+    data = request("PUT", "auth/me/photo/", files={"photo": file}) or {}
+    return media_url(data.get("profile_photo"))
+
+
+def delete_profile_photo():
+    """DELETE /auth/me/photo/: quita la foto personal."""
+    return request("DELETE", "auth/me/photo/")
+
+
 def logout():
     """Anula en el backend el token de renovación de esta sesión (POST /auth/logout/)."""
     if not st.session_state.get(REFRESH_KEY):
@@ -451,6 +463,11 @@ def list_work_photos():
 def upload_work_photo(file):
     """POST multipart, campo image (JPG o PNG hasta 5 MB). La cuarta foto responde 400."""
     return request("POST", "professionals/me/work-photos/", files={"image": file})
+
+
+def replace_work_photo(photo_id, file):
+    """PUT multipart: reemplaza la imagen de una foto existente sin ocupar un cupo nuevo."""
+    return request("PUT", f"professionals/me/work-photos/{int(photo_id)}/", files={"image": file})
 
 
 def delete_work_photo(photo_id):

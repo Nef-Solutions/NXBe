@@ -21,6 +21,7 @@ class ProfessionalResultSerializer(serializers.ModelSerializer):
     work_end = serializers.SerializerMethodField()
     trades = serializers.SerializerMethodField()
     work_photos = serializers.SerializerMethodField()
+    certifications = serializers.SerializerMethodField()
     rut = serializers.SerializerMethodField()
     address = serializers.SerializerMethodField()
     years_experience = serializers.SerializerMethodField()
@@ -29,7 +30,7 @@ class ProfessionalResultSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProfessionalProfile
         fields = ('id', 'name', 'first_name', 'last_name', 'specialties', 'categories', 'visit_fee', 'rating_avg',
-                  'rating_count', 'verification_status', 'trades', 'work_photos', 'profile_photo', 'commune', 'bio',
+                  'rating_count', 'verification_status', 'trades', 'work_photos', 'certifications', 'profile_photo', 'commune', 'bio',
                   'coverage', 'work_days', 'work_start', 'work_end', 'years_experience', 'rut', 'address')
 
     def get_name(self, obj):
@@ -87,6 +88,28 @@ class ProfessionalResultSerializer(serializers.ModelSerializer):
             many=True,
             context=self.context,
         ).data
+
+    def get_certifications(self, obj):
+        """Certificaciones que subió el profesional, visibles en su perfil público:
+        la general del perfil y la de cada oficio activo."""
+        request = self.context.get('request')
+        items = []
+        if obj.certifications:
+            items.append({
+                'trade_id': None,
+                'category': None,
+                'url': self._file_url(obj.certifications, request),
+                'verified': None,
+            })
+        for trade in obj.trades.filter(is_active=True, category__is_active=True).select_related('category'):
+            if trade.certification:
+                items.append({
+                    'trade_id': trade.id,
+                    'category': trade.category.name,
+                    'url': self._file_url(trade.certification, request),
+                    'verified': trade.certification_verified,
+                })
+        return items
 
     def get_profile_photo(self, obj):
         if not self._can_see_identity() or not obj.user.profile_photo:

@@ -174,3 +174,13 @@ DIAS_SESION = 7
 
 # Overol solo cobra la suscripción del profesional: el servicio se paga directo al profesional.
 FEE_NOTE = "La tarifa se paga directamente al profesional; Overol no cobra comisión por los servicios."
+
+# Advertencia al profesional al editar su tarifa de visita
+FEE_WARNING = (
+    "Importante: la tarifa de visita se paga de forma particular, directamente a ti, "
+    "y no dentro de la página. Overol no procesa, cobra ni garantiza este pago; "
+    "acuerda con el cliente el medio de pago antes de la visita."
+)
+
+# Tarifa máxima que acepta el backend (CLP)
+MAX_TARIFA = 1_000_000
