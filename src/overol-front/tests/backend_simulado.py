@@ -640,6 +640,13 @@ class BackendSimulado:
             "professional_confirmed_at": None, "completed_at": None,
             "created_at": now, "expires_at": now + timedelta(days=30),
         }
+        # Como visits/views.notify_new_visit: el profesional recibe el aviso
+        pro_user = self._pro_user(pro["id"])
+        service = self.specialties.get(body["specialty"], ("un servicio",))[0]
+        self.notifications_add(
+            pro_user["id"], "Nueva solicitud de visita",
+            f"{user['first_name']} {user['last_name']} te pidió una visita por {service}.", vid,
+        )
         return Respuesta(201, self._visit_data(self.visits[vid], user))
 
     def add_visit(self, client_email, pro_email, status="PENDING", **fields):

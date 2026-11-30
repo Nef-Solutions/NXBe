@@ -69,6 +69,17 @@ check(body.get("professional") == pid and body.get("specialty") == sid and body.
 VID = last_visit()
 check(status(VID) == "PENDING" and "Solicitud enviada" in toasts(at), "la solicitud queda Pendiente en el backend")
 
+# ---------- El profesional recibe la notificación de la solicitud nueva ----------
+pro_id = backend.by_email(PRO)["id"]
+avisos = [n for n in backend.notifications if n["recipient"] == pro_id and n["related_visit"] == VID]
+check(len(avisos) == 1 and avisos[0]["title"] == "Nueva solicitud de visita" and not avisos[0]["is_read"],
+      "el backend crea la notificación «Nueva solicitud de visita» para el profesional")
+at = new_app(front, PRO, professional_navigation="Notificaciones")
+labels = [b.label.replace(" ", " ") for b in at.button if (b.key or "").startswith("side_professional_navigation_btn_")]
+check(not at.exception and "Nueva solicitud de visita" in md(at) and f"Solicitud #{VID}" in md(at)
+      and "Notificaciones (1)" in labels,
+      "el profesional la ve en «Notificaciones», con el contador de no leídas")
+
 at, pid = profile(PRO)
 at.text_area(key=f"request_description_{pid}").input("Otra vez")
 at.button(key=f"send_request_{pid}").click().run()
