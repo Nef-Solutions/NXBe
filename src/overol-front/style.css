@@ -460,11 +460,57 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
 /* Contenedores con borde (st.container(border=True)): tarjetas blancas */
 [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"]):not([class*="st-key-"]) { border-color: var(--n-200); }
 
-/* Pestañas */
-[data-testid="stTabs"] [role="tablist"] { border-bottom: 1px solid var(--n-200); gap: var(--s-1); }
-[data-testid="stTab"] { font-weight: 600; min-height: var(--tap); color: var(--n-600); }
-[data-testid="stTab"][aria-selected="true"] { font-weight: 700; color: var(--n-900); }
-[data-testid="stTab"]:hover { color: var(--amber-700); }
+/* Pestañas: barra tipo «botones» para que se noten (cada pestaña es un botón con borde y
+   la activa va en marino con texto blanco y un acento ámbar) */
+[data-testid="stTabs"] [role="tablist"] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 6px;
+    background: var(--n-50);
+    border: 1px solid var(--n-200);
+    border-radius: var(--r-lg);
+    margin-bottom: var(--s-2);
+    overflow: visible;
+}
+/* Subrayado y línea base de Streamlit: se reemplazan por el estilo de botón */
+[data-testid="stTabs"] [data-baseweb="tab-highlight"],
+[data-testid="stTabs"] [data-baseweb="tab-border"],
+[data-testid="stTabs"] .react-aria-SelectionIndicator { display: none !important; }
+[data-testid="stTabs"] [role="tablist"]::after,
+[data-testid="stTabs"] [role="tablist"]::before { display: none !important; }
+[data-testid="stTab"] {
+    min-height: var(--tap);
+    padding: 8px 16px !important;
+    margin: 0 !important;
+    background: var(--n-0) !important;
+    border: 1px solid var(--n-200) !important;
+    border-radius: var(--r-md) !important;
+    box-shadow: var(--sh-1);
+    color: var(--n-700);
+    font-weight: 600;
+    transition: background var(--t-base), border-color var(--t-base), color var(--t-base);
+}
+[data-testid="stTab"] p { font-size: var(--fs-base) !important; font-weight: inherit; color: inherit; margin: 0; }
+[data-testid="stTab"]:hover {
+    border-color: var(--amber-500) !important;
+    background: var(--amber-50) !important;
+    color: var(--navy-900);
+}
+[data-testid="stTab"][aria-selected="true"] {
+    background: var(--navy-900) !important;
+    border-color: var(--navy-900) !important;
+    box-shadow: inset 0 -4px 0 var(--amber-500), var(--sh-1);
+    color: var(--n-0) !important;
+    font-weight: 700;
+}
+[data-testid="stTab"][aria-selected="true"] p { color: var(--n-0) !important; }
+[data-testid="stTab"]:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+@media (max-width: 640px) {
+    /* En el celular cada pestaña ocupa media fila para que el texto no se corte */
+    [data-testid="stTab"] { flex: 1 1 calc(50% - 8px); justify-content: center; padding: 8px 10px !important; }
+    [data-testid="stTab"] p { font-size: var(--fs-sm) !important; text-align: center; }
+}
 
 /* ============================================================
    7. TARJETAS Y SUPERFICIES
