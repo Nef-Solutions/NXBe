@@ -30,6 +30,34 @@ streamlit.file_uploader = lambda label, key=None, **_: uploads.get(key)
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 100
 JPG = b"\xff\xd8\xff" + b"0" * 100
 
+from io import BytesIO  # noqa: E402
+
+from PIL import Image  # noqa: E402
+
+
+def real_image(fmt="PNG", size=(300, 450)):
+    """Foto vertical de verdad: mitad superior roja y mitad inferior azul."""
+    image = Image.new("RGB", size, "red")
+    image.paste(Image.new("RGB", (size[0], size[1] // 2), "blue"), (0, size[1] // 2))
+    out = BytesIO()
+    image.save(out, format=fmt)
+    return out.getvalue()
+
+
+RETRATO_PNG, RETRATO_JPG = real_image("PNG"), real_image("JPEG")
+
+# Lo que recibe el backend simulado en cada PUT /auth/me/photo/
+sent_photos = []
+_original_put_photo = backend._put_profile_photo
+
+
+def _record_put_photo(user, body):
+    sent_photos.append((backend._files or {}).get("photo"))
+    return _original_put_photo(user, body)
+
+
+backend._put_profile_photo = _record_put_photo
+
 
 def profile(email=PRO):
     return new_app(front, email, professional_navigation="Mi perfil")
@@ -76,16 +104,35 @@ check("no parece una imagen PNG válida" in errors(at), "contenido que no coinci
 
 uploads["profile_photo_file_0"] = Upload("yo.png", PNG, "image/png")
 at.button(key="profile_photo_save").click().run()
-check(calls("PUT", "/auth/me/photo/") and backend.by_email(PRO).get("profile_photo") == "/media/profiles/yo.png"
+check("no es una imagen JPG o PNG válida" in errors(at) and not backend.by_email(PRO).get("profile_photo"),
+      "firma correcta pero imagen dañada: no se envía")
+
+at = profile()
+uploads["profile_photo_file_0"] = Upload("yo.png", RETRATO_PNG, "image/png")
+at.run()
+check(any(s.key == "profile_photo_zoom_0" for s in at.slider) and any(s.key == "profile_photo_x_0" for s in at.slider)
+      and 'src="data:image/jpeg;base64,' in md(at) and "Vista previa" in texts(at),
+      "al elegir la foto: controles para acercar y mover, con vista previa en el círculo")
+at.slider(key="profile_photo_zoom_0").set_value(2.0)
+at.slider(key="profile_photo_y_0").set_value(100)
+at.button(key="profile_photo_save").click().run()
+name, data, kind = sent_photos[-1]
+with Image.open(BytesIO(data)) as sent:
+    sent_size, sent_format = sent.size, sent.format
+    pixel = sent.convert("RGB").getpixel((256, 256))
+check(name == "yo.jpg" and kind == "image/jpeg" and sent_format == "JPEG" and sent_size == (512, 512),
+      "envía la foto recortada: cuadrada (512×512) en JPEG, para que llene el círculo")
+check(pixel[2] > 200 and pixel[0] < 60, "acercar y mover hacia abajo: el recorte queda en la parte inferior (azul)")
+check(calls("PUT", "/auth/me/photo/") and backend.by_email(PRO).get("profile_photo") == "/media/profiles/yo.jpg"
       and "Foto de perfil actualizada" in toasts(at), "sube la foto (PUT multipart, campo photo)")
 uploads.clear()
 
 at = profile()
-check(f'src="{BACKEND}/media/profiles/yo.png"' in md(at), "la cabecera del perfil muestra la foto")
+check(f'src="{BACKEND}/media/profiles/yo.jpg"' in md(at), "la cabecera del perfil muestra la foto")
 
 at = new_app(front, CLIENTE, client_navigation="Buscar profesionales", _client_prev_menu="Buscar profesionales",
              selected_professional=pro["id"])
-check(not at.exception and f'src="{BACKEND}/media/profiles/yo.png"' in md(at),
+check(not at.exception and f'src="{BACKEND}/media/profiles/yo.jpg"' in md(at),
       "perfil público: el cliente ve la foto del profesional")
 
 at = profile()
@@ -95,7 +142,7 @@ check(calls("DELETE", "/auth/me/photo/") and not backend.by_email(PRO).get("prof
 
 # ================= Foto personal del cliente =================
 at = new_app(front, CLIENTE, client_navigation="Mi perfil")
-uploads["profile_photo_file_0"] = Upload("cliente.jpg", JPG, "image/jpeg")
+uploads["profile_photo_file_0"] = Upload("cliente.jpg", RETRATO_JPG, "image/jpeg")
 at.button(key="profile_photo_save").click().run()
 check(not at.exception and backend.by_email(CLIENTE).get("profile_photo") == "/media/profiles/cliente.jpg",
       "el cliente también sube su foto")

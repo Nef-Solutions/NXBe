@@ -1,9 +1,12 @@
 """Pantallas compartidas entre roles: perfil personal, perfil público del profesional y barra lateral."""
 
+import base64
 from datetime import date
 from html import escape
+from io import BytesIO
 
 import streamlit as st
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from core import api_client, catalog_api, requests_api
 from core.constants import (
@@ -97,14 +100,48 @@ def _delete_profile_photo():
     flash("Foto de perfil eliminada.")
 
 
+# Recorte de la foto de perfil: cuadrada, para que llene el círculo del avatar
+LADO_FOTO = 512
+
+
+def crop_profile_photo(data, zoom=1.0, move_x=0, move_y=0, size=LADO_FOTO):
+    """Recorta un cuadrado de la foto y lo devuelve como JPEG de `size`×`size`.
+
+    zoom: 1 = el cuadrado más grande que cabe; 3 = acerca tres veces.
+    move_x / move_y: de -100 (izquierda / arriba) a 100 (derecha / abajo).
+    Respeta la orientación EXIF de las fotos tomadas con el celular. Lanza ValueError si
+    los bytes no son una imagen válida."""
+    try:
+        with Image.open(BytesIO(data)) as source:
+            image = ImageOps.exif_transpose(source).convert("RGB")
+    except (OSError, UnidentifiedImageError, Image.DecompressionBombError) as error:
+        raise ValueError("La foto no es una imagen JPG o PNG válida.") from error
+
+    width, height = image.size
+    side = min(width, height) / max(1.0, float(zoom))
+    # El desplazamiento recorre el espacio libre a cada lado del cuadrado
+    center_x = width / 2 + (max(-100, min(100, move_x)) / 100) * (width - side) / 2
+    center_y = height / 2 + (max(-100, min(100, move_y)) / 100) * (height - side) / 2
+    left = max(0.0, min(width - side, center_x - side / 2))
+    top = max(0.0, min(height - side, center_y - side / 2))
+    square = image.crop((round(left), round(top), round(left + side), round(top + side)))
+    square = square.resize((size, size), Image.LANCZOS)
+    out = BytesIO()
+    square.save(out, format="JPEG", quality=90, optimize=True)
+    return out.getvalue()
+
+
+def _photo_preview(inner_html):
+    return f'<div class="photo-preview">{inner_html}</div>'
+
+
 def profile_photo_manager(user):
-    """Foto personal del cliente o del profesional (PUT/DELETE /api/auth/me/photo/)."""
+    """Foto personal del cliente o del profesional (PUT/DELETE /api/auth/me/photo/).
+    Antes de guardar, la persona acerca y mueve la foto para encuadrarla en el círculo."""
     st.markdown("#### Foto de perfil")
+    gen = st.session_state.get("_profile_photo_gen", 0)
     preview, controls = st.columns([1, 3], vertical_alignment="center")
-    preview.markdown(
-        f'<div class="photo-preview">{avatar_content(user["name"], user.get("profile_photo"))}</div>',
-        unsafe_allow_html=True,
-    )
+
     with controls:
         if user["role"] == "profesional":
             st.caption("Los clientes verán tu foto en tu perfil público y en tus solicitudes. JPG o PNG, hasta 5 MB.")
@@ -113,26 +150,57 @@ def profile_photo_manager(user):
         upload = st.file_uploader(
             "Cambiar foto" if user.get("profile_photo") else "Subir foto",
             type=["jpg", "jpeg", "png"],
-            key=f"profile_photo_file_{st.session_state.get('_profile_photo_gen', 0)}",
+            key=f"profile_photo_file_{gen}",
             max_upload_size=MAX_PHOTO_MB,
         )
+
+    cropped, problem = None, None
+    if upload is not None:
+        problem = photo_problem(upload)
+        if not problem:
+            with controls:
+                st.caption("Ajusta la foto para que quede bien dentro del círculo:")
+                zoom = st.slider("Acercar", 1.0, 3.0, 1.0, 0.05, key=f"profile_photo_zoom_{gen}")
+                c1, c2 = st.columns(2)
+                move_x = c1.slider("Mover a los lados", -100, 100, 0, 5, key=f"profile_photo_x_{gen}",
+                                   help="Negativo: izquierda · positivo: derecha")
+                move_y = c2.slider("Mover arriba o abajo", -100, 100, 0, 5, key=f"profile_photo_y_{gen}",
+                                   help="Negativo: arriba · positivo: abajo")
+            try:
+                cropped = crop_profile_photo(upload.getvalue(), zoom, move_x, move_y)
+            except ValueError as error:
+                problem = str(error)
+
+    if cropped:
+        data_url = "data:image/jpeg;base64," + base64.b64encode(cropped).decode("ascii")
+        preview.markdown(
+            _photo_preview(f'<img class="avatar-photo" src="{data_url}" alt="Vista previa de tu foto">'),
+            unsafe_allow_html=True,
+        )
+        preview.caption("Vista previa")
+    else:
+        preview.markdown(
+            _photo_preview(avatar_content(user["name"], user.get("profile_photo"))),
+            unsafe_allow_html=True,
+        )
+
+    with controls:
         b1, b2 = st.columns(2)
         if b1.button("Guardar foto", type="primary", key="profile_photo_save",
                      icon=":material/upload:", use_container_width=True):
             if upload is None:
                 st.warning("Elige una foto.")
-            elif problem := photo_problem(upload):
+            elif problem:
                 st.error(problem)
             else:
+                name = (upload.name.rsplit(".", 1)[0] or "foto") + ".jpg"
                 try:
-                    api_client.upload_profile_photo(
-                        (upload.name, upload.getvalue(), upload.type or "application/octet-stream")
-                    )
+                    api_client.upload_profile_photo((name, cropped, "image/jpeg"))
                     load_user()
                 except api_client.ApiError as error:
                     st.error(f"No se pudo subir tu foto. {error}")
                 else:
-                    st.session_state["_profile_photo_gen"] = st.session_state.get("_profile_photo_gen", 0) + 1
+                    st.session_state["_profile_photo_gen"] = gen + 1
                     st.cache_data.clear()
                     flash("Foto de perfil actualizada.")
                     st.rerun()
