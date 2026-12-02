@@ -24,7 +24,7 @@ Las guías de uso diario son [DOCKER.md](DOCKER.md), para trabajar en local, y [
 
 | Parte | Dirección |
 |---|---|
-| Aplicación (front) | <https://overol-nxbe.streamlit.app> |
+| Aplicación (front) | <https://overol-page.streamlit.app> |
 | API | <https://overol-backend.onrender.com/api/> |
 | Admin de Django | <https://overol-backend.onrender.com/admin/> |
 
@@ -124,12 +124,12 @@ Sin las variables nuevas, el backend se comporta igual que antes en local.
 - **Blueprint** `overol`, con el servicio web **`overol-backend`** (plan Free, Docker, rama `main`).
 - Render se conectó a GitHub con acceso al repositorio `NXBe`.
 - **Variables:** las secretas se escribieron en el panel (`DATABASE_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` y `GEMINI_API_KEY`); el resto viene de `render.yaml` o se completó en el panel.
-  - `PAYMENT_RESULT_URL=https://overol-nxbe.streamlit.app/`
+  - `PAYMENT_RESULT_URL=https://overol-page.streamlit.app/`
   - `TRANSBANK_RETURN_URL=https://overol-backend.onrender.com/api/payments/transbank/return/`
 
 ### 4.3 Streamlit Community Cloud (front)
 
-- **App:** `overol-nxbe`, desde `Nef-Solutions/NXBe`, rama `main`, archivo `overol-front/app.py`.
+- **App:** `overol-nxbe` en ese momento (hoy `overol-page`), desde `Nef-Solutions/NXBe`, rama `main`, archivo `src/overol-front/app.py`.
 - **Python:** 3.11, la misma versión de la imagen Docker y de las pruebas.
 - **Secrets:** `OVEROL_API_URL`, `OVEROL_API_TIMEOUT=60`, `OVEROL_COOKIE_SECURE=1`, `OVEROL_MODO_DEMO=0` y `OVEROL_STREAMLIT_STARTED=1`.
 - La primera app, con la ruta `Overol Front/app.py`, se borró y se creó de nuevo después del cambio de nombre de la carpeta.
@@ -240,3 +240,25 @@ Detalle de cada caso en [HOSTING.md](HOSTING.md#problemas-encontrados-y-cómo-se
 - Las migraciones nuevas se aplican al iniciar el servicio. La revisión de esta
   documentación no comprueba el estado actual del despliegue ni la entrega de
   correos en producción; confirmar ambos en Render y con una prueba de envío.
+
+## Actualización del 2 de diciembre de 2026
+
+- **Dirección del front:** la app de Streamlit Cloud se publica en
+  <https://overol-page.streamlit.app>. `PAYMENT_RESULT_URL` en Render apunta a
+  esa dirección.
+- **Despliegues encadenados:** cuando un cambio toca front y backend, Streamlit
+  publica antes de que Render termine su build (3 a 6 minutos). En ese lapso,
+  una pantalla nueva puede mostrar «El recurso solicitado no existe» (`404`).
+  Así ocurrió con los Indicadores del admin. Se resolvió esperando el deploy de
+  Render; un `401` en `curl` confirma que la ruta ya existe. Después se hace
+  **Reboot app** en Streamlit para asegurar que cargue los módulos nuevos.
+- **Migraciones aplicadas en Supabase**, todas por el `CMD` del contenedor al
+  arrancar:
+  - `authentication.0014_capitalize_person_names` (mayúscula inicial en
+    nombres);
+  - `visits.0009_supportticket_category` (categoría de tickets y
+    reclasificación de los existentes);
+  - `payments.0006_client_subscription_plan_5000` (suscripción del cliente).
+- **MCP temporal de Supabase:** se usó durante el desarrollo para verificar
+  migraciones y datos. Después se eliminó su configuración local (`.mcp.json`,
+  que nunca se sube a Git).

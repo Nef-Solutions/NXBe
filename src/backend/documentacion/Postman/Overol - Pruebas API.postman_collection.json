@@ -4,7 +4,8 @@
     "name": "Overol - Pruebas API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "45339844",
-    "_collection_link": "https://go.postman.co/collection/45339844-d201ac33-95ff-4434-a549-ed4b62215660?source=collection_link"
+    "_collection_link": "https://go.postman.co/collection/45339844-d201ac33-95ff-4434-a549-ed4b62215660?source=collection_link",
+    "description": "Colección de pruebas de la API de Overol. Variables de entorno: base_url, test_email, access_token/refresh_token (los deja AUTH-02), admin_token (access de una cuenta ADMIN, cópialo a mano), professional_id, specialty_id, visit_date (la calcula VIS-01), visit_id, ticket_id y rating_id (los dejan las pruebas). Las carpetas Soporte, Overil y Administración se agregaron el 02/12/2026 y aún no tienen un Test Run registrado."
   },
   "item": [
     {
@@ -484,6 +485,18 @@
           "name": "VIS-01 Crear solicitud",
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Próximo lunes (los perfiles demo atienden de lunes a viernes)",
+                  "const d = new Date();",
+                  "d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7));",
+                  "pm.environment.set(\"visit_date\", d.toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -531,7 +544,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"professional\": {{professional_id}},\n  \"specialty\": {{specialty_id}},\n  \"problem_description\": \"El enchufe de la cocina no funciona.\",\n  \"tentative_schedule\": \"Sábado por la mañana\",\n  \"visit_address\": \"Calle Ejemplo 123\"\n}",
+              "raw": "{\n  \"professional\": {{professional_id}},\n  \"specialty\": {{specialty_id}},\n  \"problem_description\": \"El enchufe de la cocina no funciona.\",\n  \"tentative_schedule\": \"Sábado por la mañana\",\n  \"visit_address\": \"Calle Ejemplo 123\",\n  \"visit_date\": \"{{visit_date}}\",\n  \"visit_time\": \"10:00 - 12:00\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1034,6 +1047,826 @@
           "response": []
         }
       ]
+    },
+    {
+      "name": "Soporte",
+      "item": [
+        {
+          "name": "TCK-01 Crear ticket general",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201 - Ticket creado\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test(\"Categoría ACCOUNT y sin solicitud\", function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.category).to.eql(\"ACCOUNT\");",
+                  "    pm.expect(json.visit).to.be.null;",
+                  "    pm.expect(json).to.have.property(\"category_label\");",
+                  "    pm.environment.set(\"ticket_id\", json.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/tickets/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tickets",
+                ""
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"No puedo cambiar mi foto\",\n  \"description\": \"Me aparece un error al subirla.\",\n  \"category\": \"ACCOUNT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TCK-02 Listar tickets por categoría",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 - Lista\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Solo categoría ACCOUNT\", function () {",
+                  "    pm.response.json().forEach(t => pm.expect(t.category).to.eql(\"ACCOUNT\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/tickets/?category=ACCOUNT",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tickets",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "ACCOUNT"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TCK-03 Responder en el hilo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201 - Mensaje creado\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test(\"Mensaje con remitente y cuerpo\", function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json).to.have.property(\"sender_role\");",
+                  "    pm.expect(json.body).to.include(\"Adjunto\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/tickets/{{ticket_id}}/messages/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tickets",
+                "{{ticket_id}}",
+                "messages",
+                ""
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Adjunto más detalles: el archivo es un PNG de 2 MB.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TCK-04 Ver el hilo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 - Hilo\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"El primer mensaje es la descripción\", function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.length).to.be.at.least(2);",
+                  "    pm.expect(json[0].body).to.eql(\"Me aparece un error al subirla.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/tickets/{{ticket_id}}/messages/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tickets",
+                "{{ticket_id}}",
+                "messages",
+                ""
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TCK-05 REQUEST sin solicitud (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400 - Falta la solicitud\", function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test(\"Error en visit\", function () {",
+                  "    pm.expect(pm.response.json()).to.have.property(\"visit\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/tickets/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tickets",
+                ""
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"Problema\",\n  \"description\": \"El profesional no llegó.\",\n  \"category\": \"REQUEST\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Overil",
+      "item": [
+        {
+          "name": "ASI-01 Pregunta sobre la página (sin Gemini)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 - Respuesta fija\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Responde sobre la suscripción\", function () {",
+                  "    pm.expect(pm.response.json().reply.toLowerCase()).to.include(\"suscripci\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/assistant/chat/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "assistant",
+                "chat",
+                ""
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"¿Cómo funciona la suscripción?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ASI-02 Pregunta de uso (sin Gemini)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 - Rechazo\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"No da instrucciones\", function () {",
+                  "    pm.expect(pm.response.json().reply).to.include(\"No puedo ayudarte con eso\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/assistant/chat/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "assistant",
+                "chat",
+                ""
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"¿Cómo abro la puerta de mi refrigerador?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ASI-03 Oficio inexistente (usa Gemini)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Requiere GEMINI_API_KEY en el backend; sin ella responde 503.",
+                  "pm.test(\"200, o 503 sin clave de Gemini\", function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 503]);",
+                  "});",
+                  "if (pm.response.code === 200 && pm.response.json().ticket) {",
+                  "    pm.test(\"Borrador de ticket NEW_TRADE\", function () {",
+                  "        pm.expect(pm.response.json().ticket.category).to.eql(\"NEW_TRADE\");",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/assistant/chat/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "assistant",
+                "chat",
+                ""
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Se me trabó el ascensor del edificio\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Administración",
+      "item": [
+        {
+          "name": "ADM-01 Indicadores",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 - Indicadores\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Forma de la respuesta\", function () {",
+                  "    const json = pm.response.json();",
+                  "    [\"users\",\"professionals\",\"subscriptions\",\"requests\",\"weeks\",\"top_trades\"].forEach(k => pm.expect(json).to.have.property(k));",
+                  "    pm.expect(json.weeks).to.have.lengthOf(12);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/admin/stats/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "admin",
+                "stats",
+                ""
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ADM-02 Indicadores sin rol admin (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403 - Prohibido\", function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/admin/stats/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "admin",
+                "stats",
+                ""
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ADM-03 Comentarios para revisar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 - Lista paginada\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Paginada con marcas de moderación\", function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json).to.have.property(\"results\");",
+                  "    if (json.results.length) {",
+                  "        pm.expect(json.results[0]).to.have.property(\"flagged_terms\");",
+                  "        pm.environment.set(\"rating_id\", json.results[0].id);",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/admin/ratings/?review=true&page_size=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "ratings",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "review",
+                  "value": "true"
+                },
+                {
+                  "key": "page_size",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ADM-04 Ocultar comentario",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Necesita rating_id (lo deja ADM-03 si hay comentarios para revisar).",
+                  "pm.test(\"Status 200 - Oculto\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"is_visible = false\", function () {",
+                  "    pm.expect(pm.response.json().is_visible).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/ratings/{{rating_id}}/hide/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "ratings",
+                "{{rating_id}}",
+                "hide",
+                ""
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Lenguaje ofensivo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ADM-05 Volver a mostrar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 - Visible\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"is_visible = true\", function () {",
+                  "    pm.expect(pm.response.json().is_visible).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/ratings/{{rating_id}}/show/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "ratings",
+                "{{rating_id}}",
+                "show",
+                ""
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Revisado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ADM-06 Bitácora",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 - Bitácora\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Paginada\", function () {",
+                  "    pm.expect(pm.response.json()).to.have.property(\"count\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/admin/audit-log/?action=rating_hide",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "audit-log",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "hide_rating"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000/api",
+      "description": "Local. Publicado: https://overol-backend.onrender.com/api"
     }
   ]
 }

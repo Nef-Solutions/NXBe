@@ -6,7 +6,7 @@ Overol es una plataforma que conecta a clientes con profesionales de oficios del
 
 > La versión anterior, que funcionaba sola con SQLite, quedó en el tag `front-modo-local-final`.
 
-**Publicado en:** <https://overol-nxbe.streamlit.app> (Streamlit Community Cloud). Se actualiza solo con cada push a `main` que toque esta carpeta. Configuración en [`DESPLIEGUE.md`](DESPLIEGUE.md) y [`HOSTING.md`](../backend/documentacion/HOSTING.md).
+**Publicado en:** <https://overol-page.streamlit.app> (Streamlit Community Cloud), conectado a la API de <https://overol-backend.onrender.com/api/>. Se actualiza con cada push a `main` que toque esta carpeta; si no toma los cambios, en <https://share.streamlit.io> → **⋮ → Reboot app**. Cuando un cambio toca también el backend, espera a que Render termine de desplegar antes del Reboot. Configuración en [`DESPLIEGUE.md`](DESPLIEGUE.md) y [`HOSTING.md`](../backend/documentacion/HOSTING.md).
 
 ---
 
@@ -103,13 +103,13 @@ Los crea `python manage.py seed_demo`. La contraseña de todos es `OverolDemo123
 | Rol | Pantallas |
 |---|---|
 | Visitante | Portada con buscador, franja de confianza, pasos y destacados, catálogo con tarjetas anónimas, perfil público sin datos personales, registro e ingreso |
-| Cliente | Buscar profesionales (oficio, especialidad, comuna y palabra clave), solicitar visita, Mis solicitudes (cancelar, confirmar, evaluar, reclamar, soporte), Mis reclamos (tickets y reclamos), Notificaciones, Mi perfil, asistente Overil |
-| Profesional | Solicitudes (aceptar, rechazar con motivo, cancelar, finalizar, calificar al cliente, soporte), Notificaciones, Mi perfil (datos, vista pública con reputación, oficios con especialidades y certificación, fotos de trabajos), Cobertura (días, horario, comunas, tarifa), Suscripción con Webpay, Verificación (cédula y mensajes), Reclamos, Desarrollo profesional, asistente Overil |
-| Administrador | Indicadores de reclamos y tickets, Verificación (ver la cédula, aprobar o rechazar), estado de cuentas, Reclamos (resolver) y Bandeja de soporte |
+| Cliente | Inicio, Buscar profesionales (oficio, especialidad, comuna, palabra clave con resultados en vivo y filtro «Urgente»), solicitar visita, Mis solicitudes (cancelar, confirmar, evaluar, reclamar, soporte), Mis reclamos, Suscripción con Webpay, Notificaciones, Mi perfil, **Soporte**, Quiénes somos y asistente Overil |
+| Profesional | Solicitudes (aceptar, rechazar con motivo, cancelar, finalizar, calificar al cliente, soporte), Notificaciones, Mi perfil (datos, vista pública con reputación, oficios con especialidades y certificación, fotos de trabajos, tarifa), Cobertura (días, horario, comunas), Urgencias (apartado, strikes y apelaciones), Verificación (cédula y mensajes), Reclamos, Desarrollo profesional, **Soporte**, Quiénes somos y asistente Overil |
+| Administrador | **Indicadores** (KPI y gráficos), Verificación (ver la cédula, aprobar o rechazar), Usuarios (estado de cuentas), **Moderación** (comentarios y sanciones), Reclamos (mediar y resolver), Urgencias (strikes y apelaciones), **Soporte** (bandeja con filtros y conversación) y Quiénes somos |
 
 ### Reglas que conviene saber
 
-- **Sesión persistente** («Mantener mi sesión iniciada», 7 días): la cookie lleva solo un identificador aleatorio. El token de renovación del backend vive en la memoria del servidor de Streamlit. Si el servidor se reinicia, hay que volver a ingresar.
+- **Sesión persistente** («Mantener mi sesión iniciada», 7 días): la cookie lleva un identificador aleatorio y el token de renovación cifrado con `OVEROL_SESSION_SECRET` (`core/session.py`). Así la sesión sobrevive a recargar la página y a un reinicio del servidor mientras esa clave no cambie. Detalle en `DESPLIEGUE.md`.
 - **Bloqueo:** tras 3 claves incorrectas, el backend bloquea la cuenta 5 minutos. El front muestra cuántos faltan.
 - **Recuperar la contraseña:** en dos pasos. El backend envía un código de 6 dígitos (en desarrollo se imprime en la consola de `runserver`) y con él se elige la contraseña nueva.
 - **Profesionales en el catálogo:** aparecen si están **verificados** y disponibles. Para enviarles una solicitud, el **cliente** necesita una **suscripción vigente** ($5.000 al mes, pagada con Webpay en modo de pruebas).
@@ -120,18 +120,38 @@ Los crea `python manage.py seed_demo`. La contraseña de todos es `OverolDemo123
 - **Navegación:** las secciones están solo en el menú lateral izquierdo (abierto en escritorio; en celular se abre con el botón «Menú»). La sección actual va en ámbar.
 - **Oficios de la portada:** los 54 oficios vigentes de la lista del equipo, agrupados en 6 categorías (`core/oficios.py`). Cada uno lleva al catálogo filtrado por ese oficio; todos existen en el catálogo oficial del backend.
 - **Oficios retirados:** `OFICIOS_EXCLUIDOS` en `core/oficios.py` es la lista central de oficios que Overol ya no ofrece (la categoría «Cuidado de personas y mascotas», Aseo, Costurera, Decoración, Citófono y videoportero, Guardia y Técnico de consolas). El front los oculta en la portada, el filtro y la búsqueda del catálogo, el registro y los oficios del profesional aunque el backend los siga devolviendo; un profesional que solo tenga oficios retirados no aparece en el catálogo y una solicitud antigua se muestra con «(oficio retirado)». Para devolver uno, basta con quitarlo de esa lista.
-- **Asistente Overil:** se abre con el círculo fijo del borde derecho, en todas las secciones, y el chat aparece en un panel lateral derecho (se cierra con la X o con el círculo). Para clientes y profesionales con sesión; sin sesión, el panel pide iniciar sesión. La conversación vive solo en la sesión y se mantiene al cambiar de sección. El texto se procesa con un servicio de Google, así que no hay que escribir datos personales. Límite: 5 consultas por hora y 10 al día.
+- **Asistente Overil:** se abre con el círculo fijo del borde derecho, en todas las secciones, y el chat aparece en un panel lateral derecho (se cierra con la X o con el círculo). Funciona para clientes y profesionales con sesión; sin sesión, el panel pide iniciar sesión. La conversación vive solo en la sesión y se mantiene al cambiar de sección.
+  - **Qué hace:** recomienda el oficio del catálogo para un problema del hogar y responde preguntas sobre la página: suscripción, urgencias, strikes, verificación, cómo pedir, soporte y otras. No da instrucciones de uso de artefactos ni inventa oficios.
+  - **Oficio que no existe:** responde «No puedo ayudarte con eso…» y muestra el botón «Enviar ticket a soporte». El botón abre *Soporte* con un borrador (`NEW_TRADE`) que la persona revisa antes de enviar.
+  - **Animación:** las respuestas se escriben con un efecto de máquina de escribir, precedido de tres puntos de «escribiendo».
+  - **Sugerencias:** el chat vacío muestra cuatro chips de ejemplo según el rol (`SUGERENCIAS` en `views/assistant.py`).
+  - **Privacidad:** el texto se procesa con un servicio de Google, así que no hay que escribir datos personales.
+  - **Límites:** 5 consultas por hora, 10 al día por usuario y 50 al día en total. Las preguntas sobre la página y los saludos no cuentan.
+- **Soporte** (`views/support.py`): clientes y profesionales crean tickets con categoría y ven el hilo de cada uno.
+  - Categorías: consulta general, problema con una solicitud, agregar un oficio, cuenta y pagos.
+  - En el hilo se puede responder; una respuesta reabre el ticket.
+  - Las apelaciones de strikes se envían desde *Urgencias*, no desde aquí.
+  - El admin ve la bandeja con filtros por estado (abiertos, en revisión, resueltos, todos) y por categoría, y los datos del usuario. Puede responder en la conversación o resolver el ticket. El paso a «en revisión» existe en la API (`PATCH /api/tickets/{id}/status/`), pero el front aún no lo ofrece.
+- **Moderación (admin):** la vista «Requieren revisión» muestra los comentarios que conviene mirar: reportados, con trato ≤ 2 o con palabras ofensivas (marcadas en la tarjeta). «Todos» muestra el resto. Hay filtros por quién escribe (cliente o profesional) y por visibilidad, y un buscador de texto. El admin oculta o vuelve a mostrar un comentario con motivo y puede sancionar al autor (suspender, bloquear o desactivar su cuenta) desde la misma tarjeta. Las marcas solo orientan; decide el admin.
+- **Indicadores (admin):** datos de `GET /api/auth/admin/stats/`.
+  - Una fila de KPI: usuarios, profesionales verificados, solicitudes y suscripciones activas.
+  - Barras semanales de las últimas 12 semanas (la actual en tono más claro).
+  - Barras de oficios más pedidos y de solicitudes por estado.
+  - Medidores de estado de cuentas y verificación, y resumen de soporte y reclamos.
 - **CSS atado a Streamlit 1.63.0:** Streamlit no tiene un panel lateral derecho nativo. El círculo y el panel del asistente son contenedores con key (`st-key-overil_fab`, `st-key-overil_panel`) que `style.css` fija a la pantalla, y el CSS del panel, del menú lateral, de la grilla de oficios y de los campos usa la estructura HTML de esa versión (`data-testid` como `stLayoutWrapper`, `stHorizontalBlock`, `stColumn`, `stChatInput`, `stExpandSidebarButton`, `stTextInputRootElement`). Antes de subir la versión de Streamlit, revisa estas pantallas en el navegador (y con las capturas a 390, 768 y 1366 px).
 - **Diseño:** los colores, tipografías, espacios, radios y sombras son variables en `:root` de `style.css` (marino con acento ámbar `#D97706`, grises fríos y colores de estado con contraste AA). Las fuentes Inter (texto) y Manrope (títulos) se cargan desde Google Fonts y se declaran también en `.streamlit/config.toml`; sin internet se usan las fuentes del sistema. La interfaz no usa emojis (solo el logo 🦺); los íconos son los Material de Streamlit y los dibujos (avatar, marcas de la línea de tiempo) son CSS. Los estados de una solicitud se muestran con una línea de tiempo (Enviada → Aceptada → Trabajo realizado → Finalizada).
 - **Vencimiento de solicitudes:** el front muestra el plazo que entrega el backend (`expires_at`); por defecto son 72 horas desde la creación. El backend vence la solicitud según ese campo y avisa a ambas partes.
-- **Panel del admin:** «Verificación» lista los profesionales pendientes (paginada, 10 por página) con su detalle, la cédula y aprobar o rechazar con motivo; «Usuarios» lista las cuentas (20 por página), muestra una y cambia su estado con motivo obligatorio y confirmación. Si el backend responde 403, la pantalla lo avisa sin romperse. Moderación de reseñas, contenidos del centro profesional y bitácora no tienen endpoint: están ocultas (`PANTALLAS_PENDIENTES_API`) y se hacen en `/admin/`.
+- **Panel del admin:** «Verificación» lista los profesionales pendientes (paginada, 10 por página) con su detalle, la cédula y aprobar o rechazar con motivo; «Usuarios» lista las cuentas (20 por página), muestra una y cambia su estado con motivo obligatorio y confirmación. Si el backend responde 403, la pantalla lo avisa sin romperse. «Contenidos» (centro profesional) y «Trazabilidad» (bitácora) siguen ocultas en `PANTALLAS_PENDIENTES_API`, pero **el backend ya tiene sus endpoints** (`/api/admin/professional-center/content/` y `/api/admin/audit-log/`). Lo que falta es construir esas pantallas en el front; mientras tanto se gestionan en `/admin/` de Django.
 - **Oficios del profesional:** las especialidades que se guardan **reemplazan** a las del oficio (así funciona el backend); quitarlas todas va en un PATCH aparte con `[]`. Como `GET /me/trades/` no trae las especialidades, el front las marca desde el perfil público; si el profesional aún no está en el catálogo, se explica y el campo vacío las conserva. La certificación de cada oficio es un PDF, JPG o PNG de hasta 5 MB.
 - **Fotos de trabajos:** hasta 3 por profesional (JPG o PNG, 5 MB cada una), en «Mi perfil → Fotos de trabajos». Se ven en el perfil público junto con las certificaciones.
 - **Archivos del backend:** fotos y certificaciones llegan con URL relativa (`/media/...`); el front las completa con el dominio de `OVEROL_API_URL`. En producción, el backend sirve `/media/` para archivos locales y usa el bucket público si está configurado. Las cédulas permanecen privadas y no se sirven por esa ruta.
 - **Suscripción:** la paga el **usuario cliente** ($5.000 al mes) desde «Suscripción». Sin ella puede buscar y ver perfiles, pero el formulario de solicitud le pide contratarla. Los profesionales no pagan suscripción.
 - **Urgencias:** el cliente filtra con «Urgente» y puede marcar la solicitud como urgente (sin fecha ni horario). El profesional activa el apartado en «Urgencias», donde ve sus strikes y los apela (abre un ticket de soporte). Tiene 3 horas para aceptar una urgencia; si vence sin aceptarla recibe un strike y con 3 queda suspendido 1 mes. El admin gestiona strikes y apelaciones en «Urgencias».
 - **Calificaciones:** el comentario es obligatorio, tanto del cliente como del profesional.
-- **Nombres:** nombre y apellido solo admiten letras, espacios y apóstrofes («Ana María», no «Ana-María»).
+- **Nombres:** nombre y apellido solo admiten letras, espacios y apóstrofes («Ana María», no «Ana-María»). El backend los guarda con mayúscula inicial («María de la Fuente»).
+- **Comunas:** el formulario usa las 52 comunas de la Región Metropolitana (`COMUNAS` en `core/constants.py`).
+- **Volver:** el perfil de un profesional abierto desde la búsqueda, el detalle de una cuenta y el de una verificación tienen un único botón «Volver» arriba.
+- **Enlace directo:** `?profesional=ID` abre el perfil de ese profesional para visitantes y clientes; a profesionales y administradores se les descarta.
 
 Lo que falta en el backend está detallado en `PEDIDO_BACKEND_PARA_NEFI.md`, un documento del equipo que no está en el repositorio.
 
@@ -150,7 +170,7 @@ overol-front/
 ├── core/
 │   ├── config.py           Variables de entorno del front (único lugar que las lee)
 │   ├── oficios.py          Oficios de la portada por categorías (nombre visible y del backend)
-│   ├── constants.py        Comunas, oficios destacados, roles y pantallas sin endpoint
+│   ├── constants.py        Comunas, oficios destacados, roles y pantallas pendientes
 │   ├── api_client.py       Cliente HTTP del backend (JWT con renovación, errores legibles, archivos)
 │   ├── session.py          Usuario actual (/auth/me/) y sesión persistente de 7 días
 │   ├── catalog_api.py      Catálogo, perfiles públicos y búsqueda por palabra clave
@@ -168,14 +188,15 @@ overol-front/
 │   ├── professional.py     Vistas del profesional
 │   ├── admin.py            Vistas del administrador
 │   ├── payments.py         Webpay de la suscripción: formulario de pago y vuelta
-│   └── assistant.py        Asistente Overil (círculo flotante y panel derecho)
+│   │   ├── support.py          Zona de soporte (cliente/profesional) e hilo de tickets compartido con el admin
+└── assistant.py        Asistente Overil (círculo flotante, panel derecho, animación y botón de ticket)
 ├── tests/                  Pruebas AppTest con un backend simulado y pruebas manuales
 └── scripts/demo_api.ps1    Arranque de la demo
 ```
 
 ## Pruebas
 
-- **Automáticas:** `python tests/correr_pruebas.py`. Usan una imitación en memoria del backend (`tests/backend_simulado.py`), así que no hace falta tenerlo encendido. Detalle en `tests/README.md`.
+- **Automáticas:** `python tests/correr_pruebas.py` (20 suites, 574 verificaciones al 02/12/2026). Usan una imitación en memoria del backend (`tests/backend_simulado.py`), así que no hace falta tenerlo encendido. Detalle en `tests/README.md`.
 - **Manuales contra el backend real:** `tests/PRUEBAS_MANUALES.md`.
 
 > Prototipo académico: las credenciales de demostración y los datos de ejemplo son ficticios y no deben usarse en producción. Webpay funciona en modo de pruebas (sandbox).

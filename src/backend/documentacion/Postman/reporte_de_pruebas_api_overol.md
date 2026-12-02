@@ -33,6 +33,37 @@ python manage.py check
 python manage.py makemigrations --check --dry-run
 ```
 
+### Actualización del 2 de diciembre de 2026
+
+**Suite del backend.** 156 pruebas. En SQLite sin migraciones pasan 141; las 15
+restantes dependen de PostgreSQL/PostGIS, de datos sembrados por migraciones o
+de una expectativa antigua de vencimiento (30 días en lugar de 72 horas).
+Detalle en
+[`pruebas-unitarias-integracion-y-otras.md`](../pruebas-unitarias-integracion-y-otras.md),
+sección 0.
+
+**Colección de Postman.** Ahora tiene 31 peticiones:
+
+- `VIS-01` envía `visit_date` (el próximo lunes, calculado en un script
+  previo) y `visit_time`, que hoy son obligatorios.
+- Se agregaron tres carpetas, **sin Test Run registrado todavía**:
+
+| Carpeta | Peticiones | Qué valida |
+|---|---|---|
+| Soporte | `TCK-01` a `TCK-05` | Ticket general con `category`; filtro por categoría; respuesta y lectura del hilo (`/messages/`); `400` para `REQUEST` sin solicitud. |
+| Overil | `ASI-01` a `ASI-03` | Pregunta sobre la página y pregunta de uso, que se responden sin Gemini ni throttle. Oficio inexistente con borrador `ticket.category = NEW_TRADE`: necesita `GEMINI_API_KEY` y acepta `503` sin ella. |
+| Administración | `ADM-01` a `ADM-06` | `GET /auth/admin/stats/` (12 semanas) y `403` para no admin; `GET /admin/ratings/?review=true`; ocultar y mostrar un comentario; bitácora filtrada por `rating_hide`. |
+
+Variables nuevas del entorno de Postman:
+
+- `admin_token`: access JWT de una cuenta `ADMIN`, que se copia a mano;
+- `visit_date`: la calcula `VIS-01`;
+- `ticket_id` y `rating_id`: los dejan las propias pruebas.
+
+`base_url` es `http://127.0.0.1:8000/api` en local y
+`https://overol-backend.onrender.com/api` en el entorno publicado. Contra el
+publicado, usar cuentas de prueba, no datos reales.
+
 El informe de Postman que sigue es una captura histórica del 19 de octubre de
 2026: 17 peticiones y 54 aserciones. No se volvió a ejecutar y no representa
 todos los contratos vigentes; tampoco es evidencia de una compra sandbox real,

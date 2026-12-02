@@ -13,7 +13,7 @@ python tests/correr_pruebas.py login busqueda   # solo algunas
 python tests/correr_pruebas.py -v               # muestra cada verificación
 ```
 
-Al final aparece `TODO OK` o la lista de verificaciones que fallaron.
+Al final aparece `TODO OK` o la lista de verificaciones que fallaron. Estado al 02/12/2026: **20 suites, 574 verificaciones, TODO OK**. La corrida completa tarda unos 10 minutos.
 Requisitos: `pip install -r requirements.txt`. **No hace falta tener el backend encendido.**
 
 ## Backend simulado
@@ -30,7 +30,11 @@ Reemplaza `requests.request`, así que ninguna petición sale a la red.
   - Catálogo paginado.
   - Disponibilidad del profesional.
   - Solicitudes con la misma validación del backend: 400 por campo o `non_field_errors`, 403 sin permiso y 409 en una transición inválida.
-  - Suscripción del usuario (cliente) obligatoria para enviar solicitudes, pago de la suscripción con Webpay (`backend.webpay_return(token, ...)` simula la vuelta), cédula por multipart, mensajes de verificación, asistente (429 y 503) y recuperación con código.
+  - Suscripción del usuario (cliente) obligatoria para enviar solicitudes, pago de la suscripción con Webpay (`backend.webpay_return(token, ...)` simula la vuelta), cédula por multipart, mensajes de verificación y recuperación con código.
+  - Asistente: 429 y 503, respuestas fijas sobre la página y borrador de ticket `NEW_TRADE` cuando el problema no calza con un oficio (por ejemplo, «ascensor»).
+  - Soporte: tickets con `category` y visita opcional, `GET/POST /tickets/{id}/messages/` y reapertura al responder.
+  - Moderación: `GET /admin/ratings/` paginado con `review`, `author_role`, `visible` y `q`, marcas `flagged_terms`/`low_treatment` (palabra completa) y `hide`/`show`.
+  - Indicadores: `GET /auth/admin/stats/` con la misma forma que el backend real (12 semanas y top de oficios).
 - **Datos de demostración:** los mismos correos de `seed_demo` (contraseña `OverolDemo123!`), más un profesional pendiente de verificación y un cliente sin teléfono ni dirección.
 - **Interruptores:**
   - `backend.caido = True` simula el backend apagado.
@@ -52,19 +56,25 @@ Es una imitación: **no reemplaza las pruebas contra el backend real** (ver `PRU
 
 | Archivo | Qué revisa |
 |---|---|
-| `prueba_login.py` | 401, bloqueo 429 del backend sin contador local, sesión persistente (identificador en la cookie, token en la memoria del servidor, restaurar al recargar, rotación, cerrar sesión, reinicio del servidor), acceso vencido, cuenta suspendida |
+| `prueba_login.py` | 401, bloqueo 429 del backend sin contador local, sesión persistente (identificador y sobre cifrado en la cookie, token en la memoria del servidor, restaurar al recargar, rotación, cerrar sesión, reinicio del servidor), acceso vencido, cuenta suspendida |
 | `prueba_registro_perfil.py` | Registro de cliente y profesional (oficio inexistente, contraseña débil, correo repetido), completar perfil, Mi perfil por `PATCH /auth/me/`, cambio y recuperación de contraseña |
-| `prueba_navegacion.py` | Navegación solo lateral de los 4 roles (sin barra superior ni pantallas sin endpoint), pantalla de ingreso con menú, «Mi cuenta», círculo del asistente, estado de verificación, cerrar sesión |
+| `prueba_navegacion.py` | Navegación solo lateral de los 4 roles (sin barra superior; «Soporte» antes de «Quiénes somos»; Contenidos y Trazabilidad ocultas), pantalla de ingreso con menú, «Mi cuenta», círculo del asistente, estado de verificación, cerrar sesión |
 | `prueba_busqueda.py` | Palabra clave sin distinguir mayúsculas ni tildes, varias palabras, filtros, «Limpiar búsqueda», visitante sin nombres |
 | `prueba_catalogo.py` | Filtros enviados al backend, paginación, perfil público, formulario de solicitud, enlace directo, portada (54 oficios por categorías, cruce con el catálogo oficial y filtro al pulsar uno), oficios retirados ocultos aunque el backend los devuelva (catálogo, búsqueda, enlace directo, formulario de solicitud y solicitudes antiguas), backend caído |
 | `prueba_solicitudes.py` | Formulario (especialidad, dirección de `/me`, errores 400 legibles), Mis solicitudes y Solicitudes con pestañas, aceptar, rechazar con motivo, cancelar de ambos lados, finalizar y confirmar en los dos órdenes, contacto, 409, vencida y «Cerrada por Overol» |
 | `prueba_suscripcion_verificacion.py` | Suscripción del cliente ($5.000) y Webpay (formulario POST con `token_ws`, vuelta sin confiar en `?status=`, con y sin sesión), solicitudes según la suscripción, cédula y mensajes de verificación |
 | `prueba_urgencias.py` | Apartado urgente: filtro «Urgente», solicitud urgente (3 horas), strike al vencer, suspensión con 3 strikes, apelación a soporte y gestión del admin |
-| `prueba_asistente.py` | Círculo y panel del asistente (abrir, cerrar con X o círculo, con y sin sesión, admin sin círculo), historial en la sesión aunque cambie de sección, aviso de datos personales, 429 y 503 |
+| `prueba_asistente.py` | Círculo y panel del asistente (abrir, cerrar con X o círculo, con y sin sesión, admin sin círculo), chips de sugerencias por rol, historial en la sesión aunque cambie de sección, aviso de datos personales, botón «Enviar ticket a soporte» cuando no hay oficio, 429 y 503 |
 | `prueba_valoraciones_reclamos.py` | Evaluar al profesional y al cliente (400 «ya calificado»), reclamos (crear, responder, mediación, resolución) y la tarifa informativa (sin pago de visitas; se ignora una vuelta de Webpay de visita) |
 | `prueba_notificaciones_tickets.py` | Notificaciones (contador, marcar una o todas, escape, cada uno las suyas) y tickets de soporte por solicitud con la respuesta del admin |
 | `prueba_profesional.py` | «Mi perfil» del profesional (datos, vista pública y reputación, oficios: agregar, editar, desactivar) y centro de desarrollo profesional |
-| `prueba_admin.py` | Panel del admin: indicadores de reclamos y tickets, verificación con la cédula, estado de cuentas, resolver reclamos y bandeja de soporte |
+| `prueba_admin.py` | Panel del admin: Indicadores (fila de KPI, gráfico semanal `vega_lite_chart`, oficios y estados, medidores), verificación con la cédula, estado de cuentas, resolver reclamos y bandeja de soporte |
+| `prueba_admin_listas.py` | Listas paginadas del admin (verificaciones y cuentas) con detalle, aprobar/rechazar y cambio de estado, 403 sin romper la pantalla, y 403 de suscripción para un profesional |
+| `prueba_soporte.py` | Soporte de cliente y profesional: ticket general por categoría, `REQUEST` ligado a una solicitud, conversación, borrador que deja Overil y bandeja del admin con filtros y respuesta |
+| `prueba_moderacion.py` | Moderación: «Requieren revisión» con alertas (reportado, trato bajo, palabras ofensivas), filtros, ocultar/mostrar con motivo y sanción al autor |
+| `prueba_fotos_oficios.py` | Fotos de trabajos (máximo 3), oficios con especialidades que reemplazan (`[]` en PATCH aparte) y certificación por oficio |
+| `prueba_perfil_visible.py` | Nombre, foto, cobertura y horario visibles según quién mira (catálogo pedido con el token y caché separada por usuario) |
+| `prueba_tarifa_fotos_perfil.py` | Tarifa de visita con advertencia, foto personal (PUT/DELETE `/auth/me/photo/`), reemplazo de fotos de trabajos y certificaciones en el perfil público |
 | `prueba_cobertura.py` | Disponibilidad con días en nombre completo, horario, comunas y tarifa; validaciones; el cliente ve el horario nuevo |
 
 `comun.py` reúne las utilidades: entrar con una cuenta del backend simulado, `check`, búsqueda de textos y peticiones.

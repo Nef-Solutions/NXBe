@@ -9,7 +9,10 @@ Anota en cada caso o y lo que viste.
 **Etapa D:** valoraciones, reclamos y tarifa informativa (casos D1 a D7).
 **Etapa E:** notificaciones y tickets de soporte (casos E1 a E5).
 **Etapa F:** perfil, reputación, oficios y desarrollo profesional (casos F1 a F6).
-**Etapa G:** panel del admin (casos G1 a G6, al final).
+**Etapa G:** panel del admin (casos G1 a G6).
+**Etapa H:** soporte, Overil sin inventar, moderación e indicadores (casos H1 a H12, al final).
+
+Se pueden hacer en local (`localhost:8501` con `runserver`) o en el sitio publicado (<https://overol-page.streamlit.app>, backend en Render). En el publicado, los cambios en la base se revisan en <https://overol-backend.onrender.com/admin/> y los códigos de recuperación llegan por correo (Brevo), no a la consola.
 
 ## Preparación (una vez)
 
@@ -54,7 +57,7 @@ cd "C:\Users\benja\Documents\NXBe_repo\overol-front"
 | 3 | Registro de profesional | Igual, con oficio **Gasfitería** y 4 años de experiencia | Cuenta creada. En `/admin/` → Professional profiles: `coverage_communes` = Santiago y Ñuñoa, estado `PENDING`. En Professional trades: un oficio Gasfitería con 4 años |
 | 4 | Contraseña débil | Registro con la contraseña `password123` | Error «La contraseña no cumple las reglas de seguridad del servidor:» con la lista de reglas |
 | 5 | Correo repetido | Registro con `cliente1@demo.overol.cl` | Error «Correo: …ya existe…» |
-| 6 | Login correcto | `cliente1@demo.overol.cl` con «Mantener mi sesión» marcado | Entra como cliente. El menú lateral muestra Inicio, Buscar profesionales, Mis solicitudes, Mis reclamos, Notificaciones, Mi perfil y Quiénes somos. No hay barra de secciones arriba |
+| 6 | Login correcto | `cliente1@demo.overol.cl` con «Mantener mi sesión» marcado | Entra como cliente. El menú lateral muestra Inicio, Buscar profesionales, Mis solicitudes, Mis reclamos, Suscripción, Notificaciones, Mi perfil, Soporte y Quiénes somos. No hay barra de secciones arriba |
 | 7 | Clave incorrecta | `cliente2@demo.overol.cl` con una clave equivocada | «Correo o contraseña incorrectos. Tras 3 intentos fallidos, la cuenta se bloquea por seguridad durante 5 minutos.» |
 | 8 | Bloqueo | 3 claves equivocadas seguidas y después la clave correcta | «Cuenta bloqueada por intentos fallidos. Intenta de nuevo en 5 minutos» (o 4, según el tiempo). Pasados 5 minutos, entra |
 | 9 | Completar perfil | En `/admin/` → Users, borra el teléfono y la dirección de `cliente2` → entra con esa cuenta | Pide «Completa tu perfil» antes de mostrar las secciones (el menú lateral solo ofrece «Cerrar sesión»). Al guardar teléfono, dirección y comuna, entra. En `/admin/` quedan guardados |
@@ -67,7 +70,7 @@ cd "C:\Users\benja\Documents\NXBe_repo\overol-front"
 | 16 | La cookie no lleva tokens | F12 → Application → Cookies → `localhost:8501` | Hay una sola cookie `overol_session`, con un valor aleatorio largo, SameSite = Lax. **No** contiene `eyJ…` (un token JWT), ni el correo ni el nombre |
 | 17 | Cerrar sesión | «Cerrar sesión» en la barra lateral → recarga la página | Vuelve a la vista de visitante y al recargar no entra solo. La cookie `overol_session` desaparece |
 | 18 | Cerrar y reabrir el navegador | Entra con «Mantener sesión», cierra el navegador entero y vuelve a abrir `localhost:8501` | Sigue dentro |
-| 19 | Reinicio del servidor del front | Con la sesión recordada, detén el front (Ctrl+C), arráncalo de nuevo y recarga | Pide iniciar sesión otra vez (el token vivía en la memoria del servidor). La cookie vieja se borra |
+| 19 | Reinicio del servidor del front | Con la sesión recordada, detén el front (Ctrl+C), arráncalo de nuevo y recarga | Sigue dentro: la cookie trae el token cifrado con `OVEROL_SESSION_SECRET` (o con la clave local `.streamlit/.session_key`). Si esa clave cambió o se borró, pide iniciar sesión y la cookie vieja se borra |
 | 20 | Sin «Mantener sesión» | Entra con la casilla desmarcada → recarga la página | Al recargar vuelve a la vista de visitante |
 | 21 | Cuenta desactivada | Con un cliente adentro, en `/admin/` → Users desmarca **Active** (o `account_status` = DEACTIVATED con Active desmarcado) → espera 1 minuto y haz clic en cualquier sección | Se cierra la sesión con el aviso «Tu sesión terminó». Si intenta entrar: «Correo o contraseña incorrectos» |
 | 21b | Cuenta suspendida | Igual, pero solo `account_status` = SUSPENDED (Active marcado) | **Limitación conocida del backend:** la sesión abierta sigue funcionando hasta que vence el token de renovación, porque SimpleJWT solo revisa `is_active`. Un ingreso nuevo sí se rechaza. Está en el pedido a Nefi |
@@ -88,7 +91,7 @@ cd "C:\Users\benja\Documents\NXBe_repo\overol-front"
 | C5 | Duplicada | Repite C4 con el mismo profesional | Error «…Ya tienes una solicitud pendiente para este profesional.» (sin `non_field_errors` ni texto técnico) |
 | C6 | Día no laboral | Elige un sábado y envía (con otro profesional configurado, o cancela antes la de C4) | Error «Fecha: La solicitud está fuera de los días de atención del profesional.» |
 | C7 | Profesional sin horario | Perfil de `profesional2` (sin C1) | Aviso «todavía no configuró su horario» y sin botón «Solicitar visita» |
-| C8 | Mis solicitudes | `cliente1` → «Mis solicitudes» | La solicitud aparece como **Pendiente**, con «vence el …» igual a `expires_at` del backend (hoy, 30 días después de creada), y **sin** datos de contacto |
+| C8 | Mis solicitudes | `cliente1` → «Mis solicitudes» | La solicitud aparece como **Pendiente**, con «vence el …» igual a `expires_at` del backend (72 horas después de creada; 3 horas si es urgente), y **sin** datos de contacto |
 | C9 | Pestañas del profesional | `profesional1` → «Solicitudes» | Pestaña «Pendientes (1)» con la solicitud y sin datos de contacto del cliente |
 | C10 | Rechazar con motivo | Rechazar → motivo «Otro» sin detalle → luego con detalle | Primero pide explicar el motivo. Después queda **Rechazada**. `cliente1` ve el motivo completo y en `/admin/` está en `rejection_reason` |
 | C11 | Aceptar y contacto | Nueva solicitud de `cliente1` → `profesional1` la acepta | Queda **Aceptada**. Cada uno ve el teléfono y la dirección del otro |
@@ -114,7 +117,7 @@ cd "C:\Users\benja\Documents\NXBe_repo\overol-front"
 | S9 | Mensaje de verificación | En «Verificación» escribe un mensaje → «Enviar mensaje». En `/admin/` → Verification case messages, responde | El mensaje aparece en el hilo y luego la respuesta de Overol |
 | S10 | Oficios del backend | Registro de profesional | La lista tiene los **66 oficios** del backend. Con «Soldador» (sin especialidades) avisa que no recibirá solicitudes hasta tenerlas y deja registrarse; con «Gasfitería» pide especialidades |
 | S11 | Asistente | `cliente1` → círculo del borde derecho → pregunta por una llave que gotea (con la clave de Gemini configurada). Cambia de sección y cierra con la X o con el círculo | Se abre un panel a la derecha con el aviso de no escribir datos personales. Responde Overil. La conversación sigue al cambiar de sección y al reabrir. Al recargar sin «Mantener sesión», el historial se pierde. Sin sesión, el panel pide iniciar sesión. En celular, el panel ocupa casi todo el ancho y el campo para escribir se ve |
-| S12 | Límite y caída del asistente | Envía 6 consultas en una hora. Luego quita la clave de Gemini y reinicia runserver | La sexta: «Llegaste al límite de consultas…». Sin la clave: «El asistente no está disponible en este momento» |
+| S12 | Límite y caída del asistente | Envía 6 problemas del hogar en una hora (las preguntas sobre la página no cuentan). Luego quita la clave de Gemini y reinicia runserver | La sexta: «Llegaste al límite de consultas…». Sin la clave: «El asistente no está disponible en este momento» |
 
 ## Etapa D: valoraciones, reclamos y tarifa informativa
 
@@ -144,8 +147,8 @@ Necesitas una solicitud **Finalizada** entre `cliente1` y `profesional1` (casos 
 
 | # | Caso | Pasos | Resultado esperado |
 |---|---|---|---|
-| F1 | Vista pública y reputación | `profesional1` (verificado y con suscripción) → «Mi perfil» → «Vista pública y reputación» | Valoración promedio, cantidad de opiniones y su perfil como lo ven los clientes |
-| F2 | Sin perfil público | Un profesional pendiente o sin suscripción → la misma pestaña | Explica que aparece al estar verificado y con suscripción vigente |
+| F1 | Vista pública y reputación | `profesional1` (verificado) → «Mi perfil» → «Vista pública y reputación» | Valoración promedio, cantidad de opiniones y su perfil como lo ven los clientes |
+| F2 | Sin perfil público | Un profesional pendiente de verificación → la misma pestaña | Explica que aparece en el catálogo cuando aprueben su verificación (los profesionales no pagan suscripción) |
 | F3 | Editar un oficio | «Oficios» → «Editar» → cambia los años, agrega una especialidad y quita otra → Guardar | En `/admin/` → Professional trades cambian los años, y el perfil queda **exactamente** con las especialidades marcadas (reemplazan a las anteriores) |
 | F3b | Quitar todas las especialidades | «Editar» → desmarca todas → Guardar | Avisa que sin especialidades no recibirá solicitudes. El perfil queda sin especialidades en ese oficio (PATCH aparte con `[]`). Vuelve a dejarlas |
 | F3c | Certificación | «Editar» → sube primero un `.docx`, luego un PDF de más de 5 MB y luego un PDF válido | Los dos primeros no se envían (formato y tamaño). Con el válido aparece «Certificación adjunta (pendiente de revisión) · Ver archivo», y en el perfil público, «Certificación de …» con su enlace |
@@ -161,12 +164,12 @@ Entra con `admin@demo.overol.cl` (rol ADMIN y `is_staff`, lo deja así `seed_dem
 
 | # | Caso | Pasos | Resultado esperado |
 |---|---|---|---|
-| G1 | Menú lateral | Entra como admin | Indicadores, Verificación, Usuarios, Reclamos, Soporte y Quiénes somos. **No** aparecen Moderación, Contenidos ni Trazabilidad (no tienen endpoint) |
-| G2 | Indicadores | «Indicadores» | Totales de reclamos y tickets, y gráficos por estado, iguales a lo que muestra `/admin/` |
+| G1 | Menú lateral | Entra como admin | Indicadores, Verificación, Usuarios, Moderación, Reclamos, Urgencias, Soporte y Quiénes somos. **No** aparecen Contenidos ni Trazabilidad: tienen endpoint en el backend, pero su pantalla aún no está hecha |
+| G2 | Indicadores | «Indicadores» | Ver H11 y H12 |
 | G3 | Verificación | «Verificación» → en la lista de pendientes, «Revisar» el profesional del caso S7 → «Ver frente» y «Ver reverso» → «Aprobar» | La lista muestra cuántos esperan revisión y qué lados de la cédula subió cada uno (10 por página). El detalle trae sus datos y oficios. Sin los dos lados: «debe cargar ambos lados…». Al aprobar vuelve a la lista, el perfil pasa a APPROVED y el profesional recibe «Resultado de verificación». Rechazar exige motivo |
 | G4 | Estado de una cuenta | «Usuarios» → elige `cliente2` en «Cuenta de esta página» → **Desactivada** con motivo y la casilla de confirmación | Sin motivo o sin confirmar no cambia. En `/admin/` → Users: DEACTIVATED. `cliente2` no puede ingresar y recibe la notificación. Vuelve a dejarla Activa |
 | G5 | Resolver un reclamo | «Reclamos» → el reclamo del caso D4 → escribe la resolución → «Resolver reclamo» | Pasa a **Resuelto**. `cliente1` ve la «Resolución de Overol». En `/admin/` → Admin audit logs: `resolve_claim` |
-| G6 | Bandeja de soporte | «Soporte» → «Abiertos» → el ticket del caso E3 → responde | Pasa a **Resuelto** y el cliente recibe «Ticket resuelto». Aparece en el filtro «Resueltos» |
+| G6 | Bandeja de soporte | «Soporte» → «Abiertos» → el ticket del caso E3 → «Ver conversación y responder» → resuelve con una respuesta | Pasa a **Resuelto** y el cliente recibe «Ticket resuelto». Aparece en el filtro «Resueltos». Ver también H4 y H5 |
 
 ## Navegación lateral y oficios de la portada
 
@@ -179,3 +182,19 @@ Entra con `admin@demo.overol.cl` (rol ADMIN y `is_staff`, lo deja así `seed_dem
 | N5 | Línea de tiempo | `cliente1` → «Mis solicitudes». Revisa una Pendiente, una Aceptada, una con «Esperando confirmación» y una Rechazada o Cancelada | Cada tarjeta muestra Enviada → Aceptada → Trabajo realizado → Finalizada con el paso actual en ámbar y los anteriores con ✓. Las cerradas sin finalizar muestran el paso final en rojo («Rechazada», «Cancelada», etc.). A 768 px el estado no se sale de la tarjeta |
 | N6 | Diseño sin emojis | Recorre las pantallas como visitante, cliente, profesional y admin | No hay emojis salvo el logo 🦺. Las estrellas ★ y la marca ✓ se ven de un solo color. Los textos usan Inter y los títulos Manrope (con internet) |
 
+## Etapa H: soporte, Overil sin inventar, moderación e indicadores
+
+| # | Caso | Pasos | Resultado esperado |
+|---|---|---|---|
+| H1 | Ticket general | `cliente1` → «Soporte» → categoría «Cuenta y pagos», asunto y mensaje → enviar | Aparece en «Mis tickets» como **Abierto**, sin solicitud asociada. En `/admin/` → Support tickets: `category` = ACCOUNT. El admin recibe «Nuevo ticket de soporte» |
+| H2 | Ticket de solicitud | `profesional1` → «Soporte» → categoría «Problema con una solicitud» sin elegir solicitud → enviar; luego elige una | Sin solicitud: «Indica la solicitud del problema.». Con ella se crea con `category` = REQUEST y `visit` |
+| H3 | Conversación | `cliente1` → abre el ticket de H1 → «Ver conversación» → escribe un mensaje | El mensaje queda en el hilo bajo el primero (la descripción). El ticket sigue **Abierto** y el admin recibe la notificación |
+| H4 | Bandeja del admin | Admin → «Soporte» → filtro de categoría «Cuenta y pagos» | Ve el ticket de H1 con nombre, correo y rol del usuario. Al responder en la conversación, `cliente1` recibe «Nuevo mensaje de soporte» |
+| H5 | Reapertura | Admin resuelve el ticket de H1 → `cliente1` responde en el hilo | Pasa a **Resuelto** y, tras la respuesta del cliente, vuelve a **Abierto** |
+| H6 | Apelación fuera de Soporte | «Soporte» no ofrece la categoría de apelación | Las apelaciones solo se envían desde «Urgencias» (strike → apelar) y aparecen en la bandeja como «Apelación de strike» |
+| H7 | Overil: oficio que no existe | `cliente1` → Overil → «Se me trabó el ascensor del edificio» | «No puedo ayudarte con eso…» con la sugerencia de enviar un ticket y el botón «Enviar ticket a soporte». Al pulsarlo abre «Soporte» con categoría «Agregar un oficio» y el texto del problema; **no se envía hasta que la persona lo confirma** |
+| H8 | Overil: preguntas de uso y de la página | Pregunta «¿cómo abro la puerta de mi refrigerador?» y luego «¿cómo funciona la suscripción?» y «hola» | La primera: «No puedo ayudarte con eso…» (no da instrucciones). Las otras: respuestas fijas sobre la página y un saludo. Ninguna gasta el límite de 5 por hora (se puede comprobar enviando más de 5) |
+| H9 | Overil: animación y sugerencias | Abre Overil con el chat vacío → pulsa un chip de sugerencia | Se ven 4 chips según el rol. La respuesta aparece con tres puntos de «escribiendo» y luego se escribe de a poco |
+| H10 | Moderación | Deja una calificación de `profesional1` a `cliente1` con trato 1 y un comentario con un insulto → admin → «Moderación» → «Requieren revisión» | La tarjeta muestra las alertas (trato bajo y la palabra marcada). Una frase con «trata» (que contiene «rata») no se marca. «Ocultar comentario» con motivo lo saca del perfil público y recalcula el promedio. «Volver a mostrar» lo devuelve. La sanción (Suspendida/Bloqueada/Desactivada) cambia el estado del autor y queda en Admin audit logs |
+| H11 | Indicadores: KPI y gráficos | Admin → «Indicadores» | Fila de KPI (usuarios sin contar admins, profesionales verificados, solicitudes, suscripciones activas), gráfico de 12 semanas con la actual más clara, oficios más pedidos (máx. 8 + «Otros») y solicitudes por estado. Los números coinciden con `/admin/` |
+| H12 | Indicadores tras un deploy | Justo después de subir un cambio de backend, abre «Indicadores» en el sitio publicado | Si Render aún no termina, puede aparecer «El recurso solicitado no existe». Esperar a «Your service is live» en Render y hacer **Reboot app** en Streamlit; luego carga bien |

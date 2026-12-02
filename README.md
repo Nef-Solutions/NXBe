@@ -69,22 +69,25 @@ Overol reúne toda la información en una sola plataforma:
 | Rol | ¿Qué puede hacer? |
 | :--- | :--- |
 | **Visitante** | Ver la portada con buscador, el catálogo de oficios y los perfiles públicos de los trabajadores (sin datos personales ni de contacto). Registrarse e ingresar. |
-| **Cliente** | Buscar trabajadores por oficio, especialidad, comuna y palabra clave; usar el asistente Overil; solicitar visitas indicando la zona del hogar (cocina, baño, dormitorio, etc.), cancelarlas y confirmarlas; calificar al trabajador y reportar reseñas; hacer reclamos y conversar con soporte; recibir notificaciones; subir, cambiar o quitar su foto de perfil y editar sus datos (salvo nombre y RUT). |
-| **Trabajador** | Todo lo del cliente, y además: perfil profesional con descripción, oficios, especialidades, certificaciones visibles en su perfil público y hasta 3 fotos de trabajos (que puede cambiar una por una); definir comunas, días, horarios y **tarifa de visita** (de $0 a $1.000.000 CLP); recibir una notificación con cada solicitud nueva; aceptar o rechazar solicitudes (con motivo), finalizar servicios y calificar al cliente; pagar la suscripción mensual; acceder al Centro de Desarrollo Profesional. |
-| **Administrador** | Revisar y aprobar o rechazar la verificación de los trabajadores (con mensajes al trabajador), gestionar cuentas, moderar reseñas (ocultarlas o mostrarlas), resolver reclamos y tickets de soporte, ver estadísticas y la bitácora de acciones, administrar los contenidos del Centro de Desarrollo Profesional y gestionar todo desde el panel de Django. |
+| **Cliente** | Buscar trabajadores por oficio, especialidad, comuna y palabra clave; usar el asistente Overil; solicitar visitas indicando la zona del hogar (cocina, baño, dormitorio, etc.), cancelarlas y confirmarlas; pagar la **suscripción mensual** ($5.000) para poder solicitar visitas, también **urgentes**; calificar al trabajador y reportar reseñas; hacer reclamos; abrir tickets en la zona de **Soporte** y conversar con el equipo; recibir notificaciones; subir, cambiar o quitar su foto de perfil y editar sus datos (salvo nombre y RUT). |
+| **Trabajador** | Lo mismo que el cliente salvo pagar suscripción y solicitar visitas, y además: perfil profesional con descripción, oficios, especialidades, certificaciones visibles en su perfil público y hasta 3 fotos de trabajos (que puede cambiar una por una); definir comunas, días, horarios y **tarifa de visita** (de $0 a $1.000.000 CLP); recibir una notificación con cada solicitud nueva; aceptar o rechazar solicitudes (con motivo), finalizar servicios y calificar al cliente; activar el **apartado urgente** (3 horas para aceptar; 3 strikes lo suspenden un mes, con apelación); usar **Soporte**; acceder al Centro de Desarrollo Profesional. |
+| **Administrador** | Ver **Indicadores** con gráficos (usuarios, verificados, solicitudes por semana y estado, oficios más pedidos); revisar y aprobar o rechazar la verificación de los trabajadores (con mensajes); gestionar cuentas; **moderar comentarios** con alertas de mal trato (ocultarlos o mostrarlos y sancionar al autor); mediar y resolver reclamos; gestionar strikes y apelaciones; responder tickets de soporte en una conversación. La bitácora y los contenidos del Centro de Desarrollo Profesional tienen API, pero por ahora se administran desde el panel de Django. |
 
 ### Funcionalidades principales
 
 - 🔍 **Tres sistemas de búsqueda:** palabra clave, lista con filtros y asistente con IA.
+- 🤖 **Asistente Overil:** recomienda el oficio del catálogo para un problema del hogar y responde preguntas sobre la página. No inventa: si el oficio no existe, ofrece enviar un ticket a soporte para agregarlo.
 - 👤 **Perfiles** de cliente y de trabajador con foto y datos editables.
 - 📅 **Solicitudes de visita** con estados (pendiente, aceptada, rechazada, cancelada, finalizada y vencida). Si el trabajador no responde en **72 horas**, la solicitud vence y se avisa a ambos.
+- ⚡ **Urgencias:** solicitudes sin fecha que el trabajador debe aceptar en 3 horas; si no, recibe un strike.
 - 🔔 **Notificaciones** al trabajador cuando recibe una solicitud nueva, y a ambas partes en cada cambio de estado.
 - ⭐ **Calificación mutua** entre clientes y trabajadores, con opción de reportar una reseña al administrador.
 - 🖼️ **Foto de perfil** para clientes y trabajadores, y **tarifa de visita** visible en el perfil del trabajador.
 - ✅ **Verificación manual** de trabajadores por parte del administrador; los documentos de identidad se guardan **cifrados**.
-- 💳 **Suscripción mensual** del trabajador con Webpay Plus (modo de pruebas).
+- 💳 **Suscripción mensual** del cliente ($5.000) con Webpay Plus (modo de pruebas). Los trabajadores no pagan.
 - 🎓 **Centro de Desarrollo Profesional** con contenidos de seguridad laboral.
-- 🛟 **Posventa:** reclamos, tickets de soporte y notificaciones.
+- 🛟 **Posventa y soporte:** reclamos con mediación, zona de soporte con tickets por categoría y conversación, y notificaciones.
+- 🛡️ **Moderación y métricas:** el administrador revisa los comentarios con alertas de mal trato y ve indicadores con gráficos.
 - 🔐 **Recuperación de contraseña** con un código de 6 dígitos enviado por correo (Brevo en producción).
 - 🍪 **Sesión persistente y cifrada:** al recargar la página la sesión se mantiene hasta que vence o se cierra.
 - 📱 **Diseño responsivo**, usable en computador y celular.
@@ -93,11 +96,11 @@ Overol reúne toda la información en una sola plataforma:
 
 | Parte | Dirección |
 | :--- | :--- |
-| Aplicación (front) | <https://overol-nxbe.streamlit.app> |
+| Aplicación (front) | <https://overol-page.streamlit.app> |
 | API | <https://overol-backend.onrender.com/api/> |
 | Panel de administración | <https://overol-backend.onrender.com/admin/> |
 
-> **Nota:** el backend usa un plan gratuito que se "duerme" tras 15 minutos sin uso, así que la primera visita puede tardar hasta un minuto. Cada `push` a `main` vuelve a publicar el sitio. Más detalles en [HOSTING.md](src/backend/documentacion/HOSTING.md).
+> **Nota:** el backend usa un plan gratuito que se "duerme" tras 15 minutos sin uso, así que la primera visita puede tardar hasta un minuto. Cada `push` a `main` vuelve a publicar el sitio. Render tarda unos minutos en desplegar el backend. Después conviene hacer **Reboot app** en Streamlit Cloud para que el front cargue la versión nueva. Más detalles en [HOSTING.md](src/backend/documentacion/HOSTING.md).
 
 ## 🧰 Tecnologías
 
@@ -282,7 +285,7 @@ Solo la base de datos queda en Docker. Sigue los pasos del [README del backend](
 
 ## 🧪 Usuarios de demostración
 
-Los crea el comando `seed_demo`, que deja a los trabajadores verificados, con horario, tarifa de visita y suscripción vigente, listos para aparecer en el catálogo. La contraseña de todos es `OverolDemo123!`.
+Los crea el comando `seed_demo`, que deja a los trabajadores verificados, con horario y tarifa de visita, listos para aparecer en el catálogo, y al cliente demo con suscripción vigente. La contraseña de todos es `OverolDemo123!`.
 
 | Rol | Correo |
 | :--- | :--- |
@@ -297,7 +300,7 @@ Los crea el comando `seed_demo`, que deja a los trabajadores verificados, con ho
 | Backend | `docker compose exec backend python manage.py test` | `python manage.py test` (desde `src/backend/`) |
 | Front | — | `python tests/correr_pruebas.py` (desde `src/overol-front/`) |
 
-Las pruebas del backend usan una base de datos temporal y simulan Gemini y Transbank. Hay pruebas **unitarias** (serializadores y modelos) y de **integración** (recorren la API completa), documentadas en [pruebas-unitarias-integracion-y-otras.md](src/backend/documentacion/pruebas-unitarias-integracion-y-otras.md). Las pruebas de la API con Postman están en [`src/backend/documentacion/Postman/`](src/backend/documentacion/Postman/).
+Estado al 02/12/2026: backend con 156 pruebas (141 pasan en SQLite; el resto necesita PostgreSQL/PostGIS o datos de migraciones) y front con 20 suites y 574 verificaciones, todas en verde. Las pruebas del backend usan una base de datos temporal y simulan Gemini y Transbank. Hay pruebas **unitarias** (serializadores y modelos) y de **integración** (recorren la API completa), documentadas en [pruebas-unitarias-integracion-y-otras.md](src/backend/documentacion/pruebas-unitarias-integracion-y-otras.md). Las pruebas de la API con Postman están en [`src/backend/documentacion/Postman/`](src/backend/documentacion/Postman/).
 
 ## 🔌 API
 
@@ -309,30 +312,32 @@ Authorization: Bearer <access_token>
 
 | Prefijo | Funcionalidad |
 | :--- | :--- |
-| `/api/auth/` | Registro, inicio de sesión, perfiles, foto de perfil (`me/photo/`), recuperación de contraseña y verificación |
+| `/api/auth/` | Registro, inicio de sesión, perfiles, foto de perfil (`me/photo/`), recuperación de contraseña, verificación, cuentas e indicadores del admin (`admin/stats/`) |
 | `/api/catalog/` | Catálogo de oficios y búsqueda de trabajadores |
 | `/api/professionals/` | Oficios, disponibilidad y fotos de trabajos del trabajador autenticado |
 | `/api/requests/` | Solicitudes de visita y sus estados |
 | `/api/ratings/` | Calificaciones, reseñas y reportes de reseñas |
 | `/api/claims/` | Reclamos de posventa |
-| `/api/tickets/` | Soporte, con mensajes y cambio de estado |
+| `/api/tickets/` | Soporte con categorías, solicitud opcional, conversación (`messages/`) y cambio de estado |
+| `/api/urgent/` | Strikes del apartado urgente y apelaciones |
 | `/api/notifications/` | Notificaciones internas |
 | `/api/professional-center/` | Centro de Desarrollo Profesional |
 | `/api/assistant/` | Asistente Overil |
-| `/api/payments/` | Suscripción del trabajador con Webpay Plus (sandbox) |
-| `/api/admin/` | Verificaciones, estadísticas, bitácora, moderación de reseñas y contenidos del centro profesional |
+| `/api/payments/` | Suscripción del cliente con Webpay Plus (sandbox) |
+| `/api/admin/` | Documentos de verificación, moderación de comentarios, strikes, bitácora, contenidos del centro profesional y estadísticas heredadas |
 
 El detalle de cada endpoint está en la [guía de integración front/API](src/backend/documentacion/guia-integracion-frontend-api.md).
 
 ## 📌 Alcance actual
 
-**Implementado:** registro y verificación manual de trabajadores, búsqueda por palabra clave, filtros y asistente, perfiles con foto, tarifa de visita, cobertura y disponibilidad, solicitudes de visita con zona del hogar y vencimiento a las 72 horas, notificaciones, calificaciones y reportes de reseñas, centro de desarrollo profesional, panel de administración (estadísticas, bitácora y moderación), posventa, reclamos y soporte, recuperación de contraseña por correo y suscripción mensual con Webpay Plus sandbox.
+**Implementado:** registro y verificación manual de trabajadores, búsqueda por palabra clave, filtros y asistente, perfiles con foto, tarifa de visita, cobertura y disponibilidad, solicitudes de visita con zona del hogar y vencimiento a las 72 horas, apartado urgente con strikes y apelaciones, notificaciones, calificaciones y reportes de reseñas, centro de desarrollo profesional, panel de administración (indicadores con gráficos, verificación, cuentas, moderación de comentarios, reclamos, urgencias y soporte), zona de soporte con conversación, asistente Overil, recuperación de contraseña por correo y suscripción mensual del cliente con Webpay Plus sandbox.
 
-> **Cobros:** Overol solo cobra la suscripción mensual de los trabajadores. El cliente le paga la visita directamente al trabajador; la tarifa del perfil es informativa y Overol no cobra comisión.
+> **Cobros:** Overol solo cobra la suscripción mensual de los clientes ($5.000). El cliente le paga la visita directamente al trabajador; la tarifa del perfil es informativa y Overol no cobra comisión.
 
 **Fuera del alcance actual:**
 
 - Cobros reales y renovación automática de la suscripción.
+- Pantallas del front para la bitácora y los contenidos del centro profesional: los endpoints existen, pero hoy se gestionan desde el panel de Django.
 - Mapas en el front.
 
 ## 🔒 Seguridad y privacidad

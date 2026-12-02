@@ -148,6 +148,18 @@ python manage.py runserver 127.0.0.1:8000
 
 En este caso `backend/.env` debe tener `POSTGRES_HOST=localhost`, como viene en `.env.example`. Usa la misma base y los mismos datos que la opción A.
 
+### Opción C: pruebas rápidas sin Docker (SQLite)
+
+Para correr la suite sin levantar PostgreSQL, desde `src/backend/` con el `venv` activo:
+
+```powershell
+$env:DATABASE_ENGINE = "sqlite3"
+python manage.py test apps.assistant apps.visits apps.payments
+Remove-Item Env:DATABASE_ENGINE
+```
+
+SQLite no tiene PostGIS: las pruebas de búsqueda por radio solo valen sobre PostgreSQL (opción A o B).
+
 Si además quieres el front en Docker apuntando a tu `runserver`:
 
 1. Agrega `host.docker.internal` a `ALLOWED_HOSTS` en `../backend/.env`.

@@ -9,17 +9,18 @@ Guía de cómo está publicado Overol sin costo y cómo volver a hacerlo paso a 
  GitHub Actions ── una vez al día ──► vence solicitudes antiguas en la base
 ```
 
-## Configuración publicada (última confirmación: 15-11-2026)
+## Configuración publicada (última confirmación: 02-12-2026)
 
-Las direcciones y los servicios de la tabla son el último estado de publicación
-registrado. Esta revisión documental no comprueba la disponibilidad actual de
-Render ni el despliegue de cada commit posterior. El backend ya integra Brevo,
+Las direcciones y los servicios de la tabla son el estado de publicación en uso
+al 2 de diciembre de 2026. Ese día se comprobó que la API respondía en Render
+(`/api/auth/admin/stats/` devolvía `401` sin token) y que la migración
+`visits.0009_supportticket_category` estaba aplicada en Supabase. El backend ya integra Brevo,
 pero la configuración de sus variables en Render y la entrega real de correo
 deben verificarse en el panel y con una prueba de envío.
 
 | Parte | Dirección | Servicio y nombre |
 |---|---|---|
-| Front | <https://overol-nxbe.streamlit.app> | Streamlit Community Cloud, app `overol-nxbe` (cuenta GitHub `Nef-Solutions`) |
+| Front | <https://overol-page.streamlit.app> | Streamlit Community Cloud, app `overol-page` (cuenta GitHub `Nef-Solutions`) |
 | Backend (API) | <https://overol-backend.onrender.com/api/> | Render, servicio web `overol-backend` del Blueprint `overol` |
 | Admin de Django | <https://overol-backend.onrender.com/admin/> | Mismo servicio de Render |
 | Base de datos y archivos | Panel de Supabase | Organización `NXBe`, proyecto `overol` (ref `ogthnnocigsmdqmgokry`, región `us-east-1`) |
@@ -27,7 +28,7 @@ deben verificarse en el panel y con una prueba de envío.
 
 | Parte | Plan | Se actualiza solo con… |
 |---|---|---|
-| Front | Gratis | push a `main` |
+| Front | Gratis | push a `main` (si no toma los cambios: **⋮ → Reboot app**) |
 | Backend | Free | push a `main` que toque `src/backend/` |
 | Base de datos y archivos | Free | No depende del código. Las migraciones las aplica el backend al arrancar. |
 | Tarea diaria | Gratis | Se ejecuta todos los días a las 09:00 UTC |
@@ -114,7 +115,7 @@ Las URLs de fotos y certificaciones en producción las entrega el bucket públic
    - `BREVO_API_KEY`: clave API v3 con permiso para **Emails transaccionales**. No habilitar permisos de campañas, contactos, SMS o WhatsApp si no se usan.
    - `DEFAULT_FROM_EMAIL`: dirección de un remitente verificado en Brevo.
    - `ANYMAIL_REQUESTS_TIMEOUT=10` es opcional; limita la llamada HTTPS a Brevo a 10 segundos por defecto.
-5. **Deploy Blueprint.** El primer despliegue construye la imagen de `src/backend/Dockerfile` y aplica las migraciones en Supabase al iniciar el contenedor. Revisa que el log confirme la última migración de autenticación del código desplegado (en el estado actual del repositorio, `authentication.0011_alter_user_managers_user_contact_preference_and_more`) y que el despliegue termine con `Your service is live 🎉`.
+5. **Deploy Blueprint.** El primer despliegue construye la imagen de `src/backend/Dockerfile`. Su `CMD` ejecuta `python manage.py migrate --noinput` y luego Gunicorn en `$PORT`, así que las migraciones se aplican en Supabase cada vez que arranca el contenedor. Revisa que el log muestre las migraciones (en el estado actual del repositorio, las últimas son `authentication.0014_capitalize_person_names`, `visits.0009_supportticket_category` y `payments.0006_client_subscription_plan_5000`) y que el despliegue termine con `Your service is live 🎉`.
 6. Comprueba que esta dirección devuelve la lista de oficios en JSON:
 
    ```text
@@ -165,7 +166,7 @@ Con `DATABASE_URL`, el contenedor ignora la base local y escribe en la de Supaba
    - **Repository:** `Nef-Solutions/NXBe`
    - **Branch:** `main`
    - **Main file path:** `src/overol-front/app.py`
-   - **App URL:** `overol-nxbe`, que da `https://overol-nxbe.streamlit.app`.
+   - **App URL:** `overol-page`, que da `https://overol-page.streamlit.app`.
 3. **Advanced settings**:
    - **Python version:** **3.11**, la misma de la imagen Docker del front y de sus pruebas. Streamlit propone 3.14 por defecto.
    - **Secrets:**
@@ -199,7 +200,7 @@ En Render, servicio **overol-backend** → **Environment** → **Edit**:
 
 | Variable | Valor actual |
 |---|---|
-| `PAYMENT_RESULT_URL` | `https://overol-nxbe.streamlit.app/` |
+| `PAYMENT_RESULT_URL` | `https://overol-page.streamlit.app/` |
 | `TRANSBANK_RETURN_URL` | `https://overol-backend.onrender.com/api/payments/transbank/return/` |
 
 **Save, rebuild, and deploy.**
@@ -246,8 +247,9 @@ Pruebas que no constan en el registro de publicación del 15 de noviembre; valid
 
 | Cambio | Qué pasa |
 |---|---|
-| Push a `main` en `src/overol-front/` | Streamlit Cloud publica la nueva versión en segundos. Las sesiones abiertas se cierran. |
-| Push a `main` en `src/backend/` | Render reconstruye la imagen y la publica (unos minutos). Si hay migraciones nuevas, se aplican al arrancar; la migración más reciente del estado actual del repositorio es `authentication.0011_alter_user_managers_user_contact_preference_and_more`. |
+| Push a `main` en `src/overol-front/` | Streamlit Cloud suele publicar la nueva versión en segundos, pero no siempre recarga los módulos de `views/` y `core/`. Para asegurarse: <https://share.streamlit.io> → menú **⋮** de la app → **Reboot app**. Las sesiones abiertas se cierran. |
+| Push a `main` en `src/backend/` | Render reconstruye la imagen y la publica (3 a 6 minutos). Mientras tanto sigue respondiendo la versión anterior: un endpoint nuevo da `404` hasta que el deploy termine (ver **Events** del servicio). Si hay migraciones nuevas, se aplican al arrancar. |
+| Cambio que toca front y backend a la vez | Esperar a que Render termine (`Your service is live`) y después hacer **Reboot app** en Streamlit. |
 | Cambio de dependencias | Igual que el anterior: ambos servicios reinstalan sus `requirements.txt` solos. |
 | Push en otras ramas | No se publica nada. Prueben en local con Docker ([DOCKER.md](DOCKER.md)) y fusionen a `main` con un Pull Request. |
 
@@ -265,6 +267,8 @@ Pruebas que no constan en el registro de publicación del 15 de noviembre; valid
 | Actions: falta `DATABASE_URL` | El flujo necesita el secret para acceder a la base | Añade `DATABASE_URL` en Settings → Secrets and variables → Actions; el flujo falla claramente si falta |
 | `$env:DATABASE_URL = ...` da "La sintaxis … no es correcta" | La ventana es CMD, no PowerShell | En CMD se usa `set "DATABASE_URL=..."` |
 | `User matching query does not exist` al asignar el rol | El comando tenía un correo de ejemplo | Usar el comando que actualiza a todos los superusuarios (paso 3 de "Crear el administrador") |
+| El front muestra «El recurso solicitado no existe» en una pantalla nueva | El front ya se publicó pero Render aún no termina de desplegar el endpoint | Esperar el deploy de Render y recargar; comprobar con `curl -i https://overol-backend.onrender.com/api/<ruta>/` (un `401` indica que la ruta ya existe) |
+| El front sigue mostrando la versión anterior tras un push | Streamlit Cloud no recargó los módulos importados | **⋮ → Reboot app** |
 
 ---
 
@@ -297,3 +301,7 @@ Además de las de [`.env.example`](../.env.example):
 | `ANYMAIL_REQUESTS_TIMEOUT` | Timeout HTTP de Brevo en segundos; valor predeterminado `10`. |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_TIMEOUT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` | Solo necesarios si se decide usar un backend SMTP alternativo. `EMAIL_TIMEOUT` limita la conexión SMTP. |
 | `PORT`, `WEB_CONCURRENCY` | Puerto y número de procesos de Gunicorn (Render define `PORT`). |
+| `PRIVATE_MEDIA_ENCRYPTION_KEY` | Clave Fernet estable para cifrar las cédulas. Si falta se deriva de `SECRET_KEY`; cambiarla deja ilegibles las cédulas ya subidas. |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Clave y modelo de Overil (por defecto `gemini-3.5-flash-lite`). |
+| `TRANSBANK_RETURN_URL`, `PAYMENT_RESULT_URL` | Callback de Webpay en el backend y página del front a la que vuelve el usuario. |
+| `DATABASE_CONN_MAX_AGE` | Segundos que Django reutiliza la conexión a Supabase (por defecto `60`). |

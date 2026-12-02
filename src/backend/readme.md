@@ -2,8 +2,18 @@
 
 API REST de Overol, desarrollada con Django y Django REST Framework. Conecta a
 personas que necesitan trabajos en el hogar con profesionales; incluye
-autenticación, catálogo, solicitudes, centro profesional, asistente y pagos
-Webpay Plus exclusivamente en sandbox.
+autenticación, catálogo, solicitudes normales y urgentes (con strikes),
+calificaciones con moderación administrativa, reclamos, zona de soporte con
+tickets y conversación, notificaciones, centro profesional, indicadores para el
+panel de administración, el asistente Overil y pagos Webpay Plus exclusivamente
+en sandbox.
+
+| Entorno | API | Base de datos y archivos |
+|---|---|---|
+| Local | `http://127.0.0.1:8000/api/` | PostgreSQL/PostGIS en Docker (`overol_db`); archivos en `media/` y `private_media/` |
+| Publicado | `https://overol-backend.onrender.com/api/` (Render, Docker) | Supabase Postgres + PostGIS; Supabase Storage (buckets `media` y `private-media`) |
+
+El frontend publicado está en <https://overol-page.streamlit.app>.
 
 ## Requisitos
 
@@ -83,11 +93,24 @@ visibles del centro profesional desde `GET /api/professional-center/content/`.
   entrega. Un fallo del proveedor se informa como `503`.
 - Overil usa Gemini para recomendar un oficio del catálogo según el problema
   descrito; no guarda historial ni entrega diagnósticos o pasos de reparación.
-  Limita el uso a 10 consultas por usuario/día, 50 globales/día, 5 por hora
-  y 30 tokens para clasificar.
-- Webpay Plus está configurado para sandbox. El plan profesional inicial cuesta
-  $5.000 CLP por un mes y la paga el **usuario cliente** (desde 2026-12); su valor y
-  duración se administran en Django Admin.
+  Las preguntas sobre la página, los saludos y los intentos de manipulación se
+  responden con textos fijos (`apps/assistant/knowledge.py`, `policy.py`) sin
+  llamar a Gemini. Si ningún oficio calza, responde que no puede ayudar y
+  devuelve un borrador de ticket `NEW_TRADE` para soporte. Las llamadas a
+  Gemini tienen límites: 5 por hora, 10 por usuario al día, 50 globales al día
+  y 30 tokens para clasificar. Las respuestas fijas no cuentan para ninguno.
+- Soporte: tickets con categoría (`GENERAL`, `REQUEST`, `NEW_TRADE`,
+  `ACCOUNT`, `APPEAL`), visita opcional e hilo de mensajes entre el usuario y
+  el administrador.
+- Moderación: el administrador lista los comentarios de las calificaciones,
+  con marcas de mal trato (`apps/visits/moderation.py`). Puede ocultarlos o
+  mostrarlos y sancionar la cuenta del autor.
+- Indicadores: `GET /api/auth/admin/stats/` entrega conteos y series para el
+  panel. `GET /api/admin/stats/` es la versión heredada.
+- Webpay Plus está configurado para sandbox. La suscripción mensual
+  (`client-monthly`, $5.000 CLP por un mes) la paga el **usuario cliente**
+  desde 2026-12; los profesionales no pagan. Su valor y duración se
+  administran en Django Admin.
   La renovación es manual y no hay cobro recurrente.
 
 Configura `GEMINI_API_KEY` en `.env` para probar respuestas del modelo. No
@@ -123,11 +146,11 @@ python manage.py makemigrations --check --dry-run
 
 Las pruebas Django usan una base temporal y simulan las llamadas externas a
 Gemini y Transbank. No equivalen a una llamada real al modelo ni a una compra
-sandbox. La última ejecución completa registrada, del 15 de noviembre de 2026,
-obtuvo 79 pruebas aprobadas dentro de Docker. El estado de validación más
-reciente está fechado en el [reporte de pruebas](documentacion/Postman/reporte_de_pruebas_api_overol.md);
-no se debe interpretar el resultado histórico como una ejecución de esta
-actualización documental.
+sandbox. Al 2 de diciembre de 2026 la suite tiene 156 pruebas. En SQLite sin
+migraciones (`DATABASE_ENGINE=sqlite3`) pasan 141; las 15 restantes necesitan
+PostgreSQL/PostGIS, datos sembrados por migraciones, o tienen una expectativa
+antigua de vencimiento. El detalle está en
+[`pruebas-unitarias-integracion-y-otras.md`](documentacion/pruebas-unitarias-integracion-y-otras.md).
 
 Las solicitudes pendientes de visita y los pagos pendientes antiguos se pueden vencer manualmente:
 
@@ -149,7 +172,12 @@ En producción, GitHub Actions ejecuta ambos comandos diariamente.
 - [Reporte Postman y estado de pruebas](documentacion/Postman/reporte_de_pruebas_api_overol.md):
   conserva por separado los resultados históricos de Postman y la cobertura
   Django actual.
+- [Pruebas](documentacion/pruebas-unitarias-integracion-y-otras.md): estado
+  de las suites del backend y del front y cómo correrlas.
+- [Docker](documentacion/DOCKER.md), [publicación](documentacion/HOSTING.md) y
+  [bitácora de hosting](documentacion/BITACORA_DOCKER_Y_HOSTING.md).
 - [Dependencias Python](documentacion/requirements.txt).
 
-Los archivos JSON de la carpeta `documentacion/Postman/` son artefactos de una
-ejecución histórica y no representan por sí solos el contrato completo vigente.
+La colección de `documentacion/Postman/` se amplió el 02/12/2026 (soporte,
+Overil y administración). El archivo `*.postman_test_run.json` sigue siendo la
+ejecución histórica del 19/10/2026.

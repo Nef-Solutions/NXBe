@@ -2,7 +2,8 @@
 
 Este manual describe el backend que existe en el repositorio: arquitectura,
 configuración, reglas, modelos, rutas HTTP, flujos, pruebas y límites conocidos.
-Está dirigido a desarrollo, QA y operación local. Cuando una capacidad depende
+Está dirigido a desarrollo, QA y operación, tanto en local como en el entorno
+publicado (Render + Supabase + Streamlit Cloud). Cuando una capacidad depende
 de un servicio externo o no está implementada, se indica explícitamente.
 
 > Para implementar el cliente web sin inferir contratos, consultar también la
@@ -29,11 +30,14 @@ mantiene sus perfiles, catálogo, solicitudes, posventa y soporte. Incluye:
   imágenes/PDFs de cédula para revisión manual.
 - Catálogo de oficios, especialidades, zonas del hogar, búsqueda y disponibilidad.
 - Solicitudes de visita con estados, reglas de agenda y vencimiento.
-- Calificaciones, reclamos, tickets, notificaciones y contenidos profesionales.
+- Calificaciones con moderación administrativa, reclamos, tickets de soporte
+  con categorías e hilo de mensajes, notificaciones y contenidos profesionales.
+- Apartado urgente con strikes, suspensión y apelación.
+- Indicadores para el panel de administración.
 - Overil, un asistente en español de Chile limitado al dominio de Overol, conectado
   a Gemini y protegido con filtros, límites de uso y control de salida.
-- Pagos Webpay Plus sandbox para suscripción profesional mensual; no existe un
-  endpoint vigente para cobrar visitas.
+- Pagos Webpay Plus sandbox para la suscripción mensual del usuario cliente; no
+  existe un endpoint vigente para cobrar visitas.
 - Django Admin, una vista local de demostración y una consola HTML de pruebas API
   local ignorada por Git.
 
@@ -47,11 +51,13 @@ backend/
 ├── apps/
 │   ├── authentication/   usuarios, perfiles, JWT, verificación y seguridad
 │   ├── catalog/          oficios, especialidades, búsqueda y disponibilidad
-│   ├── visits/           solicitudes, calificaciones, posventa y soporte
-│   ├── assistant/        política de Overil, cuotas y Gemini
-│   └── payments/         pagos de suscripción profesional en sandbox
+│   ├── visits/           solicitudes, urgencias, calificaciones, moderación,
+│   │                     posventa, soporte, notificaciones y bitácora
+│   ├── assistant/        Overil: respuestas fijas, política, cuotas y Gemini
+│   └── payments/         suscripción mensual del cliente (Webpay sandbox)
 ├── core/                 configuración Django y enrutamiento raíz
 ├── documentacion/        documentación del backend
+├── .env.example          plantilla de variables para local
 ├── docker-compose.yml    PostgreSQL/PostGIS (incluido por el compose del front)
 ├── Dockerfile            imagen del backend (Gunicorn + WhiteNoise)
 └── manage.py
@@ -159,12 +165,29 @@ el inicio a 5 y la confirmación a 10 solicitudes por hora y dirección IP.
   persistente `postgres_data` (proyecto `overol-backend`) y un *healthcheck*
   con `pg_isready`.
 
-El `docker-compose.yml` de la raíz incluye ese servicio y agrega los volúmenes
-`media_data` y `private_media_data` para los archivos subidos.
+`src/overol-front/docker-compose.yml` incluye ese servicio y agrega los
+volúmenes `media_data` y `private_media_data` para los archivos subidos.
 
-PostgreSQL es la base normal. `DATABASE_ENGINE=sqlite3` selecciona SQLite para
-pruebas locales especiales; por defecto se usa PostgreSQL. La búsqueda por radio
-requiere PostgreSQL con PostGIS.
+PostgreSQL es la base normal. `DATABASE_ENGINE=sqlite3` (con `SQLITE_NAME`
+opcional) selecciona SQLite para correr la suite sin Docker; por defecto se usa
+PostgreSQL. La búsqueda por radio requiere PostgreSQL con PostGIS.
+
+### Entorno publicado (hosteado)
+
+| Pieza | Servicio | Detalle |
+|---|---|---|
+| API Django | Render (Web Service Docker) | `https://overol-backend.onrender.com`. Render construye `src/backend/Dockerfile`; el `CMD` ejecuta `migrate --noinput` y luego Gunicorn en `$PORT`. Cada push a `main` dispara un deploy automático (unos minutos). Plan gratuito: duerme tras inactividad. |
+| Base de datos | Supabase Postgres + PostGIS | Se conecta con `DATABASE_URL` (pooler). Las migraciones se aplican solas al arrancar el contenedor. |
+| Archivos | Supabase Storage (S3) | Bucket público `S3_MEDIA_BUCKET` (fotos, certificaciones) y privado `S3_PRIVATE_BUCKET` (cédulas cifradas con Fernet usando `PRIVATE_MEDIA_ENCRYPTION_KEY`). |
+| Correo | Brevo (API HTTPS) | `EMAIL_BACKEND=anymail.backends.brevo.EmailBackend`, `BREVO_API_KEY`, `DEFAULT_FROM_EMAIL`. |
+| Overil | Google Gemini | `GEMINI_API_KEY`, `GEMINI_MODEL`. |
+| Pagos | Transbank integración | `TRANSBANK_RETURN_URL=https://overol-backend.onrender.com/api/payments/transbank/return/`, `PAYMENT_RESULT_URL=https://overol-page.streamlit.app/`. |
+| Frontend | Streamlit Cloud | `https://overol-page.streamlit.app`, con `OVEROL_API_URL` en sus *secrets*. Tras cada push del front hay que pulsar **Reboot app**. |
+
+Diferencias con local: en local no hay buckets (se usa `media/` y
+`private_media/` en disco), el correo sale por consola, el callback de
+Transbank no es alcanzable desde Internet y `DEBUG=True`. El paso a paso de
+publicación está en [`HOSTING.md`](HOSTING.md).
 
 ## 4. Arquitectura HTTP, autenticación y errores
 
@@ -175,9 +198,9 @@ Las rutas de aplicación se registran en [`core/urls.py`](../core/urls.py):
 | `/api/auth/` | Cuentas, JWT, perfiles, verificación y administración. |
 | `/api/catalog/` | Catálogo público y perfiles/búsqueda profesional. |
 | `/api/professionals/` | Alias de búsqueda y administración del perfil propio. |
-| `/api/` | Solicitudes, calificaciones, reclamos, tickets, notificaciones y centro profesional. |
+| `/api/` | Solicitudes, urgencias, calificaciones y moderación, reclamos, tickets, notificaciones, centro profesional, bitácora e indicadores heredados. |
 | `/api/assistant/` | Chat Overil. |
-| `/api/payments/` | Suscripción mensual profesional; sin cobro de visitas por API. |
+| `/api/payments/` | Suscripción mensual del cliente; sin cobro de visitas por API. |
 | `/api/admin/verifications/` | Acceso administrativo a documentos privados. |
 
 Salvo excepciones indicadas en la tabla de endpoints, se espera JSON y se usan
@@ -247,15 +270,19 @@ Los valores actuales son de desarrollo, no un perfil de despliegue seguro:
 `authentication.User` extiende `AbstractUser` e incluye correo único como
 identificador de inicio de sesión, rol, RUT opcional único, teléfono, dirección,
 comuna, foto, estado de cuenta, aceptación de privacidad, contadores de intentos
-de acceso y fecha de bloqueo. Los roles son `CLIENT`, `PROFESSIONAL` y `ADMIN`.
-El método `save()` valida y normaliza nombre, apellido y RUT.
+de acceso, fecha de bloqueo, preferencia de contacto y `subscription_expires_at`
+(suscripción del cliente). Los roles son `CLIENT`, `PROFESSIONAL` y `ADMIN`.
+El método `save()` valida y normaliza el RUT y escribe nombre y apellido con
+mayúscula inicial en cada palabra. Las partículas `de`, `del`, `la`, `las`,
+`los`, `y`, `e` quedan en minúscula cuando no van al inicio.
 
 `ProfessionalProfile` está relacionado uno-a-uno con `User`. Guarda RUT único,
 documentos frontal/trasero de cédula, estado de verificación (`PENDING`,
 `APPROVED`, `REJECTED`), tarifa de visita, expiración de suscripción, promedio de
 calificación, presentación, certificación, disponibilidad, horario, cobertura
-por comuna y coordenadas. `has_active_subscription` compara la expiración con
-la hora actual.
+por comuna, coordenadas y el apartado urgente (`accepts_urgent`,
+`urgent_suspended_until`). Su `subscription_expires_at` es heredado del modelo
+anterior en que pagaba el profesional; hoy no condiciona la visibilidad.
 
 `VerificationCaseMessage` representa mensajes del profesional sobre su
 verificación y respuesta/resolución administrativa.
@@ -280,14 +307,17 @@ Los documentos de cédula se guardan bajo `PRIVATE_MEDIA_ROOT`, separado de
 ### Solicitudes y posventa
 
 - `VisitRequest`: cliente, profesional, oficio y/o especialidad, descripción de
-  problema, fecha/hora, comuna, dirección, zona opcional, estado,
-  `expires_at` y fechas de confirmación.
-- `Rating`: calidad, puntualidad y trato (1 a 5), comentario, autor y persona
-  evaluada; un autor solo califica una vez una visita.
+  problema, fecha/hora, comuna, dirección, zona opcional, estado, `is_urgent`,
+  `expires_at` (72 h normal, 3 h urgente) y fechas de confirmación.
+- `Rating`: calidad, puntualidad y trato (1 a 5), comentario obligatorio, autor,
+  persona evaluada y oficio; un autor solo califica una vez una visita.
+  `is_visible` (lo cambia la moderación) e `is_reported`/`report_reason` (reporte
+  de la contraparte).
 - `AfterSalesClaim`: reclamo único por visita, descripción, respuesta del
-  profesional, resolución administrativa y estado.
-- `SupportTicket`: ticket del usuario, descripción, visita opcional, respuesta y
-  estado.
+  profesional, mensaje de mediación, resolución administrativa y estado.
+- `SupportTicket`: ticket del usuario con `category` (`GENERAL`, `REQUEST`,
+  `NEW_TRADE`, `ACCOUNT`, `APPEAL`), asunto, descripción, visita opcional,
+  respuesta y estado (`OPEN`, `IN_REVIEW`, `RESOLVED`).
 - `SupportTicketMessage`: mensaje individual de una conversación de soporte,
   asociado a un ticket y a su emisor.
 - `Notification`: aviso privado a un usuario, opcionalmente relacionado con una
@@ -345,7 +375,13 @@ Todas las rutas de esta sección usan el prefijo `/api/auth/`.
 | `POST /verification/messages/` | Profesional | Envía un mensaje de verificación. |
 | `POST /verification/{profile_id}/approve/` | Rol `ADMIN` | Aprueba profesional solo con ambos documentos cargados, notifica, audita y resuelve el último mensaje. |
 | `POST /verification/{profile_id}/reject/` | Rol `ADMIN` | Rechaza; requiere `reason`, notifica y audita. |
-| `POST /admin/accounts/{user_id}/status/` | Rol `ADMIN` | Cambia estado con motivo; notifica y audita. |
+| `GET, PUT, DELETE /me/photo/` | Autenticado | Lee, sube/reemplaza (multipart, campo `photo`, JPG/PNG ≤5 MB) o quita la foto de perfil. |
+| `GET /admin/verifications/` | Rol `ADMIN` | Profesionales pendientes, paginado. |
+| `GET /admin/verifications/{profile_id}/` | Rol `ADMIN` | Detalle de un perfil con oficios y presencia de documentos. |
+| `GET /admin/accounts/?role=&status=&q=` | Rol `ADMIN` | Lista paginada de cuentas. |
+| `GET /admin/accounts/{user_id}/` | Rol `ADMIN` | Detalle de cuenta (incluye `professional_profile_id`). |
+| `POST /admin/accounts/{user_id}/status/` | Rol `ADMIN` | Cambia estado con motivo. Distinto de `ACTIVE` deja `is_active=False` e invalida los refresh tokens; notifica y audita. |
+| `GET /admin/stats/` | Rol `ADMIN` | Indicadores del panel: usuarios, profesionales, suscripciones, solicitudes, serie de 12 semanas y oficios más pedidos (`AdminStatsView`). |
 
 El alta requiere `email`, `first_name`, `last_name`, `rut`, contraseña, rol,
 aceptación de privacidad y versión. No se permite registrarse como admin. RUT
@@ -456,9 +492,11 @@ dirección y comuna se revelan únicamente a usuarios admin a través del serial
 de perfil.
 
 La búsqueda/perfil/comunas filtran profesionales con verificación `APPROVED`,
-cuenta `ACTIVE` y suscripción cuyo `subscription_expires_at` sea posterior al
-momento actual. Si expira, no aparece en búsqueda ni detalle y no admite nuevas
-solicitudes. La búsqueda por radio requiere PostGIS; sin PostGIS responde error
+cuenta `ACTIVE`, `is_available=True` y al menos un oficio activo. Desde
+diciembre de 2026 el profesional no paga suscripción, así que su vencimiento no
+lo oculta. `?urgent=true` deja solo a quienes tienen el apartado urgente activo
+y sin suspensión. El detalle muestra solo opiniones con `is_visible=True`. La
+búsqueda por radio requiere PostGIS; sin PostGIS responde error
 de validación, no realiza una aproximación silenciosa.
 
 ### Rutas para profesionales autenticados
@@ -504,14 +542,20 @@ Al crear se requieren profesional, oficio o especialidad, descripción del
 problema, fecha, hora y dirección. La comuna es opcional; si se envía y el
 profesional definió cobertura, debe estar incluida. El serializer también valida:
 
-- Cliente con rol `CLIENT`.
-- Profesional aprobado, con suscripción vigente, disponible y con la especialidad seleccionada.
+- Cliente con rol `CLIENT` y suscripción mensual vigente
+  (`User.subscription_expires_at`); si no, `400` «Necesitas una suscripción
+  mensual vigente para solicitar visitas.».
+- Profesional aprobado, disponible y con la especialidad seleccionada.
+- Si `is_urgent=true`, el profesional debe tener el apartado urgente activo; la
+  fecha/hora son opcionales y no se valida su agenda.
 - Fecha no pasada, día de atención configurado y hora en formato `HH:MM` o
   intervalo `HH:MM - HH:MM` dentro del horario del profesional.
 - Sin otra solicitud `PENDING` del mismo cliente al mismo profesional.
 - Si se configura cobertura por comuna, la comuna solicitada debe estar incluida.
 
-Se asigna vencimiento a 72 horas en `expires_at`. El acceso a teléfono/dirección/comuna de
+Se asigna vencimiento en `expires_at`: 72 horas, o 3 horas si es urgente. Una
+urgente que vence sin aceptar genera un `UrgentStrike` (3 vigentes suspenden el
+apartado urgente por un mes; ver guía de integración, sección 8b). El acceso a teléfono/dirección/comuna de
 contacto se habilita solo a las dos partes de una visita `ACCEPTED`,
 `PROFESSIONAL_FINISHED` o `COMPLETED`.
 
@@ -545,11 +589,32 @@ comando de pagos es `python manage.py expire_pending_payments` y marca como
 ### Calificaciones
 
 `POST /api/ratings/` crea una calificación de la visita, con `quality`,
-`punctuality` y `treatment` entre 1 y 5 y comentario opcional. Solo la pueden
+`punctuality` y `treatment` entre 1 y 5 y comentario obligatorio. Solo la pueden
 calificar cliente o profesional involucrados, con visita `COMPLETED`, dentro de
 los 30 días posteriores a `completed_at`. Se permite una calificación por autor
 y visita. La persona evaluada es automáticamente la contraparte. Si se evalúa al
-profesional se actualiza su promedio a partir de calidad, puntualidad y trato.
+profesional se actualiza su promedio a partir de calidad, puntualidad y trato,
+considerando solo las calificaciones visibles.
+
+`GET /api/ratings/?mine=1` o `?visit={id}` lista las propias o las de una
+visita en la que se participa; `POST /api/ratings/{id}/report/` con `reason`
+reporta una calificación recibida (`is_reported`).
+
+**Moderación (admin).** `GET /api/admin/ratings/` (paginado) admite `review`,
+`reported`, `author_role`, `visible`, `author` y `q`.
+`POST /api/admin/ratings/{id}/hide|show/` cambia la visibilidad, recalcula
+`rating_avg` y audita. El módulo `apps/visits/moderation.py` define lo
+siguiente:
+
+- `OFFENSIVE_TERMS`: lista de insultos y malos tratos;
+- `flagged_terms()`: confirma cada término como palabra completa, sin acentos;
+- `offensive_q()`: prefiltro amplio en la base de datos;
+- `needs_review_q()`: reportado, `treatment ≤ 2` (`LOW_TREATMENT`) o término
+  ofensivo.
+
+Con `review=true` la vista confirma en Python con `flagged_terms` para
+descartar falsos positivos por subcadena (p. ej. «trata»/«rata»). La sanción se
+aplica sobre la cuenta del autor con `POST /api/auth/admin/accounts/{id}/status/`.
 
 ### Reclamos
 
@@ -559,6 +624,7 @@ profesional se actualiza su promedio a partir de calidad, puntualidad y trato.
 | `POST /api/claims/` | Cliente de una visita completada crea un reclamo; uno por visita. |
 | `POST /api/claims/{id}/respond/` | Profesional dueño responde un reclamo abierto. |
 | `POST /api/claims/{id}/escalate/` | Cliente o profesional participante escala. |
+| `POST /api/claims/{id}/mediate/` | Admin envía un mensaje de mediación (`MEDIATED`) sin cerrar. |
 | `POST /api/claims/{id}/resolve/` | Admin resuelve con `resolution`; registra auditoría. |
 
 Estados de reclamo: `OPEN`, `PROFESSIONAL_RESPONDED`, `ESCALATED`, `MEDIATED`,
@@ -566,28 +632,61 @@ Estados de reclamo: `OPEN`, `PROFESSIONAL_RESPONDED`, `ESCALATED`, `MEDIATED`,
 
 ### Tickets de soporte
 
-- `GET /api/tickets/`: admin ve todos; usuario ve los propios. Admite filtro
-  opcional `?status=OPEN|IN_REVIEW|RESOLVED`.
-- `POST /api/tickets/`: requiere asunto, descripción (máximo 500) y una visita
-  que pertenezca al usuario según el serializer.
-- `POST /api/tickets/{id}/resolve/`: solo admin, requiere `response`, actualiza
-  estado, audita y notifica al usuario.
+Zona de soporte común para clientes y profesionales:
 
-Estados: `OPEN`, `IN_REVIEW`, `RESOLVED`.
+- `GET /api/tickets/?status=&category=`: admin ve todos; usuario ve los
+  propios, del más reciente al más antiguo.
+- `POST /api/tickets/`: `subject` (≤160) y `description` (≤500) obligatorios.
+  `visit` es opcional y debe ser del usuario. `category` acepta `GENERAL`,
+  `REQUEST`, `NEW_TRADE` o `ACCOUNT`:
+  - con `visit` y sin categoría queda `REQUEST`;
+  - `REQUEST` sin visita responde `400`;
+  - `APPEAL` está reservada a las apelaciones de strike.
+
+  La descripción se copia como primer `SupportTicketMessage` y se notifica a
+  todos los admins.
+- `GET, POST /api/tickets/{id}/messages/`: hilo del ticket (`body` ≤2000).
+  Si escribe el usuario, el ticket se reabre (`OPEN`) y se avisa a los admins.
+  Si escribe un admin, se notifica al usuario.
+- `PATCH /api/tickets/{id}/status/` (admin): `OPEN` o `IN_REVIEW`.
+- `POST /api/tickets/{id}/resolve/` (admin): requiere `response`, la agrega
+  al hilo, deja `RESOLVED`, audita y notifica.
+
+La migración `visits.0009_supportticket_category` agregó `category` y
+clasificó los tickets existentes:
+
+- con visita → `REQUEST`;
+- ligados a un strike → `APPEAL`;
+- el resto → `GENERAL`.
 
 ### Notificaciones y centro profesional
 
 - `GET /api/notifications/`: solo notificaciones propias.
 - `POST /api/notifications/{id}/read/`: marca como leída; no permite acceder a
   notificaciones de otro usuario.
+- `POST /api/notifications/read-all/`: marca todas las propias como leídas.
 - `GET /api/professional-center/content/`: requiere rol profesional y lista
   contenido visible ordenado por módulo/orden.
 - La migración `visits.0004_seed_safety_resources` carga nueve recursos (seis
   videos, dos canales y una lista de reproducción de YouTube) en el módulo
   `SAFETY`. Se gestionan desde Django Admin como contenido externo; el backend
   guarda enlaces y descripciones, no descarga ni aloja los videos.
-- `POST /api/professional-center/progress/`: rol profesional, registra avance
-  del contenido; un contenido solo puede tener una marca por profesional.
+- `GET, POST /api/professional-center/progress/`: rol profesional, consulta o
+  registra avance; un contenido solo puede tener una marca por profesional.
+- `GET, POST /api/admin/professional-center/content/` y
+  `PATCH, DELETE /api/admin/professional-center/content/{id}/` (admin): CRUD
+  del contenido; `DELETE` solo lo oculta (`is_visible=False`). Todo queda en
+  `AdminAuditLog`.
+
+### Bitácora e indicadores heredados
+
+- `GET /api/admin/audit-log/` (admin, paginado): filtros `user`, `action`,
+  `from`, `to` (`AAAA-MM-DD`).
+- `GET /api/admin/stats/` (admin) es la versión **heredada** de indicadores:
+  `{users, professionals, verified_professionals, requests_by_status,
+  claims_by_status}`. Sus conteos por estado no limpian el `ordering` del
+  modelo (`-created_at`) y pueden salir partidos. El panel usa
+  `GET /api/auth/admin/stats/`, que sí aplica `.order_by()` antes de agrupar.
 
 ## 9. Overil: asistente de hogar
 
@@ -609,6 +708,10 @@ El mensaje debe tener entre 1 y 1500 caracteres. Respuesta normal:
 }
 ```
 
+Si no hay oficio del catálogo para el problema, la respuesta agrega
+`ticket: {category: "NEW_TRADE", subject, description}`: un borrador que el
+frontend ofrece enviar a soporte. El backend no crea el ticket.
+
 Overil está enfocado en recomendar el oficio del catálogo que puede ayudar con
 un problema del hogar. No atiende recetas, tareas escolares, programación,
 política, deportes, matemáticas ni temas ajenos; rechaza intentos reconocidos de
@@ -616,6 +719,19 @@ cambiar su tarea o ignorar instrucciones.
 
 ### Defensas en capas
 
+0. **Respuestas fijas** (`views._fixed_reply`, sin Gemini ni throttle):
+   - `policy.is_injection` rechaza intentos de manipulación;
+   - `knowledge.answer_about_page` responde preguntas sobre la página con
+     textos ajustados al rol. Temas: strikes, urgencias, suscripción,
+     cancelar, ser profesional, verificación, cómo pedir, precios,
+     calificaciones, oficio faltante, reclamos/soporte, cobertura, cuenta,
+     privacidad, búsqueda, qué es Overol y quién es Overil;
+   - las preguntas de uso («cómo abro/enciendo/configuro…») sin término de
+     falla reciben `HOW_TO_RESPONSE` («No puedo ayudarte con eso…»);
+   - los saludos y agradecimientos cortos (≤6 palabras) reciben un saludo.
+
+   Los temas de la página solo se evalúan si el mensaje no describe un
+   problema del hogar.
 1. **Filtro de entrada:** normaliza acentos y mayúsculas; identifica patrones de
    jailbreak, solicitudes fuera de dominio y temas ajenos. Los rechazos se
    responden sin llamar a Gemini.
@@ -625,14 +741,20 @@ cambiar su tarea o ignorar instrucciones.
 3. **Respuesta fija:** el backend genera la recomendación a partir del oficio
    validado. No devuelve texto libre del modelo, diagnósticos, pasos de
    reparación, medidas de contención ni afirmaciones de precios o garantías.
-   Si no se identifica un oficio, pide una descripción más clara.
+   La recomendación sale de `knowledge.trade_recommendation`. Si el modelo
+   responde `SIN_COINCIDENCIA`, se devuelve `UNIDENTIFIED_TRADE_RESPONSE`, que
+   sugiere enviar un ticket a soporte. El prompt prohíbe elegir un oficio
+   «parecido» y trata las instrucciones de uso de artefactos como fuera de
+   alcance.
 
 ### Modelo, cuota y privacidad
 
 - Proveedor: Google Gemini a través de `google-genai`; no se usa OpenAI.
 - Modelo configurado por defecto: `gemini-3.5-flash-lite`.
 - Máximo de salida para la clasificación: 30 tokens.
-- Throttle DRF: 5 solicitudes por hora por usuario autenticado.
+- Throttle DRF: 5 solicitudes por hora por usuario autenticado
+  (`AssistantThrottle`, scope `assistant`). Las respuestas fijas del paso 0 no
+  lo consumen.
 - Límite persistente adicional: 10 llamadas por usuario por día y 50 llamadas
   globales por día.
 - La reserva de cuota se serializa con transacciones/bloqueos en base de datos.
@@ -666,7 +788,7 @@ Estados de transacción: `PENDING`, `AUTHORIZED`, `REJECTED`, `FAILED`. Un pago
 pendiente de más de 30 minutos se marca `FAILED` al intentar crear otro pago del
 mismo objetivo. Se rechaza iniciar un segundo pago mientras haya otro pendiente.
 
-### Suscripción profesional
+### Suscripción del cliente
 
 | Método y ruta | Rol | Descripción |
 |---|---|---|
@@ -675,20 +797,21 @@ mismo objetivo. Se rechaza iniciar un segundo pago mientras haya otro pendiente.
 
 Flujo:
 
-1. El profesional inicia sesión y solicita iniciar pago.
+1. El cliente (cuenta activa) inicia sesión y solicita iniciar pago; otro rol o
+   una cuenta no activa recibe `403`.
 2. El backend obtiene el único plan activo desde la base de datos; no acepta
    monto, código de plan ni duración enviados por el cliente. Si no hay plan
-   activo, el inicio falla con `409`.
+   activo, el inicio falla con `503`; si ya hay un pago pendiente, `409`.
 3. El servidor crea transacción `PENDING` con importe y duración copiados del
    plan, obtiene de Webpay `url` y `token` y los entrega al frontend.
 4. El frontend debe hacer un formulario HTTP `POST` a la URL de Webpay con el
    campo `token_ws`.
 5. Transbank devuelve el control a `TRANSBANK_RETURN_URL`.
 6. El backend confirma el token con el SDK y verifica orden, sesión e importe.
-   Solo con estado autorizado extiende `subscription_expires_at` por la
+   Solo con estado autorizado extiende `User.subscription_expires_at` por la
    duración guardada en la transacción.
-7. El callback redirige a `PAYMENT_RESULT_URL`, incluyendo estado e id del
-   perfil profesional.
+7. El callback redirige a `PAYMENT_RESULT_URL` con
+   `?status=authorized|rejected|cancelled|error&kind=subscription`.
 
 Si la suscripción sigue vigente, renovar suma a la expiración la duración en
 meses comprada; si ya venció o nunca estuvo activa, suma esa duración desde la
@@ -702,20 +825,20 @@ plan activo, protegido además por una restricción única de base de datos. Par
 cambiar a otro plan, desactivar primero el actual y luego activar el nuevo. La
 duración y el monto de los pagos iniciados quedan guardados en la transacción.
 
-Webpay Plus de esta integración no cobra automáticamente cada mes. El
-profesional debe iniciar un nuevo pago manual; si vence, el perfil se oculta del
-catálogo y no acepta nuevas solicitudes hasta renovar.
+Webpay Plus de esta integración no cobra automáticamente cada mes. El cliente
+debe iniciar un nuevo pago manual; si vence, puede seguir buscando pero
+`POST /api/requests/` responde `400` hasta renovar.
 
 La consulta de estado devuelve además el plan actualmente activo:
 
 ```json
 {
-  "professional_profile_id": 7,
+  "user_id": 12,
   "status": "ACTIVE",
-  "amount": "10000",
+  "amount": "5000",
   "plan": {
-    "code": "professional-monthly",
-    "name": "Suscripción profesional mensual",
+    "code": "client-monthly",
+    "name": "Suscripción mensual de usuario",
     "duration_months": 1
   },
   "expires_at": "2026-12-13T23:59:59-03:00",
@@ -723,8 +846,7 @@ La consulta de estado devuelve además el plan actualmente activo:
 }
 ```
 
-Si no existe un plan activo, la consulta responde `503`; no se inicia un pago y
-la ruta de inicio responde `409`.
+Si no existe un plan activo, la consulta y el inicio responden `503`.
 
 Respuesta de inicio (ejemplo):
 
@@ -732,8 +854,9 @@ Respuesta de inicio (ejemplo):
 {
   "id": 42,
   "visit_id": null,
-  "professional_profile_id": 7,
-  "amount": "10000",
+  "professional_profile_id": null,
+  "subscriber_id": 12,
+  "amount": "5000",
   "buy_order": "ov-...",
   "status": "PENDING",
   "url": "https://webpay3gint.transbank.cl/...",
@@ -757,8 +880,8 @@ Transbank:
 - Los campos `token_ws`, `TBK_TOKEN` y `TBK_ORDEN_COMPRA` se aceptan desde la
   query string o el body. Sin `token_ws`, toma `TBK_ORDEN_COMPRA` como retorno
   cancelado y actualiza solo una suscripción pendiente.
-- Redirige a `PAYMENT_RESULT_URL` con `status` y, si corresponde,
-  `professional_profile_id`. Los tokens de pagos antiguos de visitas no se
+- Redirige a `PAYMENT_RESULT_URL` con `status` y `kind=subscription` (o
+  `professional_profile_id` para pagos antiguos). Los tokens de pagos antiguos de visitas no se
   confirman.
 - Respuesta de error/cancelación también se expresa como query string; el
   frontend debe interpretar el resultado y consultar la API si necesita el
@@ -776,8 +899,8 @@ compra real.
 
 `/admin/` utiliza el modelo de usuario personalizado y registra perfiles,
 verificaciones, visitas, ratings, reclamos, soporte, notificaciones, contenidos,
-avance y auditoría. Permite consultar la fecha de vencimiento de suscripción en
-el perfil profesional. Las rutas administrativas de API validan el rol `ADMIN`;
+avance, auditoría y el plan de suscripción. Permite consultar la fecha de
+vencimiento de suscripción del cliente. Las rutas administrativas de API validan el rol `ADMIN`;
 la descarga privada valida este rol y registra el acceso.
 
 ### Panel local de demostración
@@ -795,14 +918,15 @@ python manage.py seed_demo
 
 El comando crea catálogo, usuarios, solicitudes, valoraciones, reclamos,
 notificaciones, contenido y una verificación pendiente para desarrollo. Asigna
-una contraseña de demostración conocida, marca aprobados los tres perfiles de
-catálogo y les da siete días de suscripción vigente; no es una herramienta de
-producción.
+una contraseña de demostración conocida, marca aprobados los perfiles de
+catálogo y da siete días de suscripción vigente al cliente demo; no es una
+herramienta de producción.
 
 ### Consola local de endpoints
 
-Existe una página autónoma en `backend/local-api-tester/index.html`, ignorada por
-Git. Desde `backend/`, se puede servir con:
+Puede existir una página autónoma en `backend/local-api-tester/index.html`,
+ignorada por Git (no está en el repositorio; cada quien la mantiene en su
+equipo). Desde `backend/`, se puede servir con:
 
 ```powershell
 python -m http.server 8765 --bind 127.0.0.1 --directory local-api-tester
@@ -824,6 +948,16 @@ python manage.py check
 python manage.py makemigrations --check --dry-run
 ```
 
+Sin Docker ni PostgreSQL, la suite corre sobre SQLite:
+
+```powershell
+$env:DATABASE_ENGINE = "sqlite3"; python manage.py test apps.assistant apps.visits
+```
+
+Las pruebas de búsqueda por radio (PostGIS) se omiten o fallan en SQLite. El
+detalle de suites y conteos está en
+[`pruebas-unitarias-integracion-y-otras.md`](pruebas-unitarias-integracion-y-otras.md).
+
 Cobertura automatizada existente:
 
 - Registro, privacidad, RUT, sanitización de nombres, bloqueo, JWT, blacklist,
@@ -834,9 +968,13 @@ Cobertura automatizada existente:
 - Búsqueda, filtros, paginación, profesionales vencidos, coordenadas y permisos
   de edición de oficio/disponibilidad.
 - Reglas de fecha/horario, ciclo de solicitudes, vencimiento, contacto privado,
-  rating, reclamo, ticket y contenido profesional.
-- Overil fuera de tema, jailbreak, selección estricta de oficios del catálogo,
-  descarte de respuestas libres del modelo y cuota diaria.
+  urgencias y strikes, rating, reclamo, tickets (generales, por solicitud,
+  categorías e hilo), moderación de comentarios, indicadores del admin y
+  contenido profesional.
+- Overil fuera de tema, jailbreak, preguntas sobre la página y de uso sin
+  llamar a Gemini, throttle que no cuenta respuestas fijas, borrador de ticket
+  sin oficio, selección estricta de oficios del catálogo, descarte de
+  respuestas libres del modelo y cuota diaria.
 - Inicio de pago, ownership, vencimiento de pendientes, verificación del callback,
   monto discrepante, activación y renovación de suscripción.
 
@@ -856,7 +994,9 @@ flujo completo de retorno necesita callback accesible desde Transbank.
 | Recuperación de clave con código inválido, expirado, bloqueado o reutilizado | `400 Bad Request`; no cambia la contraseña. |
 | Throttle de inicio/confirmación de recuperación excedido | `429 Too Many Requests`. |
 | Transición de visita no permitida | `409 Conflict`. |
-| Profesional aprobado, pero suscripción ausente/vencida | Oculto en catálogo; nueva solicitud rechazada por validación. |
+| Cliente sin suscripción vigente crea solicitud | `400 Bad Request`. |
+| Ticket `REQUEST` sin visita o `APPEAL` creado a mano | `400 Bad Request`. |
+| Ticket ajeno (mensajes) | `403 Forbidden`. |
 | Inicio de segundo pago mientras hay uno pendiente vigente | `409 Conflict`. |
 | Uso de antiguos endpoints de pago de visita | `404 Not Found`. |
 | Límite horario de Overil | `429 Too Many Requests`. |
@@ -871,13 +1011,16 @@ flujo completo de retorno necesita callback accesible desde Transbank.
 - El contrato de pagos ofrece integración sandbox; no autoriza cobros reales.
 - La renovación de suscripción es manual; no existe tokenización de tarjeta ni
   cobro recurrente.
-- La fecha de vencimiento está almacenada en el perfil. Hay entidad de planes,
+- La fecha de vencimiento está almacenada en el usuario cliente. Hay entidad de planes,
   pero no histórico de vigencias separado: las transacciones autorizadas son el
   historial de pagos y cada una conserva el monto y la duración comprados.
 - No se ha implementado endpoint para cancelación de renovación automática,
   porque no hay renovación automática que cancelar.
-- Los perfiles profesionales existentes migran con `subscription_expires_at`
-  nulo y quedan inactivos hasta una suscripción válida.
+- `ProfessionalProfile.subscription_expires_at` quedó del modelo anterior y ya
+  no se usa para la visibilidad.
+- `GET /api/admin/stats/` (heredado) duplica parte de `GET /api/auth/admin/stats/`
+  y puede partir los conteos por estado; se mantiene por compatibilidad.
+- Las marcas de moderación son orientativas: no ocultan ni sancionan solas.
 - Overil no conserva contexto entre llamadas ni historial de mensajes.
 - El texto enviado al asistente se procesa con Google; no enviar información
   personal sensible.
@@ -906,7 +1049,10 @@ flujo completo de retorno necesita callback accesible desde Transbank.
 - Solicitudes y posventa: [`apps/visits/models.py`](../apps/visits/models.py),
   [`apps/visits/serializers.py`](../apps/visits/serializers.py),
   [`apps/visits/views.py`](../apps/visits/views.py).
-- Overil: [`apps/assistant/policy.py`](../apps/assistant/policy.py),
+- Moderación: [`apps/visits/moderation.py`](../apps/visits/moderation.py).
+- Overil: [`apps/assistant/views.py`](../apps/assistant/views.py),
+  [`apps/assistant/knowledge.py`](../apps/assistant/knowledge.py),
+  [`apps/assistant/policy.py`](../apps/assistant/policy.py),
   [`apps/assistant/quota.py`](../apps/assistant/quota.py),
   [`apps/assistant/services.py`](../apps/assistant/services.py).
 - Pagos: [`apps/payments/models.py`](../apps/payments/models.py),

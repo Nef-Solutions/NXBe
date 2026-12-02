@@ -14,8 +14,13 @@ siempre que cambie el backend, se debe actualizar esta guía junto con sus prueb
 
 | Entorno | Base URL de ejemplo |
 |---|---|
-| Desarrollo local | `http://127.0.0.1:8000` |
-| Despliegue | La URL HTTPS entregada por el equipo de backend |
+| Desarrollo local | `http://127.0.0.1:8000` (`python manage.py runserver`) |
+| Producción (Render) | `https://overol-backend.onrender.com` |
+| Frontend publicado (Streamlit Cloud) | `https://overol-page.streamlit.app` |
+
+El plan gratuito de Render duerme el servicio tras un rato sin tráfico: la
+primera llamada puede tardar 30–60 s. El frontend Streamlit lee la base URL de
+`OVEROL_API_URL` (por defecto `https://overol-backend.onrender.com/api`).
 
 Todas las rutas REST de este documento comienzan con `/api/`. Ejemplo: la ruta
 `POST /auth/token/` se consume como
@@ -250,8 +255,8 @@ esta operación; cargar primero el catálogo y enviar IDs existentes.
 
 `contact_preference` se guarda en el usuario para clientes y profesionales.
 La cuenta profesional queda con verificación pendiente y no aparecerá en el
-catálogo público hasta que un administrador la apruebe y tenga suscripción
-vigente. Después del registro, usar el endpoint de [documentos de verificación](#carga-de-cédula-profesional).
+catálogo público hasta que un administrador la apruebe (los profesionales no
+pagan suscripción). Después del registro, usar el endpoint de [documentos de verificación](#carga-de-cédula-profesional).
 
 ### Consultar y modificar el perfil propio
 
@@ -286,6 +291,16 @@ oficio se adjuntan en el endpoint de oficios descrito abajo. El backend valida
 la extensión y el contenido real del archivo; una extensión o formato
 incorrectos se rechazan con `400`. Una imagen de cédula privada no es un campo
 editable de este endpoint.
+
+### Foto de perfil dedicada
+
+`/api/auth/me/photo/` (JWT, cualquier rol) es la ruta que usa el frontend
+Streamlit:
+
+- `GET` devuelve la URL actual o `null`;
+- `PUT` sube o reemplaza la foto: `multipart/form-data`, campo `photo`,
+  JPG/PNG de hasta 5 MB;
+- `DELETE` la quita.
 
 ### Carga de documentos de cédula profesional
 
@@ -462,7 +477,8 @@ se exponen.
 
 Detalle añade `opinions`: objetos con `quality`, `punctuality`, `treatment`,
 `comment`, `created_at`, `author_name`. Solo profesionales con cuenta activa,
-verificación aprobada y suscripción vigente aparecen en búsqueda/detalle.
+verificación aprobada, `is_available=true` y al menos un oficio activo aparecen
+en búsqueda/detalle. Solo se muestran las opiniones visibles (`is_visible`).
 
 ## 5. Funciones del perfil profesional autenticado
 
@@ -615,7 +631,8 @@ propiedad incorrectos, `403`/`404`.
 ## 7. Calificaciones, reclamos, soporte, notificaciones y contenidos
 
 Todas las rutas de esta sección requieren JWT. Las listas devuelven arrays JSON
-sin paginación configurada.
+sin paginación configurada, salvo `GET /api/admin/ratings/` y
+`GET /api/admin/audit-log/` (ver sección 10).
 
 ### Calificaciones
 
@@ -655,20 +672,65 @@ Solo se permite un reclamo por visita completada.
 
 ### Tickets de soporte
 
-- `GET /api/tickets/`: admin ve todos; usuario ve los propios. Filtro opcional
-  `?status=OPEN`, `IN_REVIEW` o `RESOLVED`.
+Clientes y profesionales usan la misma zona de soporte. Un ticket puede ser
+general o estar ligado a una solicitud propia.
+
+**Categorías** (`category`):
+
+| Valor | Etiqueta (`category_label`) | Notas |
+|---|---|---|
+| `GENERAL` | Consulta general | Valor por defecto sin `visit`. |
+| `REQUEST` | Problema con una solicitud | Exige `visit`; es el valor por defecto si se envía `visit`. |
+| `NEW_TRADE` | Agregar un oficio | Lo propone Overil cuando no hay oficio en el catálogo. |
+| `ACCOUNT` | Cuenta y pagos | |
+| `APPEAL` | Apelación de strike | Solo la crea el backend desde `/api/urgent/strikes/{id}/appeal/`. |
+
+- `GET /api/tickets/?status=&category=`: admin ve todos; usuario ve los
+  propios. Orden `-created_at`. `status`: `OPEN`, `IN_REVIEW`, `RESOLVED`.
 - `POST /api/tickets/`:
 
 ```json
-{"visit":42,"subject":"Consulta sobre solicitud","description":"Necesito ayuda con la coordinación."}
+{"subject":"No puedo cambiar mi foto","description":"Me aparece un error al subirla.","category":"ACCOUNT"}
 ```
 
-`visit` y `subject` son requeridos por el serializer; `subject` máximo 160,
-`description` máximo 500. La visita debe pertenecer al usuario (cliente o
-profesional). Respuesta contiene `id`, `visit`, `subject`, `description`,
-`response`, `status`, `created_at`, `updated_at`.
-- `POST /api/tickets/{id}/resolve/`: solo admin, cuerpo
-  `{"response":"..."}` requerido; devuelve ticket actualizado.
+```json
+{"visit":42,"subject":"El profesional no llegó","description":"Quedamos a las 10:00."}
+```
+
+| Campo | Requerido | Reglas |
+|---|---:|---|
+| `subject` | Sí | Máximo 160. |
+| `description` | Sí | Máximo 500. Se guarda también como primer mensaje del hilo. |
+| `visit` | No | ID entero o `null`; la solicitud debe ser del usuario (cliente o profesional), si no `400`. |
+| `category` | No | `GENERAL`, `REQUEST`, `NEW_TRADE` o `ACCOUNT`. |
+
+Errores `400`: `REQUEST` sin visita → `{"visit":"Indica la solicitud del
+problema."}`; `APPEAL` → «Las apelaciones se envían desde «Urgencias».». Al
+crear, todos los administradores reciben la notificación «Nuevo ticket de
+soporte».
+
+Respuesta (`201` y listados):
+
+```json
+{
+  "id": 8, "visit": null, "category": "ACCOUNT", "category_label": "Cuenta y pagos",
+  "subject": "No puedo cambiar mi foto", "description": "Me aparece un error al subirla.",
+  "response": "", "status": "OPEN",
+  "user_name": "Ana Prueba", "user_email": "cliente@example.cl", "user_role": "CLIENT",
+  "created_at": "...", "updated_at": "..."
+}
+```
+
+- `GET /api/tickets/{id}/messages/`: hilo del ticket, array
+  `{id, sender, sender_role, body, created_at}` en orden cronológico. Solo el
+  dueño o un admin (`403` en otro caso).
+- `POST /api/tickets/{id}/messages/` con `{"body":"..."}` (máximo 2000): si
+  escribe el usuario, el ticket vuelve a `OPEN` y se notifica a los admins; si
+  escribe un admin, el usuario recibe «Nuevo mensaje de soporte».
+- `PATCH /api/tickets/{id}/status/` (admin) con `{"status":"OPEN"|"IN_REVIEW"}`.
+- `POST /api/tickets/{id}/resolve/` (admin) con `{"response":"..."}`
+  requerido: guarda la respuesta, la agrega al hilo, deja `RESOLVED` y notifica
+  «Ticket resuelto». Devuelve el ticket.
 
 ### Notificaciones
 
@@ -676,6 +738,7 @@ profesional). Respuesta contiene `id`, `visit`, `subject`, `description`,
   `related_visit`, `is_read`, `created_at`.
 - `POST /api/notifications/{id}/read/`: marca como leída; respuesta del objeto.
   Acceder a notificación ajena da `404`.
+- `POST /api/notifications/read-all/`: marca todas las propias como leídas.
 
 ### Centro profesional
 
@@ -701,22 +764,54 @@ profesional). Respuesta contiene `id`, `visit`, `subject`, `description`,
 `message` requerido, entre 1 y 1500 caracteres. Respuesta normal o rechazo:
 
 ```json
-{"reply":"El oficio del catálogo que puede ayudarte es **Gasfitería**."}
+{"reply":"El oficio del catálogo que puede ayudarte es **Gasfitería**. ..."}
 ```
 
-Overil recomienda únicamente un oficio existente en el catálogo, según la
-descripción del problema. No entrega diagnósticos, pasos de reparación,
-medidas de contención ni afirmaciones de precios o garantías. Si la descripción
-es insuficiente o no corresponde a un oficio, solicita más detalles. No hay
-endpoint para recuperar historial; el backend no almacena mensajes.
+Si ningún oficio del catálogo calza, la respuesta trae además un borrador de
+ticket. El frontend lo muestra como botón y la persona lo revisa antes de
+enviarlo con `POST /api/tickets/`; el backend no crea nada por sí solo:
 
-Límite DRF: 5 solicitudes por hora por usuario; además, 10 clasificaciones Gemini
-por usuario/día y 50 globales/día. Los rechazos fuera de tema no usan cuota diaria
-de Gemini, pero sí pasan por el throttle horario.
+```json
+{
+  "reply": "No puedo ayudarte con eso: no encontré un oficio ... envía un ticket a soporte ...",
+  "ticket": {"category":"NEW_TRADE","subject":"Agregar un oficio al catálogo","description":"<mensaje, máx. 500>"}
+}
+```
 
-- `429`: throttle o cuota excedida. Mostrar mensaje y no reintentar en bucle.
-- `503`: clave/proveedor Gemini no disponible.
-- La clasificación se limita a 30 tokens; no hay configuración desde frontend.
+**Orden de decisión del backend** (`apps/assistant/views.py`):
+
+1. **Respuesta fija, sin Gemini** (`_fixed_reply`):
+   - un intento de manipulación (`policy.is_injection`) recibe el rechazo
+     estándar;
+   - las preguntas sobre la página (`knowledge.answer_about_page`) tienen
+     respuesta propia. Temas: strikes, urgencias, suscripción y cancelación,
+     ser profesional, verificación, cómo pedir, precios, calificaciones, oficio
+     faltante, reclamos/soporte/tickets, cobertura, cuenta, privacidad,
+     búsqueda, qué es Overol y quién es Overil. La respuesta se ajusta al rol;
+   - las preguntas de «cómo se usa/abre/enciende X» sin un término de falla
+     reciben «No puedo ayudarte con eso…»;
+   - los saludos y agradecimientos de 6 palabras o menos reciben un saludo.
+2. **Filtro local** (`policy.inspect_message`): los temas fuera de alcance o
+   peligrosos se rechazan sin llamar a Gemini.
+3. **Clasificación con Gemini** (`services.answer_message`): el modelo elige un
+   oficio del catálogo o `SIN_COINCIDENCIA`. Nunca elige uno «parecido».
+
+Overil no entrega diagnósticos, pasos de reparación, precios ni garantías. No
+hay endpoint de historial: el backend no guarda los mensajes.
+
+**Límites:**
+
+| Límite | Valor | Se aplica a |
+|---|---|---|
+| Throttle DRF `assistant` (`AssistantThrottle`) | 5 por hora por usuario | Solo los mensajes que llegan al filtro o a Gemini. Las respuestas fijas del paso 1 no lo gastan. |
+| `ASSISTANT_DAILY_USER_LIMIT` | 10 por usuario al día | Solo las llamadas reales a Gemini (`AssistantDailyUsage`). |
+| `ASSISTANT_DAILY_GLOBAL_LIMIT` | 50 al día en total | Solo las llamadas reales a Gemini. |
+
+- `429`: throttle o cuota excedida (`detail`). Mostrar el mensaje y no
+  reintentar en bucle.
+- `503`: falta `GEMINI_API_KEY` o el proveedor falló.
+- El modelo se configura con `GEMINI_MODEL` (por defecto
+  `gemini-3.5-flash-lite`); no hay configuración desde el frontend.
 
 ## 8b. Apartado urgente y strikes
 
@@ -905,22 +1000,88 @@ otros roles, pero el backend también valida permiso.
 | `POST /api/auth/verification/{profile_id}/reject/` | `{"reason":"Motivo obligatorio"}`; respuesta `{"status":"REJECTED"}`. |
 | `GET /api/auth/admin/accounts/?role=&status=&q=` | Filtra usuarios; admite `page` y `page_size` (máximo 100). |
 | `GET /api/auth/admin/accounts/{user_id}/` | Consulta datos básicos y estado de una cuenta. |
-| `POST /api/auth/admin/accounts/{user_id}/status/` | `{"status":"ACTIVE|SUSPENDED|BLOCKED|DEACTIVATED","reason":"..."}`; devuelve `id` y `account_status`. |
+| `POST /api/auth/admin/accounts/{user_id}/status/` | `{"status":"ACTIVE|SUSPENDED|BLOCKED|DEACTIVATED","reason":"..."}`; devuelve `id` y `account_status`. Cualquier estado distinto de `ACTIVE` deja `is_active=False`, invalida (blacklist) los refresh tokens vigentes y notifica al usuario; queda en la bitácora. |
+| `GET /api/auth/admin/stats/` | Indicadores del panel (detalle abajo). Es el que usa el frontend. |
 | `GET /api/admin/verifications/{profile_id}/document/?side=front` | Descarga privada como adjunto; `side=front` por defecto o `back`. Requiere rol `ADMIN`; registra el acceso. |
 | `GET /api/ratings/?mine=1` o `?visit={id}` | Ratings propios o asociados a una solicitud de la que eres participante. |
 | `POST /api/ratings/{id}/report/` | Reporta una valoración de un servicio en que participaste. |
-| `GET /api/admin/ratings/` y `POST /api/admin/ratings/{id}/hide/` o `/show/` | Listar y moderar valoraciones; audita cambios de visibilidad. |
-| `GET /api/admin/stats/` y `GET /api/admin/audit-log/` | Indicadores y bitácora paginada; bitácora acepta `user`, `action`, `from`, `to`. |
+| `GET /api/admin/ratings/` y `POST /api/admin/ratings/{id}/hide/` o `/show/` | Moderación de comentarios (detalle abajo). |
+| `GET /api/admin/audit-log/` | Bitácora paginada (`page`, `page_size` ≤ 100). Filtros: `user` (id; acciones sobre esa cuenta), `action`, `from` y `to` (`AAAA-MM-DD`). Elementos `{id, administrator, action, reason, target_type, target_id, created_at}`. |
+| `GET /api/admin/stats/` | **Heredado**: `{users, professionals, verified_professionals, requests_by_status, claims_by_status}`. Los conteos agrupados pueden salir partidos por el `ordering` del modelo; usar `/api/auth/admin/stats/`. |
+| `GET, POST /api/admin/urgent/strikes/...` | Ver sección 8b. |
 | `GET, POST /api/tickets/{id}/messages/` | Conversación del ticket; un mensaje del usuario lo reabre y notifica al admin. |
 | `PATCH /api/tickets/{id}/status/` | Admin cambia estado a `OPEN` o `IN_REVIEW`. |
 | `POST /api/claims/{id}/mediate/` | Admin comunica una mediación sin cerrar el reclamo. |
 | `POST /api/notifications/read-all/` | Marca todas las notificaciones propias como leídas. |
 | `GET, POST /api/professional-center/progress/` | Consultar o registrar progreso propio. |
-| `GET, POST /api/admin/professional-center/content/` | Administrar contenido; `PATCH`/`DELETE /{id}/` edita u oculta. |
+| `GET, POST /api/admin/professional-center/content/` | `GET` lista todo el contenido, también el oculto. `POST` crea `{title, description, module, url, is_external, is_visible, order}`. |
+| `PATCH /api/admin/professional-center/content/{id}/` | Edición parcial. |
+| `DELETE /api/admin/professional-center/content/{id}/` | No borra: deja `is_visible=false` y responde `204`. Las tres acciones de contenido quedan en la bitácora. |
 
-El backend también contiene operaciones de resolución de reclamos/tickets
-descritas arriba. Los endpoints administrativos de Django Admin son páginas
-HTML y no parte del contrato REST.
+### Moderación de comentarios
+
+`GET /api/admin/ratings/` está paginado (`page`, `page_size` por defecto 20,
+máximo 100) y responde `{count, next, previous, results}`.
+
+| Filtro | Efecto |
+|---|---|
+| `review=true` | Solo los comentarios que conviene revisar. Entra uno si cumple alguna condición: está reportado, tiene `treatment` ≤ 2, o tiene un término ofensivo. El término se confirma como palabra completa (`apps/visits/moderation.py`), así «trata» no marca «rata». |
+| `reported=true\|false` | Reportados por la contraparte. |
+| `author_role=CLIENT\|PROFESSIONAL` | Quién escribió. |
+| `visible=true\|false` | Visibles u ocultos. |
+| `author` | ID del autor. |
+| `q` | Texto contenido en el comentario. |
+
+Cada elemento tiene los campos de `RatingSerializer`: `id, visit, quality,
+punctuality, treatment, comment, created_at, author, target, trade,
+author_name, category, is_visible, is_reported`. A eso suma lo siguiente:
+
+- `report_reason`;
+- datos del autor: `author_full_name, author_email, author_role,
+  author_account_status`;
+- datos del destinatario: `target_full_name, target_email, target_role`;
+- `flagged_terms`: lista de términos ofensivos detectados;
+- `low_treatment`: booleano.
+
+Las marcas solo orientan: decide el administrador.
+
+`POST /api/admin/ratings/{id}/hide/` o `/show/`, con `{"reason":"..."}`
+opcional:
+
+- cambia `is_visible`;
+- recalcula el `rating_avg` del profesional;
+- registra la acción en la bitácora.
+
+Para sancionar al autor se usa
+`POST /api/auth/admin/accounts/{author}/status/`.
+
+### Indicadores (`GET /api/auth/admin/stats/`)
+
+Los conteos de usuarios excluyen a los administradores.
+
+```json
+{
+  "users": {"total": 40, "clients": 30, "professionals": 10, "new_last_30_days": 6,
+            "by_account_status": {"ACTIVE": 38, "SUSPENDED": 2}},
+  "professionals": {"verified": 7, "pending": 2, "rejected": 1},
+  "subscriptions": {"active": 12},
+  "requests": {"total": 55, "urgent": 4, "last_30_days": 9,
+               "by_status": {"PENDING": 3, "COMPLETED": 30}},
+  "weeks": [{"week_start": "2026-09-14", "new_users": 2, "requests": 4, "urgent_requests": 1}],
+  "top_trades": [{"name": "Gasfitería", "total": 20}, {"name": "Otros", "total": 5}]
+}
+```
+
+- `weeks` trae siempre 12 semanas (lunes a domingo), la última es la actual.
+- `top_trades` muestra los 8 oficios con más solicitudes y agrupa el resto en
+  «Otros».
+- `subscriptions.active` cuenta los clientes con `subscription_expires_at`
+  futura.
+
+El backend también contiene operaciones de resolución de reclamos y tickets,
+descritas arriba. Las rutas de Django Admin (`/admin/`) y
+`/local-dashboard/` (solo staff, para recorrer flujos en local) son páginas
+HTML y no forman parte del contrato REST.
 
 ## 11. Flujos recomendados del frontend
 
@@ -930,7 +1091,8 @@ HTML y no parte del contrato REST.
 2. Buscar profesionales con filtros; conservar el `id` del perfil, no el id de
    usuario.
 3. Consultar detalle y mostrar tarifa, horarios y cobertura antes de continuar.
-4. Autenticar o registrar cliente.
+4. Autenticar o registrar cliente y, si no tiene suscripción vigente
+   (`GET /api/payments/subscription/`), pagarla por Webpay (sección 9).
 5. Crear la solicitud con IDs de profesional/especialidad y fecha/hora
    compatibles con horario/cobertura.
 6. Consultar `GET /api/requests/` para refrescar estado. Esperar aceptación
@@ -949,9 +1111,10 @@ HTML y no parte del contrato REST.
 4. Configurar disponibilidad, horario y cobertura.
 5. Seguir verificación con `GET /api/auth/verification/messages/` y, si
    corresponde, enviar un mensaje.
-6. Iniciar y completar suscripción sandbox.
-7. Refrescar estado de suscripción y perfil. Solo con verificación aprobada y
-   suscripción vigente queda visible en el catálogo.
+6. Esperar la aprobación del administrador (el profesional no paga
+   suscripción desde diciembre de 2026).
+7. Refrescar el perfil. Con verificación aprobada, cuenta activa y
+   disponibilidad queda visible en el catálogo.
 8. Consultar solicitudes recibidas, actuar sobre ellas y luego marcar
    finalización; el cliente debe confirmar para alcanzar `COMPLETED`.
 
@@ -981,8 +1144,9 @@ funciones inexistentes:
    reembolso o listado general de pagos. La renovación es manual.
 4. Los pagos son sandbox y el backend no confirma pagos a partir de datos
    enviados por el cliente.
-5. La mayoría de listas no tienen paginación. La búsqueda de profesionales es
-   la excepción y usa `count`, `next`, `previous`, `results`.
+5. La mayoría de listas no tienen paginación. Las excepciones usan `count`,
+   `next`, `previous`, `results`: búsqueda de profesionales, verificaciones y
+   cuentas del admin, `admin/ratings/` y `admin/audit-log/`.
 6. No existe contrato documentado de OpenAPI/Swagger en la configuración
    actual; esta guía es manual y debe revisarse contra código al cambiar rutas o
    serializers.
@@ -1014,8 +1178,13 @@ funciones inexistentes:
 - [ ] Probar inicio de recuperación con correo existente e inexistente y
   confirmar contraseña con código válido, incorrecto, vencido, bloqueado tras
   cinco intentos y ya utilizado.
-- [ ] Probar calificación, reclamo, ticket, lectura de notificación y progreso.
-- [ ] Probar cuotas de Overil y manejar `429`/`503` sin reintentos agresivos.
+- [ ] Probar calificación, reclamo, ticket general y ligado a solicitud, hilo
+  de mensajes, lectura de notificación (una y todas) y progreso.
+- [ ] Probar Overil: pregunta sobre la página (sin gastar cuota), pregunta
+  «cómo se usa…», oficio inexistente con borrador de ticket y manejo de
+  `429`/`503` sin reintentos agresivos.
+- [ ] Como admin: moderar un comentario (ocultar/mostrar), sancionar la cuenta
+  del autor y revisar los indicadores.
 - [ ] Completar un flujo Webpay sandbox y validar el resultado consultando la
   API, no confiando solo en el redirect.
 - [ ] Verificar UI con perfil no verificado, suscripción inactiva/vencida,
