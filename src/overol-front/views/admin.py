@@ -16,7 +16,7 @@ import streamlit as st
 
 from core import api_client, requests_api
 from core.constants import API_ROLES, MAX_TEXTO, ROLES, pantallas_visibles
-from ui.components import empty_state, flash, nav_bar, page_header, section, security_note, status_badge, summary_cards
+from ui.components import empty_state, flash, nav_bar, page_header, section, security_note, status_badge
 from views.about import about_page
 from views.shared import PROFILE_FOCUS_KEY, user_profile_page
 
@@ -112,30 +112,177 @@ def admin_dashboard(user):
         about_page()
 
 
+ESTADOS_SOLICITUD = {
+    "PENDING": "Pendiente", "ACCEPTED": "Aceptada", "REJECTED": "Rechazada", "CANCELLED": "Cancelada",
+    "EXPIRED": "Vencida", "PROFESSIONAL_FINISHED": "Finalizada por profesional", "COMPLETED": "Completada",
+    "FORCED_CLOSED": "Cerrada por administración",
+}
+NAVY = "#1B3A66"
+NAVY_SOFT = "#94A3B8"
+
+
+def _plural(n, one, many):
+    return f"{n} {one if n == 1 else many}"
+
+
+def _kpi_row(items):
+    """Fila de indicadores: cifra grande, nombre y una línea de contexto. `items`: [(etiqueta, valor, detalle)]."""
+    cards = "".join(
+        f'<div class="metric-card kpi-card"><div class="metric-label">{escape(label)}</div>'
+        f'<div class="metric-number">{escape(str(value))}</div>'
+        f'<div class="kpi-detail">{escape(detail)}</div></div>'
+        for label, value, detail in items
+    )
+    st.markdown(f'<div class="kpi-grid">{cards}</div>', unsafe_allow_html=True)
+
+
+def _meter_list(rows):
+    """Proporciones contra su total (barra de avance por fila). `rows`: [(nombre, parte, total)]."""
+    html = []
+    for name, part, whole in rows:
+        share = round(100 * part / whole) if whole else 0
+        html.append(
+            f'<div class="meter-row"><div class="meter-name">{escape(name)}</div>'
+            f'<div class="meter-track" role="img" aria-label="{escape(name)}: {part} de {whole} ({share}%)">'
+            f'<div class="meter-fill" style="width:{share}%"></div></div>'
+            f'<div class="meter-figure"><b>{part}</b> de {whole} · {share}%</div></div>'
+        )
+    st.markdown(f'<div class="meter-list">{"".join(html)}</div>', unsafe_allow_html=True)
+
+
+def _weekly_chart(weeks, field, label):
+    """Columnas por semana (una sola serie, marino). La semana actual va más clara porque aún no termina."""
+    from datetime import date
+
+    values = []
+    for i, week in enumerate(weeks):
+        start = date.fromisoformat(week["week_start"])
+        values.append({
+            "Semana": start.strftime("%d-%m"),
+            "Desde": start.strftime("%d-%m-%Y"),
+            label: week.get(field, 0),
+            "Estado": "Semana en curso" if i == len(weeks) - 1 else "Semana cerrada",
+        })
+    data = alt.Data(values=values)
+    order = [v["Semana"] for v in values]
+    base = alt.Chart(data).encode(
+        x=alt.X("Semana:N", sort=order, title=None,
+                axis=alt.Axis(labelAngle=0, labelColor="#64748B", labelFontSize=11, domainColor="#CBD5E1", ticks=False,
+                              labelOverlap=True)),
+        y=alt.Y(f"{label}:Q", title=None,
+                axis=alt.Axis(tickMinStep=1, format="d", labelColor="#64748B", gridColor="#EEF2F6", domain=False,
+                              ticks=False)),
+        tooltip=[alt.Tooltip("Desde:N", title="Semana desde"), alt.Tooltip(f"{label}:Q", format="d")],
+    )
+    bars = base.mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, size=18).encode(
+        color=alt.Color("Estado:N", scale=alt.Scale(domain=["Semana cerrada", "Semana en curso"], range=[NAVY, NAVY_SOFT]),
+                        legend=None))
+    chart = (
+        bars.properties(height=190, padding={"left": 4, "right": 8, "top": 8, "bottom": 4})
+        .configure(background="#FFFFFF", font="Inter")
+        .configure_view(strokeWidth=0)
+    )
+    st.altair_chart(chart, use_container_width=True, theme=None)
+
+
 def admin_summary():
-    """Indicadores: usuarios, profesionales verificados y solicitudes (GET /auth/admin/stats/),
-    y reclamos y tickets (todos)."""
+    """Indicadores (GET /auth/admin/stats/ y reclamos y tickets): primero las cifras clave con
+    contexto, luego la evolución por semana, qué se pide, en qué estado está y cómo van las
+    proporciones importantes; al final reclamos y soporte."""
     section("Indicadores de la plataforma")
+    st.caption("Resumen de la actividad de Overol. Las semanas van de lunes a domingo; la última barra, más clara, es la semana en curso.")
 
-    _platform_counts()
+    try:
+        stats = api_client.admin_stats()
+    except api_client.ApiError as error:
+        st.error(f"No se pudieron cargar los conteos de la plataforma. {error}")
+        stats = None
 
+    if stats:
+        _platform_overview(stats)
+
+    _support_overview()
+
+
+def _platform_overview(stats):
+    users = stats.get("users") or {}
+    pros = stats.get("professionals") or {}
+    reqs = stats.get("requests") or {}
+    by_status = reqs.get("by_status") or {}
+    by_account = users.get("by_account_status") or {}
+    subs = (stats.get("subscriptions") or {}).get("active", 0)
+    total_pros = sum(pros.get(k, 0) for k in ("verified", "pending", "rejected"))
+
+    _kpi_row([
+        ("Usuarios registrados", users.get("total", 0),
+         f"+{users.get('new_last_30_days', 0)} en los últimos 30 días"),
+        ("Solicitudes", reqs.get("total", 0),
+         f"+{reqs.get('last_30_days', 0)} en 30 días · {_plural(reqs.get('urgent', 0), 'urgente', 'urgentes')}"),
+        ("Profesionales verificados", pros.get("verified", 0),
+         f"de {total_pros} · {_plural(pros.get('pending', 0), 'pendiente', 'pendientes')}"),
+        ("Suscripciones vigentes", subs, f"de {_plural(users.get('clients', 0), 'cliente', 'clientes')}"),
+    ])
+
+    weeks = stats.get("weeks") or []
+    if weeks:
+        c1, c2 = st.columns(2)
+        with c1, st.container(key="admin_chart_weekly_requests"):
+            st.markdown("#### Solicitudes por semana")
+            st.caption(f"Últimas {len(weeks)} semanas")
+            _weekly_chart(weeks, "requests", "Solicitudes")
+        with c2, st.container(key="admin_chart_weekly_users"):
+            st.markdown("#### Usuarios nuevos por semana")
+            st.caption(f"Últimas {len(weeks)} semanas")
+            _weekly_chart(weeks, "new_users", "Usuarios nuevos")
+
+    c1, c2 = st.columns(2)
+    with c1, st.container(key="admin_chart_trades"):
+        st.markdown("#### Oficios más solicitados")
+        trades = Counter({t["name"]: t["total"] for t in stats.get("top_trades") or []})
+        if trades:
+            _state_chart(trades)
+        else:
+            st.caption("Aún no hay solicitudes.")
+    with c2, st.container(key="admin_chart_requests"):
+        st.markdown("#### Estado de las solicitudes")
+        visit_states = Counter({ESTADOS_SOLICITUD.get(k, k): v for k, v in by_status.items() if v})
+        if visit_states:
+            _state_chart(visit_states)
+        else:
+            st.caption("Aún no hay solicitudes.")
+
+    with st.container(key="admin_chart_health"):
+        st.markdown("#### Salud de la plataforma")
+        st.caption("Qué parte de cada grupo cumple la condición.")
+        _meter_list([
+            ("Profesionales verificados", pros.get("verified", 0), total_pros),
+            ("Clientes con suscripción vigente", subs, users.get("clients", 0)),
+            ("Cuentas activas", by_account.get("ACTIVE", 0), users.get("total", 0)),
+            ("Solicitudes completadas", by_status.get("COMPLETED", 0), reqs.get("total", 0)),
+        ])
+
+
+def _support_overview():
+    st.markdown("#### Reclamos y soporte")
     try:
         claims = requests_api.list_claims()
         tickets = api_client.list_tickets()
     except api_client.ApiError as error:
-        st.error(f"No se pudieron cargar los indicadores. {error}")
+        st.error(f"No se pudieron cargar los reclamos y tickets. {error}")
         return
 
     claim_states = Counter(c["status"] for c in claims)
     ticket_states = Counter(api_client.ESTADOS_TICKET.get(t.get("status"), t.get("status")) for t in tickets)
+    open_tickets = sum(v for k, v in ticket_states.items() if k != "Resuelto")
 
-    summary_cards([
-        ("Reclamos", len(claims)),
-        ("En mediación", claim_states.get("En mediación", 0)),
-        ("Tickets", len(tickets)),
-        ("Tickets abiertos", sum(v for k, v in ticket_states.items() if k != "Resuelto")),
+    _kpi_row([
+        ("Reclamos", len(claims), f"{claim_states.get('En mediación', 0)} en mediación"),
+        ("Tickets de soporte", len(tickets), _plural(open_tickets, "abierto", "abiertos")),
     ])
 
+    if not claims and not tickets:
+        st.caption("Todavía no hay reclamos ni tickets de soporte.")
+        return
     c1, c2 = st.columns(2)
     with c1, st.container(key="admin_chart_claims"):
         st.markdown("#### Estado de reclamos")
@@ -149,56 +296,6 @@ def admin_summary():
             _state_chart(ticket_states)
         else:
             st.caption("Sin tickets.")
-
-
-ESTADOS_SOLICITUD = {
-    "PENDING": "Pendiente", "ACCEPTED": "Aceptada", "REJECTED": "Rechazada", "CANCELLED": "Cancelada",
-    "EXPIRED": "Vencida", "PROFESSIONAL_FINISHED": "Finalizada por profesional", "COMPLETED": "Completada",
-    "FORCED_CLOSED": "Cerrada por administración",
-}
-
-
-def _platform_counts():
-    """Conteo de usuarios, profesionales verificados y solicitudes."""
-    try:
-        stats = api_client.admin_stats()
-    except api_client.ApiError as error:
-        st.error(f"No se pudieron cargar los conteos de la plataforma. {error}")
-        return
-
-    users = stats.get("users") or {}
-    pros = stats.get("professionals") or {}
-    requests_ = stats.get("requests") or {}
-    by_status = requests_.get("by_status") or {}
-
-    st.markdown("#### Usuarios")
-    summary_cards([
-        ("Usuarios", users.get("total", 0)),
-        ("Clientes", users.get("clients", 0)),
-        ("Profesionales", users.get("professionals", 0)),
-        ("Nuevos (30 días)", users.get("new_last_30_days", 0)),
-        ("Suscripciones vigentes", (stats.get("subscriptions") or {}).get("active", 0)),
-    ])
-    st.markdown("#### Profesionales")
-    summary_cards([
-        ("Verificados", pros.get("verified", 0)),
-        ("Pendientes de verificación", pros.get("pending", 0)),
-        ("Rechazados", pros.get("rejected", 0)),
-    ])
-    st.markdown("#### Solicitudes")
-    summary_cards([
-        ("Solicitudes", requests_.get("total", 0)),
-        ("Últimos 30 días", requests_.get("last_30_days", 0)),
-        ("Urgentes", requests_.get("urgent", 0)),
-        ("Completadas", by_status.get("COMPLETED", 0)),
-        ("Pendientes", by_status.get("PENDING", 0)),
-    ])
-    visit_states = Counter({ESTADOS_SOLICITUD.get(k, k): v for k, v in by_status.items() if v})
-    if visit_states:
-        with st.container(key="admin_chart_requests"):
-            st.markdown("#### Estado de solicitudes")
-            _state_chart(visit_states)
-    st.markdown("#### Reclamos y soporte")
 
 
 VERIF_PAGE_SIZE = 10

@@ -1190,6 +1190,8 @@ class BackendSimulado:
         people = [u for u in self.users.values() if u["role"] != "ADMIN"]
         pros = Counter(u["professional"]["verification_status"] for u in people if u["professional"])
         states = Counter(v["status"] for v in self.visits.values())
+        today = datetime.now(timezone.utc).date()
+        monday = today - timedelta(days=today.weekday())
         return Respuesta(200, {
             "users": {"total": len(people), "clients": sum(u["role"] == "CLIENT" for u in people),
                       "professionals": sum(u["role"] == "PROFESSIONAL" for u in people), "new_last_30_days": len(people),
@@ -1201,6 +1203,9 @@ class BackendSimulado:
                                             and u["subscription_expires_at"] > datetime.now(timezone.utc))},
             "requests": {"total": len(self.visits), "urgent": sum(bool(v.get("is_urgent")) for v in self.visits.values()),
                          "last_30_days": len(self.visits), "by_status": dict(states)},
+            "weeks": [{"week_start": (monday - timedelta(weeks=11 - i)).isoformat(), "new_users": 0 if i < 11 else len(people),
+                       "requests": 0 if i < 11 else len(self.visits), "urgent_requests": 0} for i in range(12)],
+            "top_trades": [{"name": "Gasfitería", "total": len(self.visits)}] if self.visits else [],
         })
 
     def _admin_rating_action(self, user, rid, action, body):

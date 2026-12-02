@@ -736,6 +736,65 @@ class VerificationDocumentView(APIView):
 # Create your views here.
 
 
+STATS_WEEKS = 12
+STATS_TOP_TRADES = 8
+
+
+def _weekly_series(people, visits):
+	"""Últimas STATS_WEEKS semanas (lunes a domingo, la actual incluida): usuarios nuevos y
+	solicitudes (total y urgentes) por semana, con ceros en las semanas sin movimiento."""
+	from django.db.models import Count, Q
+	from django.db.models.functions import TruncDate
+
+	today = timezone.localdate()
+	first_monday = today - timedelta(days=today.weekday(), weeks=STATS_WEEKS - 1)
+	weeks = [first_monday + timedelta(weeks=i) for i in range(STATS_WEEKS)]
+
+	def per_week(queryset, field, extra=None):
+		totals = {}
+		rows = (
+			queryset.filter(**{f'{field}__date__gte': first_monday}).order_by()
+			.annotate(day=TruncDate(field)).values('day')
+			.annotate(total=Count('pk'), **(extra or {}))
+		)
+		for row in rows:
+			day = row['day']
+			monday = day - timedelta(days=day.weekday())
+			bucket = totals.setdefault(monday, {'total': 0, 'urgent': 0})
+			bucket['total'] += row['total']
+			bucket['urgent'] += row.get('urgent', 0)
+		return totals
+
+	new_users = per_week(people, 'date_joined')
+	requests_ = per_week(visits, 'created_at', {'urgent': Count('pk', filter=Q(is_urgent=True))})
+	return [
+		{
+			'week_start': monday.isoformat(),
+			'new_users': new_users.get(monday, {}).get('total', 0),
+			'requests': requests_.get(monday, {}).get('total', 0),
+			'urgent_requests': requests_.get(monday, {}).get('urgent', 0),
+		}
+		for monday in weeks
+	]
+
+
+def _top_trades(visits):
+	"""Oficios con más solicitudes (los STATS_TOP_TRADES primeros); el resto suma en «Otros»."""
+	from django.db.models import Count
+
+	rows = list(
+		visits.order_by().values('trade__category__name')
+		.annotate(total=Count('pk')).order_by('-total', 'trade__category__name')
+	)
+	named = [{'name': r['trade__category__name'], 'total': r['total']} for r in rows if r['trade__category__name']]
+	unnamed = sum(r['total'] for r in rows if not r['trade__category__name'])
+	top, rest = named[:STATS_TOP_TRADES], named[STATS_TOP_TRADES:]
+	others = sum(r['total'] for r in rest) + unnamed
+	if others:
+		top.append({'name': 'Otros', 'total': others})
+	return top
+
+
 class AdminStatsView(APIView):
 	"""Conteos para «Indicadores» del administrador: usuarios por rol y estado, profesionales por
 	estado de verificación, suscripciones vigentes y solicitudes por estado."""
@@ -756,6 +815,8 @@ class AdminStatsView(APIView):
 		by_visit = dict(visits.order_by().values_list('status').annotate(total=Count('pk')))
 		since = timezone.now() - timedelta(days=30)
 		return Response({
+			'weeks': _weekly_series(people, visits),
+			'top_trades': _top_trades(visits),
 			'users': {
 				'total': people.count(),
 				'clients': by_role.get(User.Role.CLIENT, 0),

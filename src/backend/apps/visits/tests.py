@@ -429,3 +429,8 @@ class AdminStatsTests(TestCase):
 		self.assertEqual(data['requests']['total'], 3)
 		self.assertEqual(data['requests']['by_status']['COMPLETED'], 2)
 		self.assertEqual(data['requests']['by_status']['PENDING'], 1)
+		self.assertEqual(len(data['weeks']), 12)
+		self.assertEqual(data['weeks'][-1]['requests'], 3)
+		self.assertEqual(data['weeks'][-1]['new_users'], 4)
+		self.assertEqual(sum(w['requests'] for w in data['weeks']), 3)
+		self.assertEqual(data['top_trades'], [{'name': 'Otros', 'total': 3}])

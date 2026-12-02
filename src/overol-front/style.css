@@ -927,6 +927,36 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
 .summary-card { padding: var(--s-2) var(--s-3); }
 .summary-card .metric-number { font-size: var(--fs-2xl); }
 
+/* Indicadores del admin: fila de cifras clave con contexto */
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: var(--s-2);
+    margin: var(--s-1) 0 var(--s-3);
+}
+.kpi-card { padding: var(--s-2) var(--s-3); }
+.kpi-card .metric-label { margin: 0 0 4px; text-transform: uppercase; letter-spacing: .04em; font-size: 12px; }
+.kpi-card .metric-number { font-size: var(--fs-3xl); }
+.kpi-detail { color: var(--n-500); font-size: 13px; margin-top: 4px; }
+
+/* Proporciones contra su total (Salud de la plataforma) */
+.meter-list { display: flex; flex-direction: column; gap: 14px; margin-top: var(--s-1); }
+.meter-row {
+    display: grid;
+    grid-template-columns: minmax(160px, 1.2fr) 3fr minmax(120px, auto);
+    align-items: center;
+    gap: var(--s-2);
+}
+.meter-name { color: var(--n-700); font-size: 14px; font-weight: 600; }
+.meter-track { height: 10px; border-radius: 999px; background: #E2E8F0; overflow: hidden; }
+.meter-fill { height: 100%; border-radius: 999px; background: var(--navy-700); }
+.meter-figure { color: var(--n-600); font-size: 13px; text-align: right; white-space: nowrap; }
+.meter-figure b { color: var(--n-900); }
+@media (max-width: 640px) {
+    .meter-row { grid-template-columns: 1fr auto; }
+    .meter-track { grid-column: 1 / -1; grid-row: 2; }
+}
+
 /* Cobertura del profesional: zona, días y horario, tarifa en tarjetas */
 [class*="st-key-cov_box_"],
 [class*="st-key-admin_chart_"] {

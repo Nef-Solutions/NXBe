@@ -37,9 +37,11 @@ check("Estado de reclamos" in md(at) and "Estado de tickets" in md(at), "gráfic
 people = [u for u in backend.users.values() if u["role"] != "ADMIN"]
 verified = sum(1 for u in people if u["professional"] and u["professional"]["verification_status"] == "APPROVED")
 page = md(at)
-check(calls("GET", "/auth/admin/stats/") and "Profesionales" in page and "Verificados" in page
+check(calls("GET", "/auth/admin/stats/") and "Profesionales verificados" in page
       and f'metric-number">{len(people)}<' in page and f'metric-number">{verified}<' in page
-      and f'metric-number">{len(backend.visits)}<' in page and "Estado de solicitudes" in page,
+      and f'metric-number">{len(backend.visits)}<' in page and "Estado de las solicitudes" in page
+      and "Solicitudes por semana" in page and "Oficios más solicitados" in page and "Salud de la plataforma" in page
+      and "meter-fill" in page and len(at.get("vega_lite_chart")) >= 4,
       "conteo de usuarios, profesionales verificados y solicitudes (GET /auth/admin/stats/)")
 check("administrador de Django" not in texts(at), "ya no remite al administrador de Django para los conteos")
 
