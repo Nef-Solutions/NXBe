@@ -254,6 +254,51 @@ class VisitBusinessRulesTestCase(TestCase):
 		ticket.refresh_from_db()
 		self.assertEqual(ticket.status, SupportTicket.Status.RESOLVED)
 
+	def test_admin_moderation_lists_comments_with_author_and_alerts(self):
+		visit = VisitRequest.objects.create(
+			client=self.client_user, professional=self.professional, specialty=self.specialty,
+			problem_description='Moderación', visit_address='Direccion',
+		)
+		rude = Rating.objects.create(
+			visit=visit, author=self.client_user, target=self.professional_user,
+			quality=3, punctuality=3, treatment=4, comment='El maestro es un inútil y un ladrón',
+		)
+		kind = Rating.objects.create(
+			visit=visit, author=self.professional_user, target=self.client_user,
+			quality=5, punctuality=5, treatment=5, comment='Cliente muy amable',
+		)
+		self.api.force_authenticate(self.client_user)
+		self.assertEqual(self.api.get('/api/admin/ratings/').status_code, 403)
+
+		admin = User.objects.create_superuser(
+			username='moderation_admin', email='moderation.admin@test.cl', password='PasswordSegura123!',
+		)
+		admin.role = User.Role.ADMIN
+		admin.save(update_fields=['role'])
+		self.api.force_authenticate(admin)
+
+		def ids(query=''):
+			data = self.api.get(f'/api/admin/ratings/{query}').data
+			return [row['id'] for row in data['results']]
+
+		self.assertEqual(set(ids()), {rude.pk, kind.pk})
+		self.assertEqual(ids('?review=true'), [rude.pk])
+		self.assertEqual(ids('?author_role=CLIENT'), [rude.pk])
+		self.assertEqual(ids('?author_role=PROFESSIONAL'), [kind.pk])
+		self.assertEqual(ids('?q=amable'), [kind.pk])
+		row = self.api.get('/api/admin/ratings/?review=true').data['results'][0]
+		self.assertEqual(row['author_email'], self.client_user.email)
+		self.assertEqual(row['author_role'], 'CLIENT')
+		self.assertEqual(row['target_role'], 'PROFESSIONAL')
+		self.assertIn('inutil', row['flagged_terms'])
+		self.assertIn('ladron', row['flagged_terms'])
+		self.assertFalse(row['low_treatment'])
+
+		response = self.api.post(f'/api/admin/ratings/{rude.pk}/hide/', {'reason': 'Lenguaje ofensivo'}, format='json')
+		self.assertEqual(response.status_code, 200)
+		self.assertFalse(response.data['is_visible'])
+		self.assertEqual(ids('?visible=false'), [rude.pk])
+
 	def test_general_tickets_without_a_visit_reach_the_admin(self):
 		self.api.force_authenticate(self.client_user)
 		response = self.api.post('/api/tickets/', {

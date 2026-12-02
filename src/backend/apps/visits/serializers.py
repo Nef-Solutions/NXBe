@@ -277,9 +277,34 @@ class RatingSerializer(serializers.ModelSerializer):
 
 
 class AdminRatingSerializer(RatingSerializer):
+    """Calificación vista por el administrador: nombre completo, rol y estado de cuenta de quien
+    escribe y de quien recibe, y alertas de moderación (términos ofensivos y trato bajo)."""
+
+    author_full_name = serializers.CharField(source='author.get_full_name', read_only=True)
+    author_email = serializers.EmailField(source='author.email', read_only=True)
+    author_role = serializers.CharField(source='author.role', read_only=True)
+    author_account_status = serializers.CharField(source='author.account_status', read_only=True)
+    target_full_name = serializers.CharField(source='target.get_full_name', read_only=True)
+    target_email = serializers.EmailField(source='target.email', read_only=True)
+    target_role = serializers.CharField(source='target.role', read_only=True)
+    flagged_terms = serializers.SerializerMethodField()
+    low_treatment = serializers.SerializerMethodField()
+
     class Meta(RatingSerializer.Meta):
-        fields = RatingSerializer.Meta.fields + ('report_reason',)
-        read_only_fields = RatingSerializer.Meta.read_only_fields + ('report_reason',)
+        extra = (
+            'report_reason', 'author_full_name', 'author_email', 'author_role', 'author_account_status',
+            'target_full_name', 'target_email', 'target_role', 'flagged_terms', 'low_treatment',
+        )
+        fields = RatingSerializer.Meta.fields + extra
+        read_only_fields = RatingSerializer.Meta.read_only_fields + extra
+
+    def get_flagged_terms(self, obj):
+        from .moderation import flagged_terms
+        return flagged_terms(obj.comment)
+
+    def get_low_treatment(self, obj):
+        from .moderation import LOW_TREATMENT
+        return obj.treatment <= LOW_TREATMENT
 
 
 class ClaimSerializer(serializers.ModelSerializer):

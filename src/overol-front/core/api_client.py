@@ -624,6 +624,23 @@ def decide_verification(professional_profile_id, decision, reason=""):
     return request("POST", f"auth/verification/{int(professional_profile_id)}/{decision}/", {"reason": reason.strip()})
 
 
+def admin_list_ratings(page=1, page_size=20, review=False, author_role=None, visible=None, q=""):
+    """GET /admin/ratings/: comentarios de calificaciones para moderar (rol ADMIN), del más nuevo
+    al más antiguo. `review`: solo los que conviene revisar (reportados, trato 1–2 o palabras
+    ofensivas); `author_role`: CLIENT o PROFESSIONAL; `visible`: True/False; `q`: texto."""
+    from urllib.parse import urlencode
+
+    params = {"review": "true" if review else None, "author_role": author_role,
+              "visible": None if visible is None else ("true" if visible else "false"), "q": (q or "").strip() or None}
+    query = urlencode({k: v for k, v in params.items() if v})
+    return _page("admin/ratings/" + (f"?{query}" if query else ""), page, page_size)
+
+
+def admin_rating_visibility(rating_id, action, reason=""):
+    """POST /admin/ratings/{id}/{hide|show}/: oculta o vuelve a mostrar un comentario (queda en la bitácora)."""
+    return request("POST", f"admin/ratings/{int(rating_id)}/{action}/", {"reason": reason.strip()})
+
+
 def set_account_status(user_id, status, reason):
     """POST /auth/admin/accounts/{id}/status/ con ACTIVE, SUSPENDED, BLOCKED o DEACTIVATED y motivo."""
     return request("POST", f"auth/admin/accounts/{int(user_id)}/status/", {"status": status, "reason": reason.strip()})

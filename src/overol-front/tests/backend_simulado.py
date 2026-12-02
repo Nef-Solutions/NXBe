@@ -276,6 +276,7 @@ class BackendSimulado:
         protected[("POST", "/professionals/me/work-photos/")] = self._upload_photo
         protected[("GET", "/auth/admin/verifications/")] = lambda u, b: self._pending_list(u, query)
         protected[("GET", "/auth/admin/accounts/")] = lambda u, b: self._account_list(u, query)
+        protected[("GET", "/admin/ratings/")] = lambda u, b: self._admin_ratings(u, query)
         protected[("GET", "/admin/urgent/strikes/")] = lambda u, b: self._admin_strikes(u, query)
         for prefix in ("/professionals/me/trades/", "/catalog/professionals/me/trades/"):
             protected[("GET", prefix)] = self._my_trades
@@ -321,6 +322,9 @@ class BackendSimulado:
         match = re.fullmatch(r"/notifications/(\d+)/read/", path)
         if method == "POST" and match and user:
             return self._read_notification(user, int(match.group(1)))
+        match = re.fullmatch(r"/admin/ratings/(\d+)/(\w+)/", path)
+        if method == "POST" and match and user:
+            return self._admin_rating_action(user, int(match.group(1)), match.group(2), body)
         match = re.fullmatch(r"/tickets/(\d+)/messages/", path)
         if match and user and method in ("GET", "POST"):
             return self._ticket_messages(user, int(match.group(1)), method, body)
@@ -1141,6 +1145,54 @@ class BackendSimulado:
                     "comment": rating["comment"], "created_at": rating["created_at"],
                     "author_name": f"{user['first_name']} {user['last_name'][:1]}."})
         return Respuesta(201, {k: rating[k] for k in ("id", "visit", "quality", "punctuality", "treatment", "comment", "created_at")})
+
+    # ---------------- Moderación de comentarios (apps/visits AdminRating*View) ----------------
+    OFFENSIVE = ("inutil", "ladron", "weon", "idiota", "rata", "grit", "prepotente", "estafador")
+
+    @staticmethod
+    def _plain(text):
+        import unicodedata
+        text = unicodedata.normalize("NFKD", (text or "").casefold())
+        return "".join(c for c in text if not unicodedata.combining(c))
+
+    def _admin_rating_data(self, rating):
+        author, target = self.users[rating["author"]], self.users[rating["target"]]
+        flagged = [t for t in self.OFFENSIVE if re.search(rf"\b{t}", self._plain(rating["comment"]))]
+        return {**{k: rating[k] for k in ("id", "visit", "quality", "punctuality", "treatment", "comment",
+                                         "created_at", "author", "target")},
+                "is_visible": rating.get("is_visible", True), "is_reported": rating.get("is_reported", False),
+                "report_reason": rating.get("report_reason", ""),
+                "author_name": f"{author['first_name']} {author['last_name'][:1]}.",
+                "author_full_name": f"{author['first_name']} {author['last_name']}", "author_email": author["email"],
+                "author_role": author["role"], "author_account_status": author["account_status"],
+                "target_full_name": f"{target['first_name']} {target['last_name']}", "target_email": target["email"],
+                "target_role": target["role"], "flagged_terms": flagged, "low_treatment": rating["treatment"] <= 2}
+
+    def _admin_ratings(self, user, query):
+        if user["role"] != "ADMIN":
+            return Respuesta(403, {"detail": "Solo un administrador puede acceder a este recurso."})
+        rows = [self._admin_rating_data(r) for r in sorted(self.ratings, key=lambda r: r["id"], reverse=True)]
+        if query.get("review") == "true":
+            rows = [r for r in rows if r["is_reported"] or r["low_treatment"] or r["flagged_terms"]]
+        if query.get("author_role"):
+            rows = [r for r in rows if r["author_role"] == query["author_role"]]
+        if query.get("visible") in ("true", "false"):
+            rows = [r for r in rows if r["is_visible"] == (query["visible"] == "true")]
+        if query.get("q"):
+            rows = [r for r in rows if query["q"].lower() in r["comment"].lower()]
+        return self.paginate(rows, query, "/admin/ratings/")
+
+    def _admin_rating_action(self, user, rid, action, body):
+        if user["role"] != "ADMIN":
+            return Respuesta(403, {"detail": "Solo un administrador puede acceder a este recurso."})
+        if action not in ("hide", "show"):
+            return Respuesta(400, {"detail": "Acción no soportada."})
+        rating = next((r for r in self.ratings if r["id"] == rid), None)
+        if not rating:
+            return Respuesta(404, {"detail": "No encontrado."})
+        rating["is_visible"] = action == "show"
+        self.audit_log.append((f"rating_{action}", user["id"], rid))
+        return Respuesta(200, self._admin_rating_data(rating))
 
     def _claim_data(self, claim):
         return {k: claim[k] for k in ("id", "visit", "description", "professional_response", "admin_resolution",

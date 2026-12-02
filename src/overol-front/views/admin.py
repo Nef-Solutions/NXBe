@@ -97,6 +97,9 @@ def admin_dashboard(user):
     elif menu == "Usuarios":
         admin_users(user)
 
+    elif menu == "Moderación":
+        admin_moderation(user)
+
     elif menu == "Reclamos":
         admin_claims(user)
 
@@ -461,6 +464,142 @@ def admin_users(user):
         "Ojo: hoy una cuenta **suspendida** puede seguir usando una sesión ya abierta hasta que venza; "
         "**desactivada** corta la sesión de inmediato (pedido al backend)."
     )
+
+
+MODERATION_PAGE_SIZE = 10
+AUTHOR_FILTERS = {"Todos": None, "Clientes (sobre profesionales)": "CLIENT", "Profesionales (sobre clientes)": "PROFESSIONAL"}
+VISIBILITY_FILTERS = {"Visibles y ocultos": None, "Solo visibles": True, "Solo ocultos": False}
+ROL_PERSONA = {"CLIENT": "Cliente", "PROFESSIONAL": "Profesional", "ADMIN": "Administrador"}
+SANCIONES = {"SUSPENDED": "Suspender la cuenta", "BLOCKED": "Bloquear la cuenta"}
+
+
+def _reset_moderation_page():
+    st.session_state["_moderation_page"] = 1
+
+
+def _rating_visibility(rid, action):
+    # Callback: oculta o muestra el comentario antes de redibujar
+    try:
+        api_client.admin_rating_visibility(rid, action, "Comentario ocultado por moderación." if action == "hide"
+                                           else "Comentario vuelto a mostrar por moderación.")
+    except api_client.ApiError as error:
+        flash(f"No se pudo cambiar el comentario #{rid}. {error}", "warning")
+        return
+    flash(f"Comentario #{rid} {'ocultado' if action == 'hide' else 'visible otra vez'}.")
+
+
+def admin_moderation(user):
+    """Comentarios de las calificaciones (GET /admin/ratings/) para detectar malos tratos: quién
+    escribe y a quién, las notas, alertas (reportado, trato 1–2, palabras ofensivas), ocultar o
+    mostrar (POST .../hide|show/) y sancionar a quien escribe (POST /auth/admin/accounts/{id}/status/)."""
+    section("Moderación de comentarios")
+    st.caption(
+        "Revisa lo que escriben clientes y profesionales al calificarse. «Requieren revisión» junta los "
+        "comentarios reportados, los que ponen 1 o 2 en trato y los que tienen palabras ofensivas o "
+        "amenazas. Las alertas son solo una ayuda: nada se oculta ni se sanciona solo."
+    )
+
+    c1, c2, c3 = st.columns([1.2, 1.4, 1.2])
+    show = c1.radio("Mostrar", ["Requieren revisión", "Todos"], key="moderation_scope", on_change=_reset_moderation_page)
+    author = c2.selectbox("Quién escribe", list(AUTHOR_FILTERS), key="moderation_author", on_change=_reset_moderation_page)
+    visible = c3.selectbox("Visibilidad", list(VISIBILITY_FILTERS), key="moderation_visible", on_change=_reset_moderation_page)
+    text = st.text_input("Buscar en los comentarios", key="moderation_q", placeholder="Ej.: grosero, gritó, no llegó",
+                         on_change=_reset_moderation_page)
+
+    page = st.session_state.get("_moderation_page", 1)
+    try:
+        data = api_client.admin_list_ratings(page, MODERATION_PAGE_SIZE, review=show == "Requieren revisión",
+                                             author_role=AUTHOR_FILTERS[author], visible=VISIBILITY_FILTERS[visible], q=text)
+    except api_client.ApiError as error:
+        _api_problem(error, "los comentarios")
+        return
+
+    if not data["count"]:
+        empty_state("", "No hay comentarios con estos filtros",
+                    "Cuando un comentario sea reportado o tenga señales de mal trato, aparecerá en «Requieren revisión».")
+        return
+
+    st.markdown(f'<div class="results-count"><b>{data["count"]}</b> comentarios</div>', unsafe_allow_html=True)
+    for rating in data["results"]:
+        _moderation_card(user, rating)
+    _pager("_moderation_page", page, data["count"], MODERATION_PAGE_SIZE)
+
+
+def _moderation_card(user, rating):
+    rid = rating["id"]
+    author_role = ROL_PERSONA.get(rating.get("author_role"), rating.get("author_role") or "")
+    target_role = ROL_PERSONA.get(rating.get("target_role"), rating.get("target_role") or "")
+    author_status = rating.get("author_account_status") or "ACTIVE"
+
+    with st.container(border=True, key=f"moderation_{rid}"):
+        st.markdown(
+            f"**{escape(rating.get('author_full_name') or rating.get('author_name') or 'Usuario')}** ({author_role}) "
+            f"→ **{escape(rating.get('target_full_name') or 'Usuario')}** ({target_role})"
+        )
+        st.caption(
+            f"Comentario #{rid} · Solicitud #{rating.get('visit')} · {_fecha(rating.get('created_at'))} · "
+            f"Calidad {rating.get('quality')}/5 · Puntualidad {rating.get('punctuality')}/5 · Trato {rating.get('treatment')}/5"
+        )
+
+        alerts = []
+        if rating.get("is_reported"):
+            alerts.append("Reportado" + (f": «{rating['report_reason']}»" if rating.get("report_reason") else ""))
+        if rating.get("low_treatment"):
+            alerts.append(f"Trato {rating.get('treatment')}/5")
+        if rating.get("flagged_terms"):
+            alerts.append("Palabras de alerta: " + ", ".join(rating["flagged_terms"]))
+        if alerts:
+            st.warning(" · ".join(alerts), icon=":material/flag:")
+
+        st.markdown(f"> {escape(rating.get('comment') or '')}")
+
+        badges = st.columns([1, 1, 3])
+        with badges[0]:
+            status_badge("Visible" if rating.get("is_visible", True) else "Oculto")
+        with badges[1]:
+            status_badge(f"Cuenta {api_client.ESTADOS_CUENTA.get(author_status, author_status).lower()}")
+
+        actions = st.columns(2)
+        if rating.get("is_visible", True):
+            actions[0].button("Ocultar comentario", key=f"moderation_hide_{rid}", icon=":material/visibility_off:",
+                              on_click=_rating_visibility, args=(rid, "hide"), use_container_width=True)
+        else:
+            actions[0].button("Volver a mostrar", key=f"moderation_show_{rid}", icon=":material/visibility:",
+                              on_click=_rating_visibility, args=(rid, "show"), use_container_width=True)
+
+        if rating.get("author") == user["id"] or rating.get("author_role") == "ADMIN":
+            return
+        with actions[1].popover(f"Sancionar a {author_role.lower()}", icon=":material/gavel:", use_container_width=True):
+            _sanction_form(rating)
+
+
+def _sanction_form(rating):
+    rid, uid = rating["id"], rating["author"]
+    name = rating.get("author_full_name") or "esta persona"
+    st.markdown(f"**Sancionar a {escape(name)}**")
+    st.caption("Cambia el estado de su cuenta. Queda en la bitácora y la persona recibe una notificación con el motivo.")
+    with st.form(f"moderation_sanction_{rid}", clear_on_submit=True):
+        status = st.selectbox("Sanción", list(SANCIONES), format_func=SANCIONES.get, key=f"moderation_status_{rid}")
+        reason = st.text_area("Motivo (obligatorio)", max_chars=MAX_TEXTO, key=f"moderation_reason_{rid}",
+                              value=f"Malos tratos en el comentario #{rid} de la solicitud #{rating.get('visit')}.")
+        confirm = st.checkbox("Confirmo la sanción", key=f"moderation_confirm_{rid}")
+        sent = st.form_submit_button("Aplicar sanción", type="primary", key=f"moderation_apply_{rid}")
+    if not sent:
+        return
+    if not reason.strip():
+        st.warning("Escribe el motivo.")
+    elif not confirm:
+        st.warning("Marca la confirmación para aplicar la sanción.")
+    elif status == rating.get("author_account_status"):
+        st.info(f"La cuenta ya está {api_client.ESTADOS_CUENTA.get(status, status).lower()}.")
+    else:
+        try:
+            api_client.set_account_status(uid, status, reason)
+        except api_client.ApiError as error:
+            st.error(f"No se pudo aplicar la sanción. {error}")
+            return
+        flash(f"{name}: cuenta {api_client.ESTADOS_CUENTA.get(status, status).lower()}.")
+        st.rerun()
 
 
 def admin_claims(user):

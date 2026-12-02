@@ -183,11 +183,35 @@ class AdminRatingListView(ListAPIView):
 	pagination_class = AdminPagination
 
 	def get_queryset(self):
+		"""Filtros: reported, review (reportados, trato bajo o palabras ofensivas), author_role
+		(CLIENT: de clientes a profesionales; PROFESSIONAL: de profesionales a clientes), visible,
+		author (id de quien escribe) y q (texto del comentario)."""
+		from .moderation import LOW_TREATMENT, flagged_terms, needs_review_q
+
+		params = self.request.query_params
 		queryset = Rating.objects.select_related('author', 'target', 'trade__category', 'visit')
-		reported = self.request.query_params.get('reported')
+		reported = params.get('reported')
 		if reported in ('true', 'false'):
 			queryset = queryset.filter(is_reported=reported == 'true')
-		return queryset
+		if params.get('review') == 'true':
+			# La base filtra por subcadena (rápido, pero «trata» contiene «rata»); aquí se confirma
+			# con palabras completas antes de paginar.
+			candidates = Rating.objects.filter(pk__in=queryset.values('pk')).filter(needs_review_q()).only(
+				'pk', 'comment', 'treatment', 'is_reported',
+			)
+			queryset = queryset.filter(pk__in=[
+				rating.pk for rating in candidates
+				if rating.is_reported or rating.treatment <= LOW_TREATMENT or flagged_terms(rating.comment)
+			])
+		if params.get('author_role') in (User.Role.CLIENT, User.Role.PROFESSIONAL):
+			queryset = queryset.filter(author__role=params['author_role'])
+		if params.get('visible') in ('true', 'false'):
+			queryset = queryset.filter(is_visible=params['visible'] == 'true')
+		if (params.get('author') or '').isdigit():
+			queryset = queryset.filter(author_id=int(params['author']))
+		if params.get('q', '').strip():
+			queryset = queryset.filter(comment__icontains=params['q'].strip())
+		return queryset.order_by('-created_at', '-pk')
 
 
 class AdminRatingVisibilityView(APIView):

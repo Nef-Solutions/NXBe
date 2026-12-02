@@ -23,7 +23,6 @@ PANTALLAS_PENDIENTES_API = {
     "cliente": {},
     "profesional": {},
     "admin": {
-        "Moderación": "pedido",
         "Contenidos": "pedido",
         "Trazabilidad": "pedido",
     },
