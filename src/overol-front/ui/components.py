@@ -410,11 +410,20 @@ SIDE_SECTIONS_SLOT = "_side_sections_slot"
 
 def _scroll_to_top():
     """Lleva la página arriba: al cambiar de sección con la página desplazada, Streamlit conserva
-    el desplazamiento y la sección nueva se vería a media altura."""
+    el desplazamiento y la sección nueva se vería a media altura.
+
+    - Cada llamada lleva un número distinto: si el HTML fuera idéntico, Streamlit reutiliza el
+      mismo iframe y el script no vuelve a correr (pasaba al abrir un segundo perfil).
+    - Sube varias veces durante el primer segundo: la primera vez puede correr antes de que
+      Streamlit termine de dibujar la pantalla nueva, y la página quedaba abajo."""
+    nonce = st.session_state.get("_scroll_top_nonce", 0) + 1
+    st.session_state["_scroll_top_nonce"] = nonce
     html = (
-        "<script>try { const d = window.parent.document;"
+        f"<!-- {nonce} --><script>(function () {{ const up = () => {{ try {{"
+        " const d = window.parent.document;"
         " const m = d.querySelector('[data-testid=\"stMain\"]'); if (m) m.scrollTo(0, 0);"
-        " window.parent.scrollTo(0, 0); } catch (e) {}</script>"
+        " window.parent.scrollTo(0, 0); } catch (e) {} };"
+        " [0, 60, 150, 300, 500, 800, 1200].forEach((t) => setTimeout(up, t)); })();</script>"
     )
     with st.container(key="scroll_top"):
         try:
