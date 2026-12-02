@@ -254,6 +254,47 @@ class VisitBusinessRulesTestCase(TestCase):
 		ticket.refresh_from_db()
 		self.assertEqual(ticket.status, SupportTicket.Status.RESOLVED)
 
+	def test_general_tickets_without_a_visit_reach_the_admin(self):
+		self.api.force_authenticate(self.client_user)
+		response = self.api.post('/api/tickets/', {
+			'category': 'NEW_TRADE', 'subject': 'Agregar un oficio', 'description': 'Falta reparación de ascensores',
+		}, format='json')
+		self.assertEqual(response.status_code, 201, response.data)
+		self.assertIsNone(response.data['visit'])
+		self.assertEqual(response.data['category_label'], 'Agregar un oficio')
+		ticket = SupportTicket.objects.get(pk=response.data['id'])
+		self.assertEqual(ticket.messages.get().body, 'Falta reparación de ascensores')
+		response = self.api.post('/api/tickets/', {'subject': 'Duda', 'description': 'Hola'}, format='json')
+		self.assertEqual(response.data['category'], 'GENERAL')
+		response = self.api.post('/api/tickets/', {
+			'category': 'REQUEST', 'subject': 'Sin solicitud', 'description': 'x',
+		}, format='json')
+		self.assertEqual(response.status_code, 400)
+		response = self.api.post('/api/tickets/', {
+			'category': 'APPEAL', 'subject': 'Apelo', 'description': 'x',
+		}, format='json')
+		self.assertEqual(response.status_code, 400)
+
+		other = User.objects.create_user(
+			username='other_ticket', email='other.ticket@test.cl', password='PasswordSegura123!',
+			role=User.Role.CLIENT,
+		)
+		self.api.force_authenticate(other)
+		self.assertEqual(len(self.api.get('/api/tickets/').data), 0)
+		self.assertEqual(self.api.get(f'/api/tickets/{ticket.pk}/messages/').status_code, 403)
+
+		admin = User.objects.create_superuser(
+			username='ticket_admin', email='ticket.admin@test.cl', password='PasswordSegura123!',
+		)
+		admin.role = User.Role.ADMIN
+		admin.save(update_fields=['role'])
+		self.api.force_authenticate(admin)
+		listed = self.api.get('/api/tickets/?category=NEW_TRADE').data
+		listed = listed.get('results', listed) if isinstance(listed, dict) else listed
+		self.assertEqual([t['id'] for t in listed], [ticket.pk])
+		self.assertEqual(listed[0]['user_email'], self.client_user.email)
+		self.assertEqual(listed[0]['user_role'], 'CLIENT')
+
 	def test_professional_center_is_role_protected_and_progress_is_recorded(self):
 		content = ProfessionalContent.objects.create(
 			title='Seguridad', module=ProfessionalContent.Module.SAFETY,

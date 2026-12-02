@@ -28,6 +28,7 @@ from ui.components import (
     support_box,
 )
 from views import payments
+from views.support import support_page
 from views.about import about_page
 from views.home import home_page
 from views.shared import (
@@ -55,6 +56,7 @@ def client_dashboard(user):
         "Suscripción",
         "Notificaciones",
         "Mi perfil",
+        "Soporte",
         "Quiénes somos",
     ])
     badges = {}
@@ -90,6 +92,9 @@ def client_dashboard(user):
 
     elif menu == "Mi perfil":
         user_profile_page(user)
+
+    elif menu == "Soporte":
+        support_page(user, "cliente")
 
     elif menu == "Quiénes somos":
         about_page()

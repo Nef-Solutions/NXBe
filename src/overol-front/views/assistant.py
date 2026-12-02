@@ -25,6 +25,7 @@ from core import api_client
 HISTORY_KEY = "assistant_history"
 OPEN_KEY = "_overil_open"
 PENDING_KEY = "_overil_pending"
+TICKET_DRAFTS_KEY = "_overil_ticket_drafts"  # {posición en el historial: borrador de ticket}
 MAX_MENSAJE = 1500
 ROLES_CON_ASISTENTE = ("cliente", "profesional")
 
@@ -72,6 +73,15 @@ SALUDO = {
 
 def _clear_history():
     st.session_state[HISTORY_KEY] = []
+    st.session_state[TICKET_DRAFTS_KEY] = {}
+
+
+def _ticket_from_overil(role_label, draft):
+    # Callback: cierra el panel y lleva a «Soporte» con el ticket prellenado (no lo envía solo)
+    from views.support import open_support_with_draft
+
+    st.session_state[OPEN_KEY] = False
+    open_support_with_draft(role_label, draft)
 
 
 def _toggle_panel():
@@ -147,19 +157,22 @@ def assistant_chat(user):
     )
 
     history = st.session_state.setdefault(HISTORY_KEY, [])
+    drafts = st.session_state.setdefault(TICKET_DRAFTS_KEY, {})
 
     history_box = st.container(key="overil_history")
     with history_box:
         with st.chat_message("assistant", avatar=AVATAR_OVERIL):
             st.markdown(SALUDO[role])
 
-        for author, text in history:
+        for index, (author, text) in enumerate(history):
             is_user = author == "user"
             with st.chat_message("user" if is_user else "assistant", avatar=AVATAR_USER if is_user else AVATAR_OVERIL):
                 if author == "error":
                     st.error(text)
                 else:
                     st.markdown(text)
+                if index in drafts:
+                    _ticket_button(role, index, drafts[index])
 
     if not history:
         with st.container(key="overil_suggestions"):
@@ -184,8 +197,9 @@ def assistant_chat(user):
             slot = st.empty()
             slot.markdown(TYPING_HTML, unsafe_allow_html=True)
             started = time.monotonic()
+            draft = None
             try:
-                reply, author = api_client.assistant_chat(message), "assistant"
+                (reply, draft), author = api_client.assistant_chat(message), "assistant"
             except api_client.ApiError as error:
                 reply, author = _error_text(error), "error"
             time.sleep(max(0.0, TYPING_MIN - (time.monotonic() - started)))
@@ -195,7 +209,21 @@ def assistant_chat(user):
                 with slot.container():
                     st.write_stream(_typewriter(reply))
     history.append((author, reply))
+    if draft:
+        drafts[len(history) - 1] = draft
     st.rerun()
+
+
+def _ticket_button(role, index, draft):
+    """Cuando Overil no encontró un oficio: ofrece pedir a soporte que lo agregue."""
+    st.button(
+        "Enviar ticket a soporte",
+        key=f"overil_ticket_{index}",
+        icon=":material/support_agent:",
+        help="Abre «Soporte» con el ticket listo para revisar y enviar",
+        on_click=_ticket_from_overil,
+        args=(role, draft),
+    )
 
 
 def _typewriter(text):

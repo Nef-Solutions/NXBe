@@ -302,9 +302,16 @@ class TicketListCreateView(ListCreateAPIView):
 	serializer_class = TicketSerializer
 
 	def get_queryset(self):
-		queryset = SupportTicket.objects.all() if self.request.user.role == self.request.user.Role.ADMIN else SupportTicket.objects.filter(user=self.request.user)
+		queryset = SupportTicket.objects.select_related('user')
+		if self.request.user.role != self.request.user.Role.ADMIN:
+			queryset = queryset.filter(user=self.request.user)
 		status_filter = self.request.query_params.get('status')
-		return queryset.filter(status=status_filter) if status_filter else queryset
+		if status_filter:
+			queryset = queryset.filter(status=status_filter)
+		category_filter = self.request.query_params.get('category')
+		if category_filter:
+			queryset = queryset.filter(category=category_filter)
+		return queryset.order_by('-created_at', '-pk')
 
 	def perform_create(self, serializer):
 		ticket = serializer.save()
@@ -614,6 +621,7 @@ class StrikeAppealView(APIView):
 			ticket = SupportTicket.objects.create(
 				user=request.user,
 				visit=strike.visit,
+				category=SupportTicket.Category.APPEAL,
 				subject=f'Apelación de strike #{strike.pk}',
 				description=message,
 			)

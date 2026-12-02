@@ -300,20 +300,48 @@ class ClaimSerializer(serializers.ModelSerializer):
 
 
 class TicketSerializer(serializers.ModelSerializer):
+    """Ticket de soporte. Puede ir ligado a una solicitud (visit) o ser general: una consulta,
+    un problema de cuenta o el pedido de agregar un oficio que no está en el catálogo."""
+
+    user_name = serializers.CharField(source='user.get_full_name', read_only=True)
+    user_email = serializers.EmailField(source='user.email', read_only=True)
+    user_role = serializers.CharField(source='user.role', read_only=True)
+    category_label = serializers.CharField(source='get_category_display', read_only=True)
+
     class Meta:
         model = SupportTicket
-        fields = ('id', 'visit', 'subject', 'description', 'response', 'status', 'created_at', 'updated_at')
+        fields = (
+            'id', 'visit', 'category', 'category_label', 'subject', 'description', 'response', 'status',
+            'user_name', 'user_email', 'user_role', 'created_at', 'updated_at',
+        )
         read_only_fields = ('id', 'response', 'status', 'created_at', 'updated_at')
         extra_kwargs = {
             'description': {'max_length': 500},
-            'visit': {'required': True, 'allow_null': False},
+            'visit': {'required': False, 'allow_null': True},
+            'category': {'required': False},
         }
 
+    def validate_category(self, value):
+        if value == SupportTicket.Category.APPEAL:
+            raise serializers.ValidationError('Las apelaciones se envían desde «Urgencias».')
+        return value
+
+    def validate(self, attrs):
+        if attrs.get('category') == SupportTicket.Category.REQUEST and not attrs.get('visit'):
+            raise serializers.ValidationError({'visit': 'Indica la solicitud del problema.'})
+        return attrs
+
     def create(self, validated_data):
+        user = self.context['request'].user
         visit = validated_data.get('visit')
-        if visit.client_id != self.context['request'].user.id and visit.professional.user_id != self.context['request'].user.id:
+        if visit and visit.client_id != user.id and visit.professional.user_id != user.id:
             raise serializers.ValidationError({'visit': 'La solicitud no pertenece al usuario.'})
-        return SupportTicket.objects.create(user=self.context['request'].user, **validated_data)
+        if visit and 'category' not in validated_data:
+            validated_data['category'] = SupportTicket.Category.REQUEST
+        ticket = SupportTicket.objects.create(user=user, **validated_data)
+        # El primer mensaje del hilo es la descripción, así el hilo de la conversación queda completo
+        SupportTicketMessage.objects.create(ticket=ticket, sender=user, body=ticket.description)
+        return ticket
 
 
 class NotificationSerializer(serializers.ModelSerializer):

@@ -157,7 +157,15 @@ class SupportTicket(models.Model):
 		IN_REVIEW = 'IN_REVIEW', 'En revisión'
 		RESOLVED = 'RESOLVED', 'Resuelto'
 
+	class Category(models.TextChoices):
+		GENERAL = 'GENERAL', 'Consulta general'
+		REQUEST = 'REQUEST', 'Problema con una solicitud'
+		NEW_TRADE = 'NEW_TRADE', 'Agregar un oficio'
+		ACCOUNT = 'ACCOUNT', 'Cuenta o suscripción'
+		APPEAL = 'APPEAL', 'Apelación de strike'
+
 	user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='support_tickets')
+	category = models.CharField(max_length=20, choices=Category.choices, default=Category.GENERAL)
 	visit = models.ForeignKey(VisitRequest, on_delete=models.PROTECT, null=True, blank=True, related_name='support_tickets')
 	subject = models.CharField(max_length=160)
 	description = models.TextField()

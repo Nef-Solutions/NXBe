@@ -13,10 +13,10 @@ ROLES = {
     "visitante": (None, "visitor_navigation", ["Inicio", "Profesionales", "Quiénes somos"]),
     "cliente": (CLIENTE, "client_navigation",
                 ["Inicio", "Buscar profesionales", "Mis solicitudes", "Mis reclamos", "Suscripción",
-                 "Notificaciones", "Mi perfil", "Quiénes somos"]),
+                 "Notificaciones", "Mi perfil", "Soporte", "Quiénes somos"]),
     "profesional": (PRO, "professional_navigation",
                     ["Solicitudes", "Notificaciones", "Mi perfil", "Cobertura", "Urgencias",
-                     "Verificación", "Reclamos", "Desarrollo profesional", "Quiénes somos"]),
+                     "Verificación", "Reclamos", "Desarrollo profesional", "Soporte", "Quiénes somos"]),
     "admin": (ADMIN, "admin_navigation",
               ["Indicadores", "Verificación", "Usuarios", "Reclamos", "Urgencias", "Soporte", "Quiénes somos"]),
 }

@@ -13,7 +13,7 @@ Las respuestas no usan emojis (línea de diseño de la interfaz) y van en Markdo
 import random
 import re
 
-from .policy import normalize_text
+from .policy import HOW_TO_RESPONSE, normalize_text
 
 # Palabras que indican un problema concreto del hogar: si aparecen, el mensaje se clasifica
 # con Gemini aunque también mencione algo de la página («necesito un gasfíter urgente»).
@@ -193,8 +193,18 @@ def _ratings(role):
 def _claims(role):
     return (
         'Si algo salió mal con un servicio, puedes dejar un **reclamo** en **«Mis reclamos»** '
-        '(lo hace el cliente del servicio). Para otras consultas, escribe a **soporte** desde '
-        'el detalle de tu solicitud. El equipo revisa cada caso.'
+        '(lo hace el cliente del servicio).\n\n'
+        'Para cualquier otra consulta está la sección **«Soporte»** del menú: abres un ticket, el '
+        'equipo te responde ahí mismo y te llega una notificación. Si el problema es con una '
+        'solicitud, ábrelo desde esa solicitud para que vean el detalle.'
+    )
+
+
+def _missing_trade(role):
+    return (
+        'Si el oficio que buscas no está en el catálogo, pídenos que lo agreguemos: entra a '
+        '**«Soporte»**, elige el tipo **«Agregar un oficio»** y cuéntanos cuál falta. El equipo '
+        'lo revisa y te responde por ahí.'
     )
 
 
@@ -266,7 +276,9 @@ TOPICS = (
     ((r'\b(?:solicit|pedir|pido|agendar|agendo|contratar|contrato)\w*\b',), _how_to_request),
     ((r'\b(?:cuanto cuesta|precio|precios|cobran|cobra|comision|tarifa|tarifas|pagar|pago|cobro)\b',), _prices),
     ((r'\bcalifica', r'\bvalora', r'\bopinion', r'\bresena', r'\bestrellas\b', r'\bevaluar\b'), _ratings),
-    ((r'\breclam', r'\bsoporte\b', r'\bqueja'), _claims),
+    ((r'\bfalta (?:un |el |mi )?oficio', r'\bno (?:esta|encuentro|aparece|hay) (?:el |mi |un |ese )?oficio',
+      r'\bagregar (?:un |mi |el )?oficio', r'\bnuevo oficio\b'), _missing_trade),
+    ((r'\breclam', r'\bsoporte\b', r'\bqueja', r'\btickets?\b'), _claims),
     ((r'\bcomunas?\b', r'\bcobertura\b', r'\bregion metropolitana\b', r'\bzona\b'), _coverage),
     ((r'\bcontrasena\b', r'\bclave\b', r'\bmi cuenta\b', r'\bmi perfil\b', r'\bfoto de perfil\b',
       r'\bcambiar (?:mi )?(?:correo|telefono|direccion)\b'), _account),
@@ -276,6 +288,17 @@ TOPICS = (
       r'\bde que se trata\b'), _what_is_overol),
     ((r'\bquien eres\b', r'\bque eres\b', r'\bque haces\b', r'\bque puedes hacer\b', r'\bcomo te llamas\b',
       r'\bayuda\b'), _who),
+)
+
+# «¿Cómo abro / uso / prendo...?»: piden instrucciones, no un profesional. Si además cuentan
+# una falla («cómo abro la puerta si se trabó»), sí se clasifica el oficio.
+HOW_TO = re.compile(
+    r'^(?:y )?como (?:se |puedo |hago para |le hago para )?'
+    r'(?:abr|us|prend|encend|apag|program|configur|limpi|ajust|cierr|manej|regul|desconect|conect)\w*\b'
+)
+FAILURE_TERMS = (
+    'no funciona', 'no prende', 'no enciende', 'no cierra', 'no abre', 'se rompio', 'roto', 'rota',
+    'atasc', 'trab', 'falla', 'fuga', 'gotea', 'se quemo', 'chispa', 'olor a gas', 'malo', 'mala',
 )
 
 GREETING = re.compile(r'^(?:hola+|holi|buenas?|buen(?:os)? (?:dias|tardes|noches)|hey|wena+s?|alo)\b')
@@ -293,6 +316,9 @@ def answer_about_page(message, role):
         for patterns, answer in TOPICS:
             if any(re.search(pattern, normalized) for pattern in patterns):
                 return answer(role)
+
+    if HOW_TO.search(normalized) and not any(term in normalized for term in FAILURE_TERMS):
+        return HOW_TO_RESPONSE
 
     if len(words) <= 6 and not home_problem:
         if THANKS.search(normalized):

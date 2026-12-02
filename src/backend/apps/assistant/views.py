@@ -5,7 +5,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from .knowledge import answer_about_page
-from .policy import OUT_OF_SCOPE_RESPONSE, inspect_message, is_injection
+from .policy import OUT_OF_SCOPE_RESPONSE, UNIDENTIFIED_TRADE_RESPONSE, inspect_message, is_injection
 from .quota import AssistantQuotaExceeded
 from .serializers import ChatMessageSerializer
 from .services import AssistantUnavailableError, answer_message
@@ -63,4 +63,12 @@ class ChatView(APIView):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
+        if reply == UNIDENTIFIED_TRADE_RESPONSE:
+            # Sin oficio en el catálogo: el front ofrece abrir un ticket para pedir que se agregue.
+            # No se crea nada solo: la persona revisa el borrador y decide si lo envía.
+            return Response({'reply': reply, 'ticket': {
+                'category': 'NEW_TRADE',
+                'subject': 'Agregar un oficio al catálogo',
+                'description': message[:500],
+            }})
         return Response({'reply': reply})

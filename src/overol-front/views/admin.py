@@ -509,33 +509,48 @@ def admin_claims(user):
 
 
 def admin_support(user):
-    """Bandeja de soporte (GET /api/tickets/?status=) y respuesta (POST .../resolve/)."""
+    """Bandeja de soporte: todos los tickets de clientes y profesionales (GET /api/tickets/?status=&category=),
+    con quién lo envió, su conversación (GET/POST .../messages/) y «Responder y resolver» (POST .../resolve/)."""
+    from views.support import OPEN_TICKET_KEY, _toggle_ticket, ticket_header, ticket_thread
+
     section("Bandeja de soporte")
 
     labels = {"Abiertos": "OPEN", "En revisión": "IN_REVIEW", "Resueltos": "RESOLVED", "Todos": None}
     chosen = st.radio("Mostrar", list(labels), horizontal=True, key="support_filter")
+    categories = {"Todos los tipos": None, **{v: k for k, v in api_client.CATEGORIAS_TICKET.items()}}
+    category = st.selectbox("Tipo", list(categories), key="support_category_filter")
 
     try:
-        tickets = api_client.list_tickets(labels[chosen])
+        tickets = api_client.list_tickets(labels[chosen], categories[category])
     except api_client.ApiError as error:
         st.error(f"No se pudo cargar la bandeja. {error}")
         return
 
     if not tickets:
-        empty_state("", "No hay tickets", "Cuando un usuario abra un ticket desde una solicitud, aparecerá aquí.")
+        empty_state("", "No hay tickets", "Cuando un cliente o un profesional escriba a soporte, aparecerá aquí.")
         return
 
+    open_id = st.session_state.get(f"{OPEN_TICKET_KEY}_admin")
     for ticket in tickets:
         tid = ticket["id"]
-        with st.container(border=True):
-            st.markdown(f"### Ticket #{tid} · {ticket.get('subject', '')}")
-            status_badge(api_client.ESTADOS_TICKET.get(ticket.get("status"), ticket.get("status")))
-            st.caption(f"Solicitud #{ticket.get('visit')}")
-            st.write(ticket.get("description", ""))
-            if ticket.get("response"):
-                st.write(f"**Respuesta de soporte:** {ticket['response']}")
+        with st.container(border=True, key=f"admin_ticket_{tid}"):
+            ticket_header(ticket, viewer_is_admin=True)
+            is_open = open_id == tid
+            if not is_open:
+                st.write(ticket.get("description", ""))
+                if ticket.get("response"):
+                    st.write(f"**Respuesta de soporte:** {ticket['response']}")
+            st.button(
+                "Ocultar conversación" if is_open else "Ver conversación y responder",
+                key=f"support_toggle_admin_{tid}",
+                icon=":material/expand_less:" if is_open else ":material/forum:",
+                on_click=_toggle_ticket,
+                args=("admin", tid),
+            )
+            if is_open:
+                ticket_thread(ticket, True, "admin")
             if ticket.get("status") != "RESOLVED":
-                response = st.text_area("Respuesta al usuario", max_chars=MAX_TEXTO, key=f"support_reply_{tid}")
+                response = st.text_area("Respuesta final al usuario", max_chars=MAX_TEXTO, key=f"support_reply_{tid}")
                 if st.button("Responder y resolver", type="primary", key=f"support_resolve_{tid}"):
                     if not response.strip():
                         st.warning("Escribe la respuesta.")

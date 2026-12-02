@@ -35,6 +35,7 @@ from ui.components import (
     support_box,
 )
 from ui.profile import profile_header, profile_reviews, profile_sections
+from views.support import support_page
 from views.about import about_page
 from views.shared import PROFILE_FOCUS_KEY, user_profile_page
 
@@ -62,6 +63,7 @@ def professional_dashboard(user):
         "Verificación",
         "Reclamos",
         "Desarrollo profesional",
+        "Soporte",
         "Quiénes somos",
     ])
 
@@ -109,6 +111,9 @@ def professional_dashboard(user):
 
     elif menu == "Desarrollo profesional":
         professional_training(user)
+
+    elif menu == "Soporte":
+        support_page(user, "profesional")
 
     elif menu == "Quiénes somos":
         about_page()

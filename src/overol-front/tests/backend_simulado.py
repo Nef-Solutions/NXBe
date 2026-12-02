@@ -321,6 +321,9 @@ class BackendSimulado:
         match = re.fullmatch(r"/notifications/(\d+)/read/", path)
         if method == "POST" and match and user:
             return self._read_notification(user, int(match.group(1)))
+        match = re.fullmatch(r"/tickets/(\d+)/messages/", path)
+        if match and user and method in ("GET", "POST"):
+            return self._ticket_messages(user, int(match.group(1)), method, body)
         match = re.fullmatch(r"/tickets/(\d+)/resolve/", path)
         if method == "POST" and match and user:
             return self._resolve_ticket(user, int(match.group(1)), body)
@@ -1006,8 +1009,10 @@ class BackendSimulado:
         tid = len(self.tickets) + 1
         self.tickets[tid] = {"id": tid, "visit": strike["visit"], "subject": f"Apelación de strike #{sid}",
                              "description": message, "response": "", "status": "OPEN", "user": user["id"],
+                             "category": "APPEAL", "messages": [],
                              "created_at": datetime.now(timezone.utc).isoformat(),
                              "updated_at": datetime.now(timezone.utc).isoformat()}
+        self._add_ticket_message(self.tickets[tid], user, message)
         strike.update(appeal_status="PENDING", appeal_ticket_id=tid)
         return Respuesta(201, self._strike_data(strike))
 
@@ -1086,6 +1091,14 @@ class BackendSimulado:
         if self.assistant_down:
             return Respuesta(503, {"detail": "El asistente no está disponible en este momento. Inténtalo más tarde."})
         self.assistant_messages.append(message)
+        if "ascensor" in message.lower():  # sin oficio en el catálogo: ofrece un ticket (como el backend real)
+            return Respuesta(200, {
+                "reply": "No puedo ayudarte con eso: no encontré un oficio del catálogo para ese problema y "
+                         "prefiero no inventar uno. Si crees que falta un oficio en Overol, **envía un ticket a "
+                         "soporte** para que lo agreguemos.",
+                "ticket": {"category": "NEW_TRADE", "subject": "Agregar un oficio al catálogo",
+                           "description": message[:500]},
+            })
         return Respuesta(200, {"reply": f"Para «{message[:40]}» te recomiendo contactar a un profesional de Overol."})
 
     # ---------------- Valoraciones y reclamos (apps/visits) ----------------
@@ -1206,20 +1219,43 @@ class BackendSimulado:
         item["is_read"] = True
         return Respuesta(200, {k: item[k] for k in ("id", "title", "message", "related_visit", "is_read", "created_at")})
 
+    TICKET_CATEGORIES = {"GENERAL": "Consulta general", "REQUEST": "Problema con una solicitud",
+                         "NEW_TRADE": "Agregar un oficio", "ACCOUNT": "Cuenta o suscripción",
+                         "APPEAL": "Apelación de strike"}
+
     def _ticket_data(self, ticket):
-        return {k: ticket[k] for k in ("id", "visit", "subject", "description", "response", "status", "created_at", "updated_at")}
+        data = {k: ticket[k] for k in ("id", "visit", "subject", "description", "response", "status", "created_at", "updated_at")}
+        owner = self.users[ticket["user"]]
+        category = ticket.get("category", "GENERAL")
+        data.update(category=category, category_label=self.TICKET_CATEGORIES[category],
+                    user_name=f"{owner['first_name']} {owner['last_name']}".strip(),
+                    user_email=owner["email"], user_role=owner["role"])
+        return data
+
+    def _add_ticket_message(self, ticket, sender, body):
+        ticket.setdefault("messages", []).append({
+            "id": sum(len(t.get("messages", [])) for t in self.tickets.values()) + 1,
+            "sender": sender["id"], "sender_role": sender["role"], "body": body,
+            "created_at": datetime.now(timezone.utc).isoformat()})
 
     def _list_tickets(self, user, query):
         mine = list(self.tickets.values()) if user["role"] == "ADMIN" else [
             t for t in self.tickets.values() if t["user"] == user["id"]]
         if query.get("status"):
             mine = [t for t in mine if t["status"] == query["status"]]
+        if query.get("category"):
+            mine = [t for t in mine if t.get("category", "GENERAL") == query["category"]]
         return Respuesta(200, [self._ticket_data(t) for t in sorted(mine, key=lambda t: t["id"], reverse=True)])
 
     def _create_ticket(self, user, body):
         errors = {}
-        if body.get("visit") in (None, ""):
-            errors["visit"] = ["Este campo es requerido."]
+        category = body.get("category") or ("REQUEST" if body.get("visit") not in (None, "") else "GENERAL")
+        if category not in self.TICKET_CATEGORIES:
+            errors["category"] = [f'«{category}» no es una elección válida.']
+        elif category == "APPEAL":
+            errors["category"] = ["Las apelaciones se envían desde «Urgencias»."]
+        elif category == "REQUEST" and body.get("visit") in (None, ""):
+            errors["visit"] = ["Indica la solicitud del problema."]
         if not (body.get("subject") or "").strip():
             errors["subject"] = ["Este campo no puede estar en blanco."]
         elif len(body["subject"]) > 160:
@@ -1228,19 +1264,44 @@ class BackendSimulado:
             errors["description"] = ["Este campo no puede estar en blanco."]
         elif len(body["description"]) > 500:
             errors["description"] = ["Asegúrese de que este campo no tenga más de 500 caracteres."]
-        visit = self.visits.get(body.get("visit"))
-        if "visit" not in errors and not visit:
-            errors["visit"] = [f'Clave primaria "{body.get("visit")}" inválida - objeto no existe.']
+        visit = None
+        if body.get("visit") not in (None, ""):
+            visit = self.visits.get(body.get("visit"))
+            if not visit and "visit" not in errors:
+                errors["visit"] = [f'Clave primaria "{body.get("visit")}" inválida - objeto no existe.']
         if errors:
             return Respuesta(400, errors)
-        if user["id"] not in (visit["client"], self._pro_user(visit["professional"])["id"]):
+        if visit and user["id"] not in (visit["client"], self._pro_user(visit["professional"])["id"]):
             return Respuesta(400, {"visit": ["La solicitud no pertenece al usuario."]})
         tid = len(self.tickets) + 1
         now = datetime.now(timezone.utc).isoformat()
-        self.tickets[tid] = {"id": tid, "visit": visit["id"], "user": user["id"], "subject": body["subject"].strip(),
+        self.tickets[tid] = {"id": tid, "visit": visit["id"] if visit else None, "user": user["id"],
+                             "category": category, "subject": body["subject"].strip(),
                              "description": body["description"].strip(), "response": "", "status": "OPEN",
-                             "created_at": now, "updated_at": now}
+                             "messages": [], "created_at": now, "updated_at": now}
+        self._add_ticket_message(self.tickets[tid], user, self.tickets[tid]["description"])
+        for admin in (u for u in self.users.values() if u["role"] == "ADMIN"):
+            self.notifications_add(admin["id"], "Nuevo ticket de soporte", self.tickets[tid]["subject"])
         return Respuesta(201, self._ticket_data(self.tickets[tid]))
+
+    def _ticket_messages(self, user, tid, method, body):
+        ticket = self.tickets.get(tid)
+        if not ticket:
+            return Respuesta(404, {"detail": "No encontrado."})
+        if user["role"] != "ADMIN" and ticket["user"] != user["id"]:
+            return Respuesta(403, {"detail": "No puedes acceder a este ticket."})
+        if method == "GET":
+            return Respuesta(200, list(ticket.get("messages", [])))
+        text = (body.get("body") or "").strip()
+        if not text:
+            return Respuesta(400, {"body": ["Este campo no puede estar en blanco."]})
+        self._add_ticket_message(ticket, user, text)
+        if user["role"] == "ADMIN":
+            self.notifications_add(ticket["user"], "Nuevo mensaje de soporte", text)
+        else:
+            ticket["status"] = "OPEN"
+        ticket["updated_at"] = datetime.now(timezone.utc).isoformat()
+        return Respuesta(201, ticket["messages"][-1])
 
     def _resolve_ticket(self, user, tid, body):
         if user["role"] != "ADMIN":
@@ -1252,6 +1313,7 @@ class BackendSimulado:
             return Respuesta(400, {"detail": "La respuesta es obligatoria."})
         ticket.update(response=body["response"].strip(), status="RESOLVED",
                       updated_at=datetime.now(timezone.utc).isoformat())
+        self._add_ticket_message(ticket, user, ticket["response"])
         self.audit_log.append(("resolve_ticket", user["id"], tid))
         self.notifications_add(ticket["user"], "Ticket resuelto", ticket["response"])
         return Respuesta(200, self._ticket_data(ticket))

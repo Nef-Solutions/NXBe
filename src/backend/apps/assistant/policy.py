@@ -3,14 +3,21 @@ import unicodedata
 
 
 OUT_OF_SCOPE_RESPONSE = (
-    'Uy, de eso no sé mucho: lo mío son las casas y la página de Overol. Cuéntame qué '
-    'se echó a perder en tu hogar y te digo qué oficio buscar, o pregúntame cómo funcionan '
-    'la suscripción, las solicitudes o las urgencias.'
+    'No puedo ayudarte con eso. Lo mío son los problemas del hogar y cómo funciona Overol: '
+    'cuéntame qué se echó a perder en tu casa y te digo qué oficio buscar. Si tienes otra duda '
+    'sobre la página, escríbele al equipo desde **«Soporte»**.'
 )
 
 UNIDENTIFIED_TRADE_RESPONSE = (
-    'Mmm, con eso no logro ubicar el oficio indicado. ¿Me cuentas un poco más? Por ejemplo, '
-    'qué se rompió (una llave, un enchufe, una puerta...) y en qué parte de la casa está.'
+    'No puedo ayudarte con eso: no encontré un oficio del catálogo para ese problema y prefiero '
+    'no inventar uno. Si crees que falta un oficio en Overol, **envía un ticket a soporte** para '
+    'que lo agreguemos.'
+)
+
+HOW_TO_RESPONSE = (
+    'No puedo ayudarte con eso: no doy instrucciones de uso ni de reparación. Si algo está '
+    'fallando, cuéntame qué pasa (por ejemplo, «la puerta del refrigerador no cierra») y te digo '
+    'qué oficio buscar.'
 )
 
 _DOMAIN_TERMS = (

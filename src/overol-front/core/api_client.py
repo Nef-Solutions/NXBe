@@ -343,7 +343,10 @@ def start_subscription_payment():
 
 
 def assistant_chat(message):
-    return (request("POST", "assistant/chat/", {"message": message.strip()}) or {}).get("reply", "")
+    """Respuesta de Overil: (texto, borrador_de_ticket). El borrador viene solo cuando Overil no
+    encontró un oficio en el catálogo: {category, subject, description} para pedir que se agregue."""
+    data = request("POST", "assistant/chat/", {"message": message.strip()}) or {}
+    return data.get("reply", ""), data.get("ticket")
 
 
 def get_categories(include_retired=False):
@@ -427,6 +430,16 @@ def admin_strike_action(strike_id, action, reason):
 
 ESTADOS_TICKET = {"OPEN": "Abierto", "IN_REVIEW": "En revisión", "RESOLVED": "Resuelto"}
 
+# Tipos de ticket (SupportTicket.Category). REQUEST se abre desde la solicitud y APPEAL desde «Urgencias».
+CATEGORIAS_TICKET = {
+    "GENERAL": "Consulta general",
+    "NEW_TRADE": "Agregar un oficio",
+    "ACCOUNT": "Cuenta o suscripción",
+    "REQUEST": "Problema con una solicitud",
+    "APPEAL": "Apelación de strike",
+}
+CATEGORIAS_TICKET_NUEVO = ("GENERAL", "NEW_TRADE", "ACCOUNT")
+
 
 def list_notifications():
     """GET /notifications/: las del usuario, de la más nueva a la más antigua."""
@@ -447,17 +460,35 @@ def read_notification(notification_id):
     return request("POST", f"notifications/{int(notification_id)}/read/", {})
 
 
-def list_tickets(status=None):
-    """GET /tickets/: los propios (el admin ve todos). `status`: OPEN, IN_REVIEW o RESOLVED."""
-    data = request("GET", "tickets/" + (f"?status={status}" if status else "")) or []
+def list_tickets(status=None, category=None):
+    """GET /tickets/: los propios (el admin ve todos). `status`: OPEN, IN_REVIEW o RESOLVED;
+    `category`: una clave de CATEGORIAS_TICKET."""
+    params = "&".join(f"{k}={v}" for k, v in (("status", status), ("category", category)) if v)
+    data = request("GET", "tickets/" + (f"?{params}" if params else "")) or []
     items = data.get("results", []) if isinstance(data, dict) else data
     return sorted(items, key=lambda t: t.get("id", 0), reverse=True)
 
 
-def create_ticket(visit_id, subject, description):
-    return request("POST", "tickets/", {
-        "visit": int(visit_id), "subject": subject.strip(), "description": description.strip(),
-    })
+def create_ticket(visit_id, subject, description, category=None):
+    """POST /tickets/. Con `visit_id` es un ticket sobre esa solicitud; sin él, uno general
+    (`category`: GENERAL, NEW_TRADE o ACCOUNT)."""
+    body = {"subject": subject.strip(), "description": description.strip()}
+    if visit_id is not None:
+        body["visit"] = int(visit_id)
+    if category:
+        body["category"] = category
+    return request("POST", "tickets/", body)
+
+
+def ticket_messages(ticket_id):
+    """GET /tickets/{id}/messages/: el hilo del ticket, del más antiguo al más nuevo."""
+    data = request("GET", f"tickets/{int(ticket_id)}/messages/") or []
+    return data.get("results", []) if isinstance(data, dict) else data
+
+
+def send_ticket_message(ticket_id, body):
+    """POST /tickets/{id}/messages/. Si escribe el usuario, el ticket vuelve a quedar abierto."""
+    return request("POST", f"tickets/{int(ticket_id)}/messages/", {"body": body.strip()})
 
 
 def resolve_ticket(ticket_id, response):

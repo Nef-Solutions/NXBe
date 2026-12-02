@@ -9,6 +9,7 @@ from apps.catalog.models import TradeCategory
 from .models import AssistantDailyUsage
 from .quota import AssistantQuotaExceeded, reserve_daily_request
 from .policy import (
+    HOW_TO_RESPONSE,
     OUT_OF_SCOPE_RESPONSE,
     UNIDENTIFIED_TRADE_RESPONSE,
 )
@@ -280,3 +281,29 @@ class AssistantPolicyTests(APITestCase):
                 second = self.client.post('/api/assistant/chat/', {'message': 'Tengo una gotera en el baño'}, format='json')
         self.assertEqual(first.status_code, 200)
         self.assertEqual(second.status_code, 429)
+
+    def test_how_to_questions_are_declined_without_calling_model(self):
+        with patch('apps.assistant.views.answer_message') as answer:
+            response = self.client.post(
+                '/api/assistant/chat/', {'message': '¿Cómo abro la puerta de mi refrigerador?'}, format='json',
+            )
+        self.assertEqual(response.data['reply'], HOW_TO_RESPONSE)
+        self.assertIn('No puedo ayudarte con eso', response.data['reply'])
+        answer.assert_not_called()
+
+    def test_unknown_trade_offers_a_support_ticket_draft(self):
+        with patch('apps.assistant.views.answer_message', return_value=UNIDENTIFIED_TRADE_RESPONSE):
+            response = self.client.post(
+                '/api/assistant/chat/', {'message': 'Necesito reparar el ascensor de mi casa'}, format='json',
+            )
+        self.assertEqual(response.data['reply'], UNIDENTIFIED_TRADE_RESPONSE)
+        self.assertIn('ticket a soporte', response.data['reply'])
+        self.assertEqual(response.data['ticket']['category'], 'NEW_TRADE')
+        self.assertEqual(response.data['ticket']['description'], 'Necesito reparar el ascensor de mi casa')
+        from apps.visits.models import SupportTicket
+        self.assertFalse(SupportTicket.objects.exists())
+
+    def test_known_trade_does_not_offer_a_ticket(self):
+        with patch('apps.assistant.views.answer_message', return_value='**Gasfitería**'):
+            response = self.client.post('/api/assistant/chat/', {'message': 'Tengo una gotera en el baño'}, format='json')
+        self.assertNotIn('ticket', response.data)
