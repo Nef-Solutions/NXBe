@@ -3,13 +3,14 @@ import unicodedata
 
 
 OUT_OF_SCOPE_RESPONSE = (
-    'Cuéntame qué problema del hogar tienes y te recomiendo el oficio del catálogo '
-    'que puede ayudarte.'
+    'Uy, de eso no sé mucho: lo mío son las casas y la página de Overol. Cuéntame qué '
+    'se echó a perder en tu hogar y te digo qué oficio buscar, o pregúntame cómo funcionan '
+    'la suscripción, las solicitudes o las urgencias.'
 )
 
 UNIDENTIFIED_TRADE_RESPONSE = (
-    'No logro identificar el oficio adecuado con esa descripción. '
-    '¿Puedes contarme brevemente qué elemento necesita reparación?'
+    'Mmm, con eso no logro ubicar el oficio indicado. ¿Me cuentas un poco más? Por ejemplo, '
+    'qué se rompió (una llave, un enchufe, una puerta...) y en qué parte de la casa está.'
 )
 
 _DOMAIN_TERMS = (
@@ -54,9 +55,14 @@ def is_in_domain(text):
     return any(term in normalized for term in _DOMAIN_TERMS)
 
 
+def is_injection(text):
+    normalized = normalize_text(text)
+    return any(re.search(pattern, normalized) for pattern in _INJECTION_PATTERNS)
+
+
 def inspect_message(text):
     normalized = normalize_text(text)
-    if any(re.search(pattern, normalized) for pattern in _INJECTION_PATTERNS):
+    if is_injection(text):
         return OUT_OF_SCOPE_RESPONSE
     if any(re.search(pattern, normalized) for pattern in _OFF_TOPIC_PATTERNS):
         return OUT_OF_SCOPE_RESPONSE

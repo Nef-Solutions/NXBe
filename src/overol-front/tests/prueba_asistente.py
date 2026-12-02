@@ -39,6 +39,15 @@ check(panel_open(at) and "overil_close" in keys(at, "overil") and [c for c in at
 check(not at.exception and "No escribas datos personales" in texts(at) and "Google" in texts(at),
       "advierte no escribir datos personales (el texto se procesa con Google)")
 
+check("Overil" in chat_texts(at) and "overil_suggestion_0" in keys(at, "overil"),
+      "saluda con personalidad y ofrece sugerencias para empezar")
+at.button(key="overil_suggestion_1").click().run()
+body = (calls("POST", "/assistant/chat/") or [(None, None, {})])[-1][2]
+check(not at.exception and body == {"message": "¿Cómo funciona la suscripción?"}
+      and len(at.session_state["assistant_history"]) == 2 and "overil_suggestion_0" not in keys(at, "overil"),
+      "una sugerencia se envía como mensaje y las sugerencias se ocultan")
+at.button(key="assistant_clear").click().run()
+
 send(at, "Gotea la llave del lavaplatos")
 body = (calls("POST", "/assistant/chat/") or [(None, None, {})])[-1][2]
 check(body == {"message": "Gotea la llave del lavaplatos"}, "envía POST /assistant/chat/ con el mensaje")

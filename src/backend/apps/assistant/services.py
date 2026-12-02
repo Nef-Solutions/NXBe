@@ -5,6 +5,7 @@ from google import genai
 from google.genai import errors, types
 
 from apps.catalog.models import TradeCategory
+from .knowledge import trade_recommendation
 from .policy import UNIDENTIFIED_TRADE_RESPONSE, normalize_text
 from .quota import reserve_daily_request
 
@@ -89,4 +90,4 @@ def answer_message(user, message):
         logger.warning('Gemini no devolvió un oficio exacto del catálogo de Overol.')
         return UNIDENTIFIED_TRADE_RESPONSE
 
-    return f'El oficio del catálogo que puede ayudarte es **{category.name}**.'
+    return trade_recommendation(category.name)

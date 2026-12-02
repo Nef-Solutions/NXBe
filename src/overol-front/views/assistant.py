@@ -6,9 +6,17 @@ panel son contenedores con key («st-key-overil_fab» y «st-key-overil_panel»)
 a la pantalla. El panel abierto o cerrado se guarda en la sesión.
 
 El backend no guarda la conversación: el historial vive solo en esta sesión de Streamlit (se
-mantiene al cambiar de sección). Límites del backend: 5 consultas por hora, 10 al día por usuario
-y 50 al día en total.
+mantiene al cambiar de sección). Límites del backend para las consultas que clasifica Gemini:
+5 por hora, 10 al día por usuario y 50 al día en total; las preguntas sobre la página y los
+saludos tienen respuestas fijas y no cuentan.
+
+Animación tipo chat: al enviar, se ven los puntos de «escribiendo» mientras llega la respuesta
+y luego el texto aparece palabra por palabra (st.write_stream). Sin historial se ofrecen
+sugerencias para empezar (botones «overil_suggestion_N»).
 """
+
+import re
+import time
 
 import streamlit as st
 
@@ -16,8 +24,50 @@ from core import api_client
 
 HISTORY_KEY = "assistant_history"
 OPEN_KEY = "_overil_open"
+PENDING_KEY = "_overil_pending"
 MAX_MENSAJE = 1500
 ROLES_CON_ASISTENTE = ("cliente", "profesional")
+
+AVATAR_OVERIL = ":material/smart_toy:"
+AVATAR_USER = ":material/person:"
+
+# Animación tipo chat: los puntos de «escribiendo» se ven al menos TYPING_MIN segundos y la
+# respuesta aparece palabra por palabra, sin pasar de STREAM_MAX segundos en total.
+TYPING_MIN = 0.7
+STREAM_MAX = 1.8
+STREAM_STEP = 0.035
+
+TYPING_HTML = (
+    '<div class="overil-typing" aria-label="Overil está escribiendo">'
+    "<span></span><span></span><span></span></div>"
+)
+
+SUGERENCIAS = {
+    "cliente": (
+        ("Tengo una fuga en el baño", ":material/water_drop:"),
+        ("¿Cómo funciona la suscripción?", ":material/card_membership:"),
+        ("¿Qué es una solicitud urgente?", ":material/bolt:"),
+        ("¿Cómo solicito una visita?", ":material/event:"),
+    ),
+    "profesional": (
+        ("¿Cómo funcionan los strikes?", ":material/warning:"),
+        ("¿Cómo funciona la verificación?", ":material/verified:"),
+        ("¿Cómo me llegan las solicitudes?", ":material/inbox:"),
+        ("¿Overol cobra comisión?", ":material/payments:"),
+    ),
+}
+
+SALUDO = {
+    "cliente": (
+        "¡Hola! Soy **Overil**, el ayudante de Overol, con el overol puesto. Cuéntame qué se "
+        "echó a perder en tu casa y te digo qué oficio buscar. También te explico cómo funciona "
+        "la página: suscripción, solicitudes, urgencias y más."
+    ),
+    "profesional": (
+        "¡Hola! Soy **Overil**, el ayudante de Overol. Pregúntame lo que quieras sobre tus "
+        "solicitudes, las urgencias y los strikes, tu perfil o la verificación."
+    ),
+}
 
 
 def _clear_history():
@@ -30,6 +80,10 @@ def _toggle_panel():
 
 def _close_panel():
     st.session_state[OPEN_KEY] = False
+
+
+def _send_suggestion(text):
+    st.session_state[PENDING_KEY] = text
 
 
 def _go_login():
@@ -80,10 +134,12 @@ def assistant_launcher(user):
 
 
 def assistant_chat(user):
-    """El chat de Overil (mismo contenido y lógica que tenía la sección «Asistente»)."""
-    st.info(
-        "Cuéntale a Overil qué falla en tu hogar y te orienta sobre qué oficio necesitas. "
-        "Sus respuestas son preliminares: ante gas, chispas o humo, aléjate y llama a emergencias."
+    """El chat de Overil. Las respuestas aparecen como en un chat: primero los puntos de
+    «escribiendo» y luego el texto palabra por palabra."""
+    role = user["role"] if user["role"] in SALUDO else "cliente"
+    st.caption(
+        "Overil te orienta sobre qué oficio necesitas y cómo usar Overol. No reemplaza a un "
+        "profesional: ante gas, chispas o humo, aléjate y llama a emergencias."
     )
     st.warning(
         "**No escribas datos personales** (RUT, dirección, teléfono, claves): el texto se procesa "
@@ -92,38 +148,70 @@ def assistant_chat(user):
 
     history = st.session_state.setdefault(HISTORY_KEY, [])
 
-    with st.container(key="overil_history"):
-        if not history:
-            with st.chat_message("assistant"):
-                st.write("¡Hola! Soy Overil. ¿Qué necesitas arreglar en tu hogar?")
+    history_box = st.container(key="overil_history")
+    with history_box:
+        with st.chat_message("assistant", avatar=AVATAR_OVERIL):
+            st.markdown(SALUDO[role])
 
-        for role, text in history:
-            with st.chat_message("user" if role == "user" else "assistant"):
-                if role == "error":
+        for author, text in history:
+            is_user = author == "user"
+            with st.chat_message("user" if is_user else "assistant", avatar=AVATAR_USER if is_user else AVATAR_OVERIL):
+                if author == "error":
                     st.error(text)
                 else:
-                    st.write(text)
+                    st.markdown(text)
 
-    message = st.chat_input("Escribe tu consulta", max_chars=MAX_MENSAJE, key="assistant_input")
+    if not history:
+        with st.container(key="overil_suggestions"):
+            for i, (text, icon) in enumerate(SUGERENCIAS[role]):
+                st.button(text, key=f"overil_suggestion_{i}", icon=icon, on_click=_send_suggestion, args=(text,))
+
+    message = st.chat_input("Escríbele a Overil", max_chars=MAX_MENSAJE, key="assistant_input")
+    message = message or st.session_state.pop(PENDING_KEY, None)
 
     if history:
-        st.button("Borrar conversación", key="assistant_clear", on_click=_clear_history)
+        st.button("Borrar conversación", key="assistant_clear", on_click=_clear_history, icon=":material/delete_sweep:")
 
     if not message or not message.strip():
         return
 
-    history.append(("user", message.strip()))
-    try:
-        history.append(("assistant", api_client.assistant_chat(message)))
-    except api_client.ApiError as error:
-        history.append(("error", _error_text(error)))
+    message = message.strip()[:MAX_MENSAJE]
+    history.append(("user", message))
+    with history_box:
+        with st.chat_message("user", avatar=AVATAR_USER):
+            st.markdown(message)
+        with st.chat_message("assistant", avatar=AVATAR_OVERIL):
+            slot = st.empty()
+            slot.markdown(TYPING_HTML, unsafe_allow_html=True)
+            started = time.monotonic()
+            try:
+                reply, author = api_client.assistant_chat(message), "assistant"
+            except api_client.ApiError as error:
+                reply, author = _error_text(error), "error"
+            time.sleep(max(0.0, TYPING_MIN - (time.monotonic() - started)))
+            if author == "error":
+                slot.error(reply)
+            else:
+                with slot.container():
+                    st.write_stream(_typewriter(reply))
+    history.append((author, reply))
     st.rerun()
+
+
+def _typewriter(text):
+    """Entrega el texto de a una palabra (con sus espacios y saltos de línea) para st.write_stream."""
+    pieces = re.findall(r"\S+\s*|\s+", text)
+    delay = min(STREAM_STEP, STREAM_MAX / max(len(pieces), 1))
+    for piece in pieces:
+        yield piece
+        time.sleep(delay)
 
 
 def _error_text(error):
     if error.status == 429:
         return (
-            "Llegaste al límite de consultas del asistente (5 por hora y 10 por día). "
+            "Llegaste al límite de consultas del asistente (5 por hora y 10 por día; las preguntas "
+            "sobre cómo funciona la página no cuentan). "
             f"Inténtalo más tarde. {error}"
         )
     if error.status == 503:
