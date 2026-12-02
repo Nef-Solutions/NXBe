@@ -75,16 +75,16 @@ at.button(key=f"client_view_prof_{PID}").click().run()
 at.button(key="back_from_profile").click().run()
 check(not at.exception and keys(at, "client_view_prof_"), "[cliente] «Volver» regresa a la lista")
 
-# «Volver» también al final del perfil, y regresa a Inicio si el perfil se abrió desde ahí
+# «Volver» regresa a Inicio si el perfil se abrió desde ahí
 at = new_app(front, CLIENTE)
 feat = keys(at, "home_feat_client_navigation_")
 check(feat, "[cliente] la portada ofrece profesionales destacados")
 at.button(key=feat[0]).click().run()
 back = next((b for b in at.button if b.key == "back_from_profile"), None)
 check(not at.exception and back is not None and back.label == "Volver a Inicio"
-      and any(b.key == "back_from_profile_bottom" for b in at.button),
-      "[cliente] perfil abierto desde Inicio: «Volver a Inicio» arriba y al final")
-at.button(key="back_from_profile_bottom").click().run()
+      and sum(1 for b in at.button if (b.key or "").startswith("back_from_profile")) == 1,
+      "[cliente] perfil abierto desde Inicio: un solo botón «Volver a Inicio»")
+at.button(key="back_from_profile").click().run()
 check(not at.exception and at.session_state["client_navigation"] == "Inicio"
       and "selected_professional" not in at.session_state, "[cliente] «Volver» regresa a Inicio")
 

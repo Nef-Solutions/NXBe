@@ -189,35 +189,34 @@ hr { border-color: var(--n-100) !important; }
 .st-key-side_sections [data-testid="stBaseButton-primary"]:hover { background: #FBBF24 !important; }
 .st-key-scroll_top { display: none; }
 
-/* «Volver» del perfil del profesional: botón marino con borde ámbar, como la marca. El de arriba
-   queda fijo al bajar por el perfil para no tener que volver a subir. */
+/* «Volver» del perfil del profesional: chip blanco como las tarjetas (borde suave, sombra), con la
+   flecha en ámbar. Queda fijo arriba al bajar por el perfil para no tener que volver a subir. */
 .st-key-back_from_profile {
-    position: sticky; top: 3.75rem; z-index: 50;
+    position: sticky; top: calc(3.75rem + 8px); z-index: 50;
     width: fit-content;
 }
-.st-key-back_from_profile button,
-.st-key-back_from_profile_bottom button {
-    background: var(--navy-900) !important;
-    border: 1px solid var(--navy-900) !important;
-    border-left: 4px solid var(--amber-500) !important;
+.st-key-back_from_profile button {
+    background: var(--n-0) !important;
+    border: 1px solid var(--n-200) !important;
     border-radius: var(--r-pill) !important;
-    padding: 6px 18px 6px 14px !important;
+    padding: 6px 16px 6px 10px !important;
+    min-height: 0 !important;
     box-shadow: var(--sh-2) !important;
-    transition: transform .12s ease, background .12s ease;
+    transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
 }
-.st-key-back_from_profile button p,
-.st-key-back_from_profile_bottom button p {
-    color: var(--n-0) !important; font-family: var(--font-head); font-weight: 700; font-size: var(--fs-sm);
+.st-key-back_from_profile button p {
+    color: var(--navy-900) !important; font-family: var(--font-head); font-weight: 700; font-size: var(--fs-sm);
 }
-.st-key-back_from_profile [data-testid="stIconMaterial"],
-.st-key-back_from_profile_bottom [data-testid="stIconMaterial"] { color: var(--amber-500) !important; }
-.st-key-back_from_profile button:hover,
-.st-key-back_from_profile_bottom button:hover {
-    background: var(--navy-800) !important; transform: translateX(-2px);
+.st-key-back_from_profile [data-testid="stIconMaterial"] {
+    color: var(--amber-600) !important;
+    background: var(--amber-100); border-radius: 50%;
+    width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 16px !important;
 }
-.st-key-back_from_profile button:focus-visible,
-.st-key-back_from_profile_bottom button:focus-visible { outline: 3px solid var(--amber-600) !important; outline-offset: 2px; }
-.st-key-back_from_profile_bottom { margin-top: var(--s-3, 24px); }
+.st-key-back_from_profile button:hover {
+    border-color: var(--amber-500) !important; background: var(--amber-50) !important;
+}
+.st-key-back_from_profile button:focus-visible { outline: 3px solid var(--amber-600) !important; outline-offset: 2px; }
 .st-key-logout_button button {
     background: transparent !important;
     border: 1px solid rgba(255,255,255,.28) !important;

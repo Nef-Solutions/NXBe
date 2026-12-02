@@ -474,8 +474,9 @@ def nav_bar(nav_key, options, extra=None, badges=None):
             st.divider()
             extra()
 
-    # Al cambiar de sección (o de pantalla de la cuenta), la página vuelve arriba
-    shown = (current, st.session_state.get("_profile_focus"))
+    # Al cambiar de sección (o de pantalla de la cuenta), o al abrir o cerrar el perfil de un
+    # profesional, la página vuelve arriba (si no, el perfil se abría a la altura de la tarjeta)
+    shown = (current, st.session_state.get("_profile_focus"), st.session_state.get("selected_professional"))
     previous = st.session_state.get(f"_nav_shown_{nav_key}")
     st.session_state[f"_nav_shown_{nav_key}"] = shown
     if previous is not None and previous != shown:

@@ -113,17 +113,14 @@ def _show_selected_profile(user):
     if not selected:
         return False
 
-    # «Volver» arriba (queda fijo al bajar por el perfil) y otro al final del perfil.
-    # Estilo en style.css («st-key-back_from_profile», «st-key-back_from_profile_bottom»).
-    label = back_label()
-    st.button(label, key="back_from_profile", icon=":material/arrow_back:", on_click=back_from_professional)
+    # Un solo «Volver», que queda fijo arriba al bajar por el perfil (style.css,
+    # «st-key-back_from_profile»).
+    st.button(back_label(), key="back_from_profile", icon=":material/arrow_back:", on_click=back_from_professional)
 
     if user is None:
         professional_profile_public(selected)
     else:
         professional_profile_client(user, selected)
-
-    st.button(label, key="back_from_profile_bottom", icon=":material/arrow_back:", on_click=back_from_professional)
 
     return True
 
