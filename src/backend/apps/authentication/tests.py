@@ -210,7 +210,26 @@ class UserSecurityAndBusinessRulesTestCase(TestCase):
         """Prueba que el caso 'Bernardo O’higgin’s . ' se limpie y normalice correctamente."""
         raw_name = "Bernardo O’higgin’s . "
         sanitized = sanitize_person_name(raw_name)
-        self.assertEqual(sanitized, "Bernardo O'higgin's")
+        self.assertEqual(sanitized, "Bernardo O'Higgin's")
+
+    def test_names_are_saved_capitalized(self):
+        """Sin importar cómo se escriba, el nombre se guarda con mayúscula inicial en cada palabra."""
+        cases = {
+            'nefi apablaza': 'Nefi Apablaza',
+            'SEBASTIÁN': 'Sebastián',
+            'maría DE LOS ángeles': 'María de los Ángeles',
+            "o'higgins": "O'Higgins",
+            "d'angelo": "D'Angelo",
+            'ñuñoa  peña ': 'Ñuñoa Peña',
+        }
+        for raw, expected in cases.items():
+            self.assertEqual(sanitize_person_name(raw), expected, raw)
+        user = User.objects.create_user(
+            email='mayus@test.cl', username='mayus', password='Segura123!',
+            first_name='nefi', last_name='APABLAZA garcía', role=User.Role.CLIENT,
+        )
+        user.refresh_from_db()
+        self.assertEqual((user.first_name, user.last_name), ('Nefi', 'Apablaza García'))
 
     def test_sqli_payload_rejection(self):
         """Prueba que intentos directos de inyección SQL sean rechazados por validación."""
@@ -232,9 +251,9 @@ class UserSecurityAndBusinessRulesTestCase(TestCase):
             role=User.Role.PROFESSIONAL
         )
         # La consulta parametrizada busca exactamente la cadena limpia y escapada
-        found_user = User.objects.filter(first_name="Bernardo O'higgin's").first()
+        found_user = User.objects.filter(first_name="Bernardo O'Higgin's").first()
         self.assertIsNotNone(found_user)
-        self.assertEqual(found_user.first_name, "Bernardo O'higgin's")
+        self.assertEqual(found_user.first_name, "Bernardo O'Higgin's")
 
     def test_validate_rut_modulo_11(self):
         """Prueba la validación y formato canónico del RUT."""

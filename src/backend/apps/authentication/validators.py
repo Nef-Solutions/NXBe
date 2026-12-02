@@ -116,4 +116,28 @@ def sanitize_person_name(name: str) -> str:
     if not re.match(patron_permitido, texto):
         raise ValidationError("El nombre solo debe contener letras, espacios y apóstrofes válidos.")
 
-    return texto
+    # 5. Mayúscula inicial en cada palabra, sin importar cómo se escribió
+    return capitalize_person_name(texto)
+
+
+# Partículas que van en minúscula dentro de un nombre («María de los Ángeles»), salvo al inicio
+NAME_PARTICLES = {'de', 'del', 'la', 'las', 'los', 'y', 'e'}
+
+
+def capitalize_person_name(name: str) -> str:
+    """«nefi APABLAZA» → «Nefi Apablaza». Cada palabra parte con mayúscula y el resto va en
+    minúscula; las partículas (de, del, la, los, las, y) quedan en minúscula si no van al
+    inicio, y tras un apóstrofe de una letra también va mayúscula («o'higgins» → «O'Higgins»)."""
+    words = []
+    for i, word in enumerate((name or '').split()):
+        lower = word.lower()
+        if i > 0 and lower in NAME_PARTICLES:
+            words.append(lower)
+            continue
+        parts = lower.split("'")
+        out = [parts[0][:1].upper() + parts[0][1:]]
+        for part in parts[1:]:
+            # O'Higgins, D'Angelo: mayúscula tras «X'»; «Higgin's»: la «s» final queda igual
+            out.append(part[:1].upper() + part[1:] if len(out[-1]) == 1 else part)
+        words.append("'".join(out))
+    return ' '.join(words)
