@@ -23,6 +23,16 @@ from ui.components import _html, avatar_content, stars
 
 
 
+# Lo que el visitante ve al registrarse (el backend no se lo entrega sin sesión)
+LOCKED_ITEMS = (
+    "Nombre y foto del profesional",
+    "Presentación y fotos de trabajos realizados",
+    "Certificaciones de sus oficios",
+    "Tarifa de visita, horario y comunas que atiende",
+    "Comentarios de otros clientes",
+)
+
+
 def _chips(items, css=""):
     return "".join(f'<span class="chip {css}">{escape(i)}</span>' for i in items)
 
@@ -122,8 +132,11 @@ def profile_header(professional, anonymous=False):
 # ------------------------------------------------------------
 
 def profile_sections(professional, owner=False):
-    """Secciones del perfil. `owner=True` muestra textos guía en lo que aún está vacío."""
+    """Secciones del perfil. `owner=True` muestra textos guía en lo que aún está vacío.
+    Para un visitante (professional["locked"]) solo se muestran experiencia y especialidades,
+    más un aviso de lo que verá al registrarse."""
     trades = catalog_api.trades(professional)
+    locked = bool(professional.get("locked"))
 
     # ---------- Acerca de ----------
     about = (professional["about"] or "").strip()
@@ -166,6 +179,23 @@ def profile_sections(professional, owner=False):
         )
     if entries:
         _section("Experiencia", "", entries)
+
+    if locked:
+        skills = []
+        for trade in trades:
+            skills += _split(trade["specialties"])
+        if skills:
+            _section("Especialidades", "", f'<div class="chips">{_chips(dict.fromkeys(skills))}</div>')
+        items = "".join(
+            f"<li>{escape(text)}</li>"
+            for text in LOCKED_ITEMS
+        )
+        _section(
+            "Regístrate para ver el perfil completo", "",
+            '<p class="muted">Crea tu cuenta gratis o inicia sesión para ver:</p>'
+            f'<ul class="locked-list">{items}</ul>',
+        )
+        return
 
     # ---------- Trabajos realizados (fotos del profesional, máximo 3) ----------
     photos = professional.get("work_photos") or []
@@ -260,6 +290,20 @@ def profile_sections(professional, owner=False):
 
 def profile_reviews(professional):
     """Opiniones con comentario (el perfil del backend ya trae sus opiniones)."""
+    if professional.get("locked"):
+        total, average = catalog_api.rating(professional)
+        summary = (
+            f'<span class="stars">{stars(average)}</span> <b>{average}</b> '
+            f'<span class="muted">· {total} evaluaciones</span>'
+            if total else '<span class="muted">Aún sin evaluaciones</span>'
+        )
+        _section(
+            "Opiniones de clientes", "",
+            f"<div>{summary}</div>"
+            '<p class="muted">Los comentarios de los clientes se ven al iniciar sesión.</p>',
+        )
+        return
+
     reviews = catalog_api.reviews(professional)
 
     if not reviews:

@@ -93,6 +93,42 @@ class CatalogSearchTestCase(TestCase):
         self.assertEqual(results.count(), 1)
         self.assertEqual(results.first().user.email, "juan@overol.cl")
 
+    def test_visitor_sees_only_basic_profile_data(self):
+        """El visitante ve oficios y calificación; los detalles quedan para clientes con sesión."""
+        trade, _ = ProfessionalTrade.objects.get_or_create(
+            professional=self.pro_aprobado, category=self.cat_gasfiteria,
+            defaults={'years_experience': 8, 'description': 'Gasfíter certificado'},
+        )
+        trade.certification.save('cert.pdf', SimpleUploadedFile('cert.pdf', b'%PDF-1.4 demo'), save=True)
+        self.pro_aprobado.bio = 'Reparo fugas y calefonts.'
+        self.pro_aprobado.visit_fee = 15000
+        self.pro_aprobado.save(update_fields=['bio', 'visit_fee'])
+        url = f'/api/catalog/professionals/{self.pro_aprobado.pk}/'
+
+        visitor = APIClient().get(url).data
+        self.assertEqual(visitor['categories'], ['Gasfiteria - pruebas'])
+        self.assertEqual(visitor['years_experience'], 8)
+        self.assertIn('rating_avg', visitor)
+        self.assertEqual(visitor['bio'], '')
+        self.assertIsNone(visitor['visit_fee'])
+        self.assertEqual(visitor['certifications'], [])
+        self.assertEqual(visitor['work_photos'], [])
+        self.assertEqual(visitor['opinions'], [])
+        self.assertIsNone(visitor['trades'][0]['certification'])
+        self.assertEqual(visitor['trades'][0]['description'], '')
+
+        viewer = User.objects.create_user(
+            email='cliente.ver@overol.cl', password='PasswordSegura123!',
+            first_name='Ana', last_name='Rojas', role=User.Role.CLIENT,
+        )
+        api = APIClient()
+        api.force_authenticate(viewer)
+        client_data = api.get(url).data
+        self.assertEqual(client_data['bio'], 'Reparo fugas y calefonts.')
+        self.assertEqual(len(client_data['certifications']), 1)
+        self.assertTrue(client_data['trades'][0]['certification'])
+        trade.certification.storage.delete(trade.certification.name)
+
     def test_professional_without_subscription_is_still_visible(self):
         # La suscripción ahora la paga el usuario: el profesional aparece sin ella.
         ProfessionalTrade.objects.get_or_create(professional=self.pro_aprobado, category=self.cat_gasfiteria)
@@ -347,7 +383,16 @@ class CatalogSearchTestCase(TestCase):
             f'/api/catalog/professionals/{self.pro_aprobado.pk}/'
         )
         self.assertEqual(public_response.status_code, 200)
-        self.assertEqual(len(public_response.data['work_photos']), 3)
+        # El visitante no ve las fotos; un cliente con sesión sí
+        self.assertEqual(public_response.data['work_photos'], [])
+        viewer = User.objects.create_user(
+            email='cliente.fotos@overol.cl', password='PasswordSegura123!',
+            first_name='Ana', last_name='Rojas', role=User.Role.CLIENT,
+        )
+        client_api = APIClient()
+        client_api.force_authenticate(viewer)
+        client_response = client_api.get(f'/api/catalog/professionals/{self.pro_aprobado.pk}/')
+        self.assertEqual(len(client_response.data['work_photos']), 3)
         for photo in self.pro_aprobado.work_photos.all():
             photo.image.storage.delete(photo.image.name)
 

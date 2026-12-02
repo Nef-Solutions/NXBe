@@ -172,8 +172,9 @@ check("Certificación de Gasfitería" in md(at) and f'href="{BACKEND}/media/cert
 anon = AppTest.from_file(os.path.join(front, "app.py"), default_timeout=60)
 anon.query_params["profesional"] = str(pro["id"])
 anon.run()
-check(not anon.exception and "Trabajos realizados" in md(anon) and "Ver certificación" in md(anon),
-      "visitante: también ve fotos y certificaciones (son públicas)")
+check(not anon.exception and "Trabajos realizados" not in md(anon) and "Ver certificación" not in md(anon)
+      and "titulo.pdf" not in md(anon) and "Certificaciones de sus oficios" in md(anon),
+      "visitante: no ve fotos ni certificaciones; se le invita a registrarse")
 
 other = backend.professional("profesional2@demo.overol.cl")["id"]
 at = new_app(front, CLIENTE, client_navigation="Buscar profesionales", _client_prev_menu="Buscar profesionales",

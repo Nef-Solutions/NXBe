@@ -293,18 +293,56 @@ def read_session_cookie():
     return None
 
 
+# Streamlit Community Cloud no le entrega al servidor las cookies propias de la app
+# (st.context.cookies llega sin overol_session aunque el navegador la tenga). Este componente
+# lee la cookie en el navegador y la devuelve a Python; al llegar el valor, la app se vuelve
+# a ejecutar y restore_session la usa.
+_COOKIE_BRIDGE_JS = """
+export default function(component) {
+    const { setStateValue, data } = component;
+    const prefix = ((data && data.name) || '') + '=';
+    const match = document.cookie.split(';').map((c) => c.trim()).find((c) => c.startsWith(prefix));
+    setStateValue('cookie', match ? match.slice(prefix.length) : '');
+}
+"""
+
+
+@st.cache_resource
+def _cookie_bridge():
+    try:
+        return st.components.v2.component("overol_cookie_bridge", js=_COOKIE_BRIDGE_JS)
+    except Exception:
+        return None  # Streamlit sin componentes v2: queda solo st.context.cookies
+
+
+def read_browser_cookie():
+    """Cookie de sesión leída en el navegador (None hasta que el componente responde)."""
+    bridge = _cookie_bridge()
+    if bridge is None:
+        return None
+    try:
+        result = bridge(key="_overol_cookie_bridge", data={"name": COOKIE_NAME}, on_cookie_change=lambda: None)
+        value = getattr(result, "cookie", None)
+    except Exception:
+        return None
+    if isinstance(value, str) and COOKIE_RE.match(value):
+        return value
+    return None
+
+
 def restore_session():
     """Si el navegador trae una sesión vigente, la restaura sin pedir la contraseña.
     Usa el token de la memoria del servidor (tiene la última rotación) y, si el servidor se
     reinició y la memoria se perdió, el del sobre cifrado de la cookie."""
-    if st.session_state.get("authenticated") or st.session_state.get("_session_checked"):
+    if st.session_state.get("authenticated"):
         return
 
-    st.session_state["_session_checked"] = True
-
-    cookie = read_session_cookie()
-    if not cookie:
+    cookie = read_session_cookie() or read_browser_cookie()
+    # Cada valor de cookie se intenta una sola vez por sesión del navegador
+    if not cookie or st.session_state.get("_session_checked") == cookie:
         return
+
+    st.session_state["_session_checked"] = cookie
     session_id, _, envelope = cookie.partition(".")
     sealed = _open(envelope) if envelope else None
 

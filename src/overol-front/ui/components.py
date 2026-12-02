@@ -257,7 +257,12 @@ def format_professional_card(professional, anonymous=False):
     else:
         rating_html = '<span class="muted">Aún sin opiniones</span>'
 
-    fee = escape(professional["visit_fee"]) if professional["visit_fee"] else "Por definir"
+    if professional["visit_fee"]:
+        fee = escape(professional["visit_fee"])
+    elif anonymous:
+        fee = "Al iniciar sesión"  # el backend no la entrega a visitantes
+    else:
+        fee = "Por definir"
     schedule = escape(professional["schedule"]) if professional["schedule"] else ""
 
     about = (professional["about"] or "").strip()

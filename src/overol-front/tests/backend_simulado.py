@@ -1558,8 +1558,16 @@ class BackendSimulado:
             "work_end": pro["work_end"] if visible else None, "rut": None, "address": None,
             "accepts_urgent": pro["accepts_urgent"] and not self.urgent_suspended(pro),
         }
+        data["rating_count"] = len(pro["opinions"])
         if detail:
             data["opinions"] = pro["opinions"]
+        if not visible:
+            # Como catalog/serializers.to_representation: el visitante solo ve lo básico
+            data.update(bio="", visit_fee=None, work_photos=[], certifications=[])
+            for t in data["trades"]:
+                t["certification"] = None
+            if detail:
+                data["opinions"] = []
         return data
 
     def _approved(self):

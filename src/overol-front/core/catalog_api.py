@@ -153,6 +153,10 @@ def from_api(data, anonymous=False):
             if c.get("url") and (not c.get("category") or oficio_visible(c.get("category")))
         ],
         "rating_avg": round(float(data.get("rating_avg") or 0), 2),
+        # Cantidad de evaluaciones (llega también a visitantes, aunque sin los comentarios)
+        "rating_count": data.get("rating_count"),
+        # Visitante: el backend no entrega presentación, tarifa, fotos, certificaciones ni comentarios
+        "locked": bool(anonymous),
         # Atiende el apartado urgente (y no está suspendido por strikes)
         "accepts_urgent": bool(data.get("accepts_urgent")),
         "opinions": opinions,
@@ -173,7 +177,12 @@ def rating(professional, trade=None):
     if trade:
         return None, None
     opinions = professional["opinions"]
-    return (len(opinions) if opinions is not None else None), professional["rating_avg"]
+    if opinions and not professional.get("locked"):
+        return len(opinions), professional["rating_avg"]
+    count = professional.get("rating_count")
+    if count is None and opinions is not None:
+        count = len(opinions)
+    return count, professional["rating_avg"]
 
 
 def stats(professional):

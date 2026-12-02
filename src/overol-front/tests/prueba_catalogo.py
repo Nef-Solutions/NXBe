@@ -54,8 +54,9 @@ backend.calls.clear()
 at.button(key=f"client_view_prof_{PID}").click().run()
 check(not at.exception and calls("GET", f"/catalog/professionals/{PID}/"), "el perfil se pide a GET /catalog/professionals/{id}/")
 check(f"Profesional #{PID}" in md(at) and not any_name(at), "visitante: perfil sin nombre")
-check("Muy prolijo y puntual" in md(at) and any(b.key == f"go_login_profile_{PID}" for b in at.button),
-      "visitante: ve las opiniones y el botón para ingresar")
+check("Muy prolijo y puntual" not in md(at) and "evaluaciones" in md(at) and "Regístrate para ver" in md(at)
+      and any(b.key == f"go_login_profile_{PID}" for b in at.button),
+      "visitante: ve la calificación sin comentarios, el aviso para registrarse y el botón para ingresar")
 
 # ---------- Cliente: nombres y filtros enviados al backend ----------
 at = search_page(CLIENTE)
@@ -98,7 +99,7 @@ check(any(b.key == f"send_request_{PID}" for b in at.button) and not [c for c in
 at = AppTest.from_file(os.path.join(front, "app.py"), default_timeout=60)
 at.query_params["profesional"] = str(PID)
 at.run()
-check(not at.exception and f"Profesional #{PID}" in md(at) and "Muy prolijo" in md(at), "?profesional=ID abre el perfil")
+check(not at.exception and f"Profesional #{PID}" in md(at) and "Regístrate para ver" in md(at), "?profesional=ID abre el perfil")
 at = AppTest.from_file(os.path.join(front, "app.py"), default_timeout=60)
 at.query_params["profesional"] = str(PENDING)
 at.run()

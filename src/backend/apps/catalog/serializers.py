@@ -201,6 +201,25 @@ class ProfessionalResultSerializer(serializers.ModelSerializer):
     def get_address(self, obj):
         return obj.user.address if self._is_admin() else None
 
+    def to_representation(self, instance):
+        """Los visitantes (y otros profesionales) solo ven lo básico para decidir registrarse:
+        oficios, especialidades, años de experiencia, calificación promedio y si atiende
+        urgencias. Presentación, tarifa, fotos de trabajos, certificaciones y comentarios
+        quedan para clientes y administradores con sesión."""
+        data = super().to_representation(instance)
+        if self._can_see_profile(instance):
+            return data
+        data['bio'] = ''
+        data['visit_fee'] = None
+        data['work_photos'] = []
+        data['certifications'] = []
+        for trade in data.get('trades') or []:
+            trade['certification'] = None
+            trade['description'] = ''
+        if 'opinions' in data:
+            data['opinions'] = []
+        return data
+
 
 class ProfessionalDetailSerializer(ProfessionalResultSerializer):
     opinions = serializers.SerializerMethodField()
