@@ -45,9 +45,9 @@ def token_digest(token):
     return hashlib.sha256(token.encode('utf-8')).hexdigest()
 
 
-def create_professional_subscription_payment(user, return_url):
-    if user.role != User.Role.PROFESSIONAL:
-        return None, 'Solo un profesional puede contratar esta suscripción.'
+def create_subscription_payment(user, return_url):
+    if user.role != User.Role.CLIENT:
+        return None, 'Solo un usuario cliente puede contratar esta suscripción.'
 
     with transaction.atomic():
         plan = (
@@ -56,31 +56,23 @@ def create_professional_subscription_payment(user, return_url):
             .first()
         )
         if plan is None:
-            return None, 'La suscripción profesional no está disponible.'
-        professional = (
-            ProfessionalProfile.objects.select_for_update()
-            .filter(user=user)
-            .first()
-        )
-        if professional is None:
-            return None, 'No se encontró el perfil profesional.'
-        if user.account_status != User.AccountStatus.ACTIVE:
+            return None, 'La suscripción no está disponible.'
+        subscriber = User.objects.select_for_update().get(pk=user.pk)
+        if subscriber.account_status != User.AccountStatus.ACTIVE:
             return None, 'La cuenta debe estar activa para contratar una suscripción.'
-        if professional.verification_status != ProfessionalProfile.VerificationStatus.APPROVED:
-            return None, 'Debes estar verificado para contratar una suscripción.'
         PaymentTransaction.objects.filter(
-            professional=professional,
+            subscriber=subscriber,
             status=PaymentTransaction.Status.PENDING,
             created_at__lt=timezone.now() - PENDING_PAYMENT_LIFETIME,
         ).update(status=PaymentTransaction.Status.FAILED, updated_at=timezone.now())
         if PaymentTransaction.objects.filter(
-            professional=professional,
+            subscriber=subscriber,
             status=PaymentTransaction.Status.PENDING,
         ).exists():
             return None, 'Ya existe un pago de suscripción pendiente.'
 
         payment = PaymentTransaction.objects.create(
-            professional=professional,
+            subscriber=subscriber,
             subscription_plan=plan,
             subscription_duration_months=plan.duration_months,
             payer=user,
@@ -159,19 +151,24 @@ def confirm_payment(token):
         )
         payment.save(update_fields=['response_code', 'status', 'updated_at'])
 
-        if payment.status == PaymentTransaction.Status.AUTHORIZED and payment.professional_id:
-            professional = ProfessionalProfile.objects.select_for_update().get(
-                pk=payment.professional_id,
-            )
-            now = timezone.now()
-            subscription_start = professional.subscription_expires_at
-            if subscription_start is None or subscription_start <= now:
-                subscription_start = now
-            professional.subscription_expires_at = _add_months(
-                subscription_start,
-                payment.subscription_duration_months,
-            )
-            professional.save(update_fields=['subscription_expires_at'])
+        if payment.status == PaymentTransaction.Status.AUTHORIZED:
+            if payment.subscriber_id:
+                target = User.objects.select_for_update().get(pk=payment.subscriber_id)
+            elif payment.professional_id:
+                # Pagos antiguos de suscripción profesional iniciados antes del cambio.
+                target = ProfessionalProfile.objects.select_for_update().get(pk=payment.professional_id)
+            else:
+                target = None
+            if target is not None:
+                now = timezone.now()
+                subscription_start = target.subscription_expires_at
+                if subscription_start is None or subscription_start <= now:
+                    subscription_start = now
+                target.subscription_expires_at = _add_months(
+                    subscription_start,
+                    payment.subscription_duration_months,
+                )
+                target.save(update_fields=['subscription_expires_at'])
 
         return payment, None
 
@@ -186,7 +183,6 @@ def cancel_subscription_payment(buy_order):
     payment = PaymentTransaction.objects.filter(
         buy_order=buy_order,
         visit__isnull=True,
-        professional__isnull=False,
     ).first()
     if payment and payment.status == PaymentTransaction.Status.PENDING:
         payment.status = PaymentTransaction.Status.REJECTED

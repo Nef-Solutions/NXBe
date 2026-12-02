@@ -43,6 +43,7 @@ class VisitRequest(models.Model):
 	home_zone = models.ForeignKey('catalog.HomeZone', on_delete=models.PROTECT, null=True, blank=True, related_name='visit_requests')
 	visit_address = models.CharField(max_length=255)
 	status = models.CharField(max_length=30, choices=Status.choices, default=Status.PENDING)
+	is_urgent = models.BooleanField('Solicitud urgente', default=False)
 	rejection_reason = models.TextField(blank=True)
 	cancelled_by = models.CharField(max_length=20, blank=True)
 	cancel_reason = models.CharField(max_length=500, blank=True)
@@ -210,6 +211,65 @@ class ContentProgress(models.Model):
 
 	class Meta:
 		constraints = [models.UniqueConstraint(fields=('professional', 'content'), name='unique_content_progress')]
+
+
+class UrgentStrike(models.Model):
+	"""Falta de un profesional en el apartado urgente (no aceptó a tiempo o la agregó un admin)."""
+
+	class Status(models.TextChoices):
+		ACTIVE = 'ACTIVE', 'Vigente'
+		SERVED = 'SERVED', 'Cumplido con suspensión'
+		REVOKED = 'REVOKED', 'Anulado'
+
+	class AppealStatus(models.TextChoices):
+		NONE = '', 'Sin apelación'
+		PENDING = 'PENDING', 'Apelación pendiente'
+		ACCEPTED = 'ACCEPTED', 'Apelación aceptada'
+		REJECTED = 'REJECTED', 'Apelación rechazada'
+
+	professional = models.ForeignKey(ProfessionalProfile, on_delete=models.CASCADE, related_name='urgent_strikes')
+	visit = models.ForeignKey(VisitRequest, on_delete=models.SET_NULL, null=True, blank=True, related_name='urgent_strikes')
+	reason = models.CharField(max_length=500)
+	status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
+	created_by = models.ForeignKey(
+		settings.AUTH_USER_MODEL,
+		on_delete=models.PROTECT,
+		null=True,
+		blank=True,
+		related_name='urgent_strikes_created',
+	)
+	suspension_until = models.DateTimeField(null=True, blank=True)
+	appeal_status = models.CharField(max_length=20, choices=AppealStatus.choices, blank=True, default=AppealStatus.NONE)
+	appeal_ticket = models.OneToOneField(
+		'SupportTicket',
+		on_delete=models.SET_NULL,
+		null=True,
+		blank=True,
+		related_name='urgent_strike',
+	)
+	revoked_by = models.ForeignKey(
+		settings.AUTH_USER_MODEL,
+		on_delete=models.PROTECT,
+		null=True,
+		blank=True,
+		related_name='urgent_strikes_revoked',
+	)
+	revoke_reason = models.CharField(max_length=500, blank=True)
+	revoked_at = models.DateTimeField(null=True, blank=True)
+	created_at = models.DateTimeField(auto_now_add=True)
+
+	class Meta:
+		ordering = ('-created_at', '-pk')
+		constraints = [
+			models.UniqueConstraint(
+				fields=('visit',),
+				condition=Q(visit__isnull=False),
+				name='one_urgent_strike_per_visit',
+			),
+		]
+
+	def __str__(self):
+		return f'Strike #{self.pk} - {self.professional_id} [{self.status}]'
 
 
 class AdminAuditLog(models.Model):

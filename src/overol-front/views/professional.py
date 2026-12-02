@@ -32,9 +32,8 @@ from ui.components import (
     support_box,
 )
 from ui.profile import profile_header, profile_reviews, profile_sections
-from views import payments
 from views.about import about_page
-from views.shared import PROFILE_FOCUS_KEY, go_to, user_profile_page
+from views.shared import PROFILE_FOCUS_KEY, user_profile_page
 
 # Primeros bytes (firma) válidos para cada extensión permitida
 SIGNATURES = {
@@ -56,7 +55,7 @@ def professional_dashboard(user):
         "Notificaciones",
         "Mi perfil",
         "Cobertura",
-        "Suscripción",
+        "Urgencias",
         "Verificación",
         "Reclamos",
         "Desarrollo profesional",
@@ -81,7 +80,7 @@ def professional_dashboard(user):
 
     page_header(
         "Panel del profesional",
-        "Solicitudes, perfil, disponibilidad, suscripción y reputación en un solo lugar.",
+        "Solicitudes, perfil, disponibilidad, urgencias y reputación en un solo lugar.",
     )
 
     if menu == "Solicitudes":
@@ -96,8 +95,8 @@ def professional_dashboard(user):
     elif menu == "Cobertura":
         professional_coverage(user)
 
-    elif menu == "Suscripción":
-        professional_subscription(user)
+    elif menu == "Urgencias":
+        professional_urgent(user)
 
     elif menu == "Verificación":
         professional_verification(user)
@@ -176,6 +175,8 @@ def professional_requests(user):
             if not rows:
                 st.caption("No hay solicitudes en esta categoría.")
 
+            # Las urgencias pendientes primero: vencen en 3 horas
+            rows.sort(key=lambda r: not (r["is_urgent"] and r["raw_status"] == "PENDING"))
             for request in rows:
                 _request_card(user, request, [t for t in tickets if t.get("visit") == request["id"]])
 
@@ -204,7 +205,9 @@ def _request_card(user, request, tickets):
         top = st.columns([3, 1.3])
 
         with top[0]:
-            st.markdown(f"### Solicitud #{rid} · {request['client_name']}")
+            st.markdown(
+                f"### {':material/emergency: URGENTE · ' if request['is_urgent'] else ''}Solicitud #{rid} · {request['client_name']}"
+            )
 
         with top[1]:
             status_badge(request["status"])
@@ -224,9 +227,14 @@ def _request_card(user, request, tickets):
 
         # ---------- Pendiente: aceptar o rechazar con motivo ----------
         if raw == "PENDING":
+            if request["is_urgent"]:
+                st.error(
+                    f"**Solicitud urgente:** acéptala antes del {request['expires_at']}. "
+                    "Si no la aceptas a tiempo, vence y recibes un **strike** en el apartado urgente."
+                )
             st.caption(
                 (f"Responde antes del {request['expires_at']}; pasado ese plazo la solicitud vence. "
-                 if request["expires_at"] else "")
+                 if request["expires_at"] and not request["is_urgent"] else "")
                 + "Los datos de contacto del cliente se habilitan al aceptar."
             )
 
@@ -418,93 +426,86 @@ def _fecha_hora(value):
     return (parsed.astimezone() if parsed.tzinfo else parsed).strftime("%d-%m-%Y %H:%M")
 
 
-def professional_subscription(user):
-    """Suscripción mensual (GET/POST /api/payments/professional-subscription/...) con Webpay."""
-    section("Suscripción")
-
-    back = payments.pop_return("subscription")
-
-    try:
-        data = api_client.get_subscription()
-    except api_client.ApiError as error:
-        st.error(f"No se pudo consultar tu suscripción. {error}")
-        return
-
-    status = data.get("status")
-    latest = data.get("latest_payment") or {}
-
-    # ---------- Vuelta de Webpay: se muestra el estado REAL, no el parámetro de la URL ----------
-    if back:
-        payment = payments.payment_status_text(latest.get("status"))
-        if status == "ACTIVE" and latest.get("status") == "AUTHORIZED":
-            st.success(f"Pago confirmado. Tu suscripción está vigente hasta el {_fecha_hora(data.get('expires_at'))}.")
-        elif latest.get("status") == "PENDING":
-            st.info("Tu pago todavía figura pendiente en Overol. Revisa de nuevo en unos minutos.")
-        else:
-            st.error(f"El pago no se completó (estado: {payment}). Tu suscripción no cambió y no se hizo ningún cargo.")
-        st.session_state.pop(payments.PENDING_KEY, None)
-
-    plan = data.get("plan") or {}
-    amount = _fee_to_number(data.get("amount"))
-    label = {"ACTIVE": "Vigente", "EXPIRED": "Vencida", "INACTIVE": "Sin suscripción"}.get(status, status or "—")
-
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Estado", label)
-    c2.metric("Vigente hasta", _fecha_hora(data.get("expires_at"))[:10] or "—")
-    c3.metric("Monto", f"${amount:,}".replace(",", ".") if amount else "—")
+def professional_urgent(user):
+    """Apartado urgente: activar/desactivar, strikes y apelaciones a soporte."""
+    section("Urgencias")
     st.caption(
-        f"Plan: {plan.get('name', 'Suscripción profesional')} · "
-        f"{plan.get('duration_months', 1)} mes(es). La renovación es manual: no hay cobro automático."
-        + (f" Último pago: {payments.payment_status_text(latest.get('status'))}." if latest else "")
+        "Si activas el apartado urgente, los clientes con problemas que no pueden esperar te verán "
+        "al filtrar por «Urgente». Tienes **3 horas** para aceptar cada solicitud urgente: si no la "
+        "aceptas a tiempo, vence y recibes un **strike**. Con **3 strikes** se suspende tu servicio "
+        "urgente por **1 mes** y no podrás volver a activarlo hasta que termine. Puedes apelar cada "
+        "strike con una solicitud a soporte."
     )
 
-    if status != "ACTIVE":
-        st.warning(
-            "Sin una suscripción vigente **no apareces en el catálogo** y los clientes no pueden "
-            "enviarte solicitudes."
-        )
-
-    # El backend solo deja pagar con la verificación APROBADA (si no, responde 403)
-    if user.get("verification_status") != "APPROVED":
-        rejected = user.get("verification_status") == "REJECTED"
-        st.warning(
-            ("Tu verificación fue rechazada" if rejected else "Tu verificación de identidad todavía está en revisión")
-            + ". Podrás contratar la suscripción cuando Overol apruebe tu identidad: así los clientes "
-            "solo ven profesionales verificados."
-        )
-        st.button("Ir a Verificación", key="sub_go_verification", icon=":material/badge:",
-                  on_click=go_to, args=("professional_navigation", "Verificación"))
-        st.button("Pagar con Webpay", type="primary", use_container_width=True, key="sub_pay", disabled=True,
-                  help="Disponible cuando tu verificación esté aprobada.")
+    try:
+        data = api_client.my_strikes()
+    except api_client.ApiError as error:
+        st.error(f"No se pudo consultar tu estado en urgencias. {error}")
         return
 
-    pending = st.session_state.get(payments.PENDING_KEY)
-    if pending and pending.get("key") == "subscription":
-        st.info("Tu pago está listo. Continúa en Webpay:")
-        payments.webpay_form(pending["url"], pending["token"], "subscription")
-        if st.button("Cancelar y volver", key="sub_cancel"):
-            st.session_state.pop(payments.PENDING_KEY, None)
+    suspended_until = data.get("suspended_until")
+    limit = data.get("strike_limit") or 3
+    active = data.get("active_strikes") or 0
+    accepts = bool(data.get("accepts_urgent"))
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Estado", "Suspendido" if suspended_until else ("Activo" if accepts else "Desactivado"))
+    c2.metric("Strikes vigentes", f"{active} de {limit}")
+    c3.metric("Suspendido hasta", _fecha_hora(suspended_until)[:16] if suspended_until else "—")
+
+    if suspended_until:
+        st.error(
+            f"Tu servicio urgente está suspendido hasta el {_fecha_hora(suspended_until)} por acumular "
+            f"{limit} strikes. Si crees que hay un error, apela los strikes más abajo."
+        )
+    elif user.get("verification_status") != "APPROVED":
+        st.info("Podrás atender urgencias cuando Overol apruebe tu verificación de identidad.")
+    else:
+        enabled = st.toggle("Atender solicitudes urgentes", value=accepts, key="urgent_toggle")
+        if enabled != accepts:
+            try:
+                api_client.set_accepts_urgent(enabled)
+            except api_client.ApiError as error:
+                st.error(f"No se pudo actualizar el apartado urgente. {error}")
+                return
+            flash("Ahora apareces en el apartado urgente." if enabled else "Saliste del apartado urgente.")
             st.rerun()
+
+    strikes = data.get("strikes") or []
+    st.markdown("#### Mis strikes")
+    if not strikes:
+        st.caption("No tienes strikes. ¡Sigue así!")
         return
 
-    if st.button(
-        "Renovar con Webpay" if status == "ACTIVE" else "Pagar con Webpay",
-        type="primary",
-        use_container_width=True,
-        key="sub_pay",
-    ):
-        try:
-            started = api_client.start_subscription_payment()
-        except api_client.ApiError as error:
-            if error.status == 403:
-                load_user()  # el estado de verificación pudo cambiar: se vuelve a leer /auth/me/
-            st.error(f"No se pudo iniciar el pago. {error}")
-            return
-        st.session_state[payments.PENDING_KEY] = {"url": started["url"], "token": started["token"], "key": "subscription"}
-        st.rerun()
-
-    if status == "ACTIVE":
-        st.caption("Si renuevas antes de que venza, el mes nuevo se suma a tu fecha de vencimiento.")
+    for strike in strikes:
+        sid = strike["id"]
+        with st.container(border=True):
+            st.markdown(
+                f"**Strike #{sid}** · {_fecha_hora(strike.get('created_at'))} · "
+                f"{api_client.ESTADOS_STRIKE.get(strike.get('status'), strike.get('status'))} · "
+                f"{api_client.ESTADOS_APELACION.get(strike.get('appeal_status') or '', strike.get('appeal_status'))}"
+            )
+            st.write(strike.get("reason") or "")
+            if strike.get("revoke_reason"):
+                st.caption(f"Anulado: {strike['revoke_reason']}")
+            if strike.get("status") != "REVOKED" and not strike.get("appeal_status"):
+                with st.expander("Apelar este strike"):
+                    message = st.text_area(
+                        "Explica por qué no correspondía",
+                        max_chars=MAX_TEXTO,
+                        key=f"appeal_message_{sid}",
+                    )
+                    if st.button("Enviar apelación a soporte", key=f"appeal_send_{sid}", type="primary"):
+                        if not message.strip():
+                            st.warning("Escribe el motivo de tu apelación.")
+                            return
+                        try:
+                            api_client.appeal_strike(sid, message)
+                        except api_client.ApiError as error:
+                            st.error(f"No se pudo enviar la apelación. {error}")
+                            return
+                        flash("Apelación enviada. Soporte la revisará y te avisará por notificación.")
+                        st.rerun()
 
 
 def professional_verification(user):
@@ -671,9 +672,12 @@ def _client_rating_block(request):
         quality = c1.slider("Claridad del encargo", 1, 5, 5, key=f"client_quality_{rid}")
         punctuality = c2.slider("Puntualidad", 1, 5, 5, key=f"client_punctuality_{rid}")
         treatment = c3.slider("Trato", 1, 5, 5, key=f"client_treatment_{rid}")
-        comment = st.text_input("Comentario (opcional)", max_chars=MAX_TEXTO, key=f"client_comment_{rid}")
+        comment = st.text_input("Comentario (obligatorio)", max_chars=MAX_TEXTO, key=f"client_comment_{rid}")
 
         if st.button("Guardar calificación", type="primary", key=f"save_client_rating_{rid}"):
+            if not comment.strip():
+                st.warning("Escribe un comentario sobre el cliente para guardar la calificación.")
+                return
             try:
                 requests_api.rate(rid, quality, punctuality, treatment, comment)
             except api_client.ApiError as error:
@@ -721,8 +725,8 @@ def professional_reputation(user):
 
     if not professional:
         st.info(
-            "Tu perfil público aparece cuando estás **verificado** y tienes una **suscripción vigente** "
-            "(«Suscripción»). Mientras tanto, los clientes no te ven en el catálogo."
+            "Tu perfil público aparece cuando estás **verificado**, disponible y con al menos un oficio activo. "
+            "Mientras tanto, los clientes no te ven en el catálogo."
         )
         return
 
@@ -753,7 +757,7 @@ def _trades_manager(user):
     )
 
     # Especialidades actuales: GET /me/trades/ no las trae; solo las muestra el perfil público
-    # (existe cuando estás verificado y con suscripción vigente)
+    # (existe cuando estás verificado y disponible)
     current_specs = {}
     pid = user.get("professional_profile_id")
     try:

@@ -39,7 +39,7 @@ cd "C:\Users\benja\Documents\NXBe_repo\overol-front"
 
 **`backend/.env`:** además de lo de Postgres, define `PAYMENT_RESULT_URL=http://localhost:8501/` (para que Webpay vuelva al front) y, si quieres respuestas reales del asistente, la clave de Gemini. Sin esa clave, el asistente responde «no disponible» y todo lo demás funciona.
 
-**Suscripción de los profesionales de demo:** el catálogo y las solicitudes exigen una suscripción vigente y `seed_demo` no la trae. Arranca con `scripts\demo_api.ps1 -DemoListo` (les da horario y un mes de suscripción), o en `/admin/` → Professional profiles pon a `profesional1` a `profesional3` una fecha futura en «Suscripción vigente hasta» (o págala en el caso S3).
+**Suscripción de los clientes de demo:** para enviar solicitudes el **cliente** necesita una suscripción vigente; `seed_demo` les da una semana a `cliente1` y `cliente2`. Para probar sin suscripción, borra en `/admin/` → Usuarios la fecha «Suscripción vigente hasta» del cliente (o págala en el caso S3). `profesional1` atiende urgencias.
 
 **Atajo:** `powershell -ExecutionPolicy Bypass -File scripts\demo_api.ps1 -DemoListo` hace la preparación de abajo (Docker, dependencias, `migrate`, `seed_demo`, `runserver` y el front).
 
@@ -103,8 +103,8 @@ cd "C:\Users\benja\Documents\NXBe_repo\overol-front"
 
 | # | Caso | Pasos | Resultado esperado |
 |---|---|---|---|
-| S1 | Suscripción vigente | `profesional1` (con fecha futura en `/admin/`) → «Suscripción» | Estado **Vigente**, la fecha de vencimiento, monto $10.000 y el botón «Renovar con Webpay» |
-| S2 | Sin suscripción | Borra la fecha en `/admin/` → recarga «Suscripción». Luego `cliente1` busca profesionales | Estado **Sin suscripción** y el aviso «no apareces en el catálogo». El cliente ya no lo ve en la búsqueda |
+| S1 | Suscripción vigente | `cliente1` → «Suscripción» | Estado **Vigente**, la fecha de vencimiento, monto $5.000 y el botón «Renovar con Webpay» |
+| S2 | Sin suscripción | Borra la fecha de `cliente1` en `/admin/` → recarga «Suscripción». Luego abre el perfil de un profesional | Estado **Sin suscripción** y el aviso de que necesita la suscripción para solicitar visitas. El catálogo sigue mostrando a los profesionales, pero el perfil no deja enviar la solicitud y ofrece «Ir a Suscripción» |
 | S3 | Pagar con Webpay (sesión recordada) | Entra con «Mantener mi sesión» → «Pagar con Webpay» → «Ir a Webpay para pagar» → en Webpay paga con la tarjeta de prueba de Transbank para el ambiente de integración (la que indica su documentación) | Pasa a Webpay en la misma pestaña. Al terminar vuelve a `localhost:8501`, abre «Suscripción» y dice «Pago confirmado…». En `/admin/` → Payment transactions: AUTHORIZED, y la fecha de vencimiento avanzó un mes. **Anota si Transbank logra volver a `127.0.0.1:8000`** (la guía del backend advierte que podría no hacerlo) |
 | S4 | Pago anulado | Repite S3 y en Webpay anula la compra | Vuelve con «El pago no se completó (estado: rechazado)» y la suscripción no cambia |
 | S5 | Vuelta sin sesión | Repite S3 **sin** «Mantener mi sesión» | Al volver pide iniciar sesión, con el aviso «Volviste de Webpay». Tras ingresar, muestra el resultado |
@@ -150,7 +150,7 @@ Necesitas una solicitud **Finalizada** entre `cliente1` y `profesional1` (casos 
 | F3b | Quitar todas las especialidades | «Editar» → desmarca todas → Guardar | Avisa que sin especialidades no recibirá solicitudes. El perfil queda sin especialidades en ese oficio (PATCH aparte con `[]`). Vuelve a dejarlas |
 | F3c | Certificación | «Editar» → sube primero un `.docx`, luego un PDF de más de 5 MB y luego un PDF válido | Los dos primeros no se envían (formato y tamaño). Con el válido aparece «Certificación adjunta (pendiente de revisión) · Ver archivo», y en el perfil público, «Certificación de …» con su enlace |
 | F3d | Fotos de trabajos | «Mi perfil» → «Fotos de trabajos» → sube 3 imágenes de prueba (JPG o PNG) → intenta una cuarta → elimina las 3 | Contador «x de 3». Con 3 desaparece la subida y dice «Llegaste al máximo». Las fotos se ven en «Vista pública» y en el perfil que ve un cliente. Al eliminar vuelve a «0 de 3» |
-| F3e | Suscripción sin verificación | Un profesional pendiente → «Suscripción» | «Pagar con Webpay» deshabilitado (gris), el aviso de que la verificación está en revisión y «Ir a Verificación» |
+| F3e | Urgencias sin verificación | Un profesional pendiente → «Urgencias» | No ofrece activar el apartado y avisa que podrá atender urgencias cuando aprueben su verificación |
 | F4 | Agregar un oficio | «Agregar un oficio» → Electricidad con una especialidad | Aparece en la lista y el profesional sale al filtrar por Electricidad en el catálogo |
 | F5 | Desactivar un oficio | «Desactivar oficio» | Queda «desactivado» y deja de aparecer en ese filtro del catálogo. No se puede reactivar (falta en el backend) |
 | F6 | Desarrollo profesional | «Desarrollo profesional» → abre un contenido → «Marcar como completado» | Contenidos por módulo (Tributario, Seguridad, Gestión), con los 9 de seguridad que trae la migración. Queda y en `/admin/` → Content progress se registra |

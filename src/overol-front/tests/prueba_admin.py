@@ -17,7 +17,7 @@ def admin(section_name):
 # ---------- Barra ----------
 at = admin("Indicadores")
 check(nav_labels(at, "admin_navigation") == ["Indicadores", "Verificación", "Usuarios", "Reclamos",
-                                              "Soporte", "Quiénes somos"],
+                                              "Urgencias", "Soporte", "Quiénes somos"],
       "barra del admin sin Moderación, Contenidos ni Trazabilidad (no tienen endpoint)")
 
 # ---------- Datos de partida: un reclamo escalado y un ticket abierto ----------

@@ -86,11 +86,11 @@ class Command(BaseCommand):
             profile.work_days = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes']
             profile.work_start = profile.work_start or '09:00'
             profile.work_end = profile.work_end or '18:00'
-            if not profile.subscription_expires_at or profile.subscription_expires_at <= timezone.now():
-                profile.subscription_expires_at = timezone.now() + timedelta(days=7)
+            # El primer profesional de demo atiende el apartado urgente.
+            profile.accepts_urgent = email == 'profesional1@demo.overol.cl'
             profile.save(update_fields=[
                 'verification_status', 'visit_fee', 'coverage_communes', 'work_days',
-                'work_start', 'work_end', 'subscription_expires_at',
+                'work_start', 'work_end', 'accepts_urgent',
             ])
             profiles[email] = profile
             for name in category_names:
@@ -104,6 +104,11 @@ class Command(BaseCommand):
 
         client1 = user('cliente1@demo.overol.cl', 'Camila', 'Muñoz Herrera', User.Role.CLIENT, '22222222-2')
         client2 = user('cliente2@demo.overol.cl', 'Javiera', 'Salinas Ortiz', User.Role.CLIENT, '33333333-3')
+        # La suscripción la pagan los usuarios: los clientes de demo quedan con una semana vigente.
+        for demo_client in (client1, client2):
+            if not demo_client.has_active_subscription:
+                demo_client.subscription_expires_at = timezone.now() + timedelta(days=7)
+                demo_client.save(update_fields=['subscription_expires_at'])
         admin = user('admin@demo.overol.cl', 'Equipo', 'Overol', User.Role.ADMIN, '44444444-4')
         admin.is_staff = True
         admin.is_superuser = True

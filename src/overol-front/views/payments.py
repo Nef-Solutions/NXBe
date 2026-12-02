@@ -1,4 +1,4 @@
-"""Pago de la suscripción mensual del profesional con Webpay Plus (sandbox), a través del backend.
+"""Pago de la suscripción mensual del usuario (cliente) con Webpay Plus (sandbox), a través del backend.
 Overol no intermedia el pago de las visitas: el cliente le paga directo al profesional.
 
 Flujo: el backend inicia el pago y entrega `url` y `token`; el front envía un formulario
@@ -28,14 +28,16 @@ def capture_payment_return():
     """Si la URL trae la vuelta de Webpay, la guarda en la sesión y limpia la URL.
     Debe llamarse al inicio de cada ejecución, antes de crear las barras."""
     params = st.query_params
-    if "status" not in params or "professional_profile_id" not in params:
+    if "status" not in params or (
+        params.get("kind") != "subscription" and "professional_profile_id" not in params
+    ):
         return
 
     st.session_state[RETURN_KEY] = {
         "status": params.get("status", ""),
-        "professional_profile_id": params.get("professional_profile_id"),
+        "kind": "subscription",
     }
-    for key in ("status", "professional_profile_id"):
+    for key in ("status", "kind", "professional_profile_id"):
         if key in params:
             del params[key]
 
@@ -49,8 +51,8 @@ def route_payment_return(user):
     data = pending_return()
     if not data or not user:
         return
-    if data.get("professional_profile_id") and user["role"] == "profesional":
-        st.session_state["professional_navigation"] = "Suscripción"
+    if data.get("kind") == "subscription" and user["role"] == "cliente":
+        st.session_state["client_navigation"] = "Suscripción"
 
 
 def pop_return(kind):
@@ -58,7 +60,7 @@ def pop_return(kind):
     data = pending_return()
     if not data:
         return None
-    if (kind == "subscription") != bool(data.get("professional_profile_id")):
+    if data.get("kind") != kind:
         return None
     return st.session_state.pop(RETURN_KEY)
 

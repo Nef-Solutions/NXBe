@@ -392,13 +392,40 @@ def _request_form(viewer, professional):
     horario, cobertura y duplicados; aquí se ofrecen solo opciones válidas."""
     pid = professional["id"]
 
-    if professional["work_days"]:
+    # La suscripción mensual la paga el usuario: sin ella no puede enviar solicitudes.
+    try:
+        subscription = api_client.get_subscription()
+    except api_client.ApiError:
+        subscription = {}
+    if subscription.get("status") != "ACTIVE":
+        st.warning(
+            "Para solicitar visitas necesitas una **suscripción mensual vigente**. "
+            "Contrátala en «Suscripción» y vuelve a este perfil."
+        )
+        st.button("Ir a Suscripción", key=f"request_go_subscription_{pid}", icon=":material/credit_card:",
+                  on_click=go_to, args=("client_navigation", "Suscripción"))
+        return
+
+    urgent = False
+    if professional.get("accepts_urgent"):
+        urgent = st.toggle(
+            ":material/emergency: Solicitud urgente",
+            key=f"request_urgent_{pid}",
+            help="Para problemas que necesitan atención hoy. El profesional tiene 3 horas para aceptarla.",
+        )
+        if urgent:
+            st.info(
+                "Tu solicitud llegará como **urgente**: el profesional tiene **3 horas** para aceptarla. "
+                "Si no responde a tiempo, la solicitud vence y podrás buscar a otro profesional."
+            )
+
+    if professional["work_days"] and not urgent:
         st.caption(
             f"Trabaja: {professional['work_days'].replace(',', ', ')}"
             + (f" · {professional['work_start']}–{professional['work_end']}" if professional["work_start"] else "")
         )
 
-    if not professional["work_start"] or not professional["work_end"]:
+    if not urgent and (not professional["work_start"] or not professional["work_end"]):
         st.warning("Este profesional todavía no configuró su horario de atención, así que aún no recibe solicitudes.")
         return
 
@@ -416,23 +443,25 @@ def _request_form(viewer, professional):
     coverage = [c for c in professional["coverage"].split(",") if c]
     commune = st.selectbox("Comuna del servicio", coverage or COMUNAS, key=f"request_commune_{pid}")
 
-    work_days = [d for d in professional["work_days"].split(",") if d]
-    visit_date = st.date_input(
-        "Fecha tentativa",
-        value=requests_api.next_work_date(work_days),
-        min_value=date.today(),
-        format="DD-MM-YYYY",
-        key=f"request_date_{pid}",
-    )
+    visit_date = visit_time = None
+    if not urgent:
+        work_days = [d for d in professional["work_days"].split(",") if d]
+        visit_date = st.date_input(
+            "Fecha tentativa",
+            value=requests_api.next_work_date(work_days),
+            min_value=date.today(),
+            format="DD-MM-YYYY",
+            key=f"request_date_{pid}",
+        )
 
-    slots = [
-        s for s in FRANJAS_HORARIAS
-        if professional["work_start"] <= s.split(" - ")[0] and s.split(" - ")[1] <= professional["work_end"]
-    ]
-    if not slots:
-        st.warning("Ninguna franja horaria coincide con el horario de este profesional.")
-        return
-    visit_time = st.selectbox("Horario tentativo", slots, key=f"request_time_{pid}")
+        slots = [
+            s for s in FRANJAS_HORARIAS
+            if professional["work_start"] <= s.split(" - ")[0] and s.split(" - ")[1] <= professional["work_end"]
+        ]
+        if not slots:
+            st.warning("Ninguna franja horaria coincide con el horario de este profesional.")
+            return
+        visit_time = st.selectbox("Horario tentativo", slots, key=f"request_time_{pid}")
 
     st.text_input(
         "Dirección de la visita",
@@ -449,7 +478,8 @@ def _request_form(viewer, professional):
         key=f"request_description_{pid}",
     )
 
-    if not st.button("Solicitar visita", type="primary", use_container_width=True, key=f"send_request_{pid}"):
+    if not st.button("Enviar solicitud urgente" if urgent else "Solicitar visita", type="primary",
+                     use_container_width=True, key=f"send_request_{pid}"):
         return
 
     if not description.strip():
@@ -468,12 +498,16 @@ def _request_form(viewer, professional):
             visit_time,
             commune,
             viewer["address"],
+            urgent=urgent,
         )
     except api_client.ApiError as error:
         st.error(f"No se pudo enviar la solicitud. {error}")
         return
 
-    flash("Solicitud enviada. Puedes revisarla en «Mis solicitudes».")
+    flash(
+        "Solicitud urgente enviada: el profesional tiene 3 horas para aceptarla. Revísala en «Mis solicitudes»."
+        if urgent else "Solicitud enviada. Puedes revisarla en «Mis solicitudes»."
+    )
     close_professional()
     st.rerun()
 
@@ -488,8 +522,11 @@ ADMIN_ACCOUNT_OPTIONS = [
 ACCOUNT_OPTIONS = [
     ("Cambiar contraseña", "contrasena"),
 ]
-PROFESSIONAL_OPTIONS = [
+CLIENT_OPTIONS = [
     ("Suscripción", "Suscripción"),
+]
+PROFESSIONAL_OPTIONS = [
+    ("Urgencias", "Urgencias"),
     ("Verificación", "Verificación"),
 ]
 # Íconos Material de «Mi cuenta» (destino → ícono)
@@ -498,6 +535,7 @@ ACCOUNT_ICONS = {
     "contrasena": ":material/key:",
     "Suscripción": ":material/credit_card:",
     "Verificación": ":material/badge:",
+    "Urgencias": ":material/emergency:",
 }
 NAV_KEYS = {"cliente": "client_navigation", "profesional": "professional_navigation", "admin": "admin_navigation"}
 PREV_KEYS = {"cliente": "_client_prev_menu", "profesional": "_pro_prev_menu", "admin": "_admin_prev_menu"}
@@ -533,6 +571,7 @@ def sidebar(user):
             (ADMIN_ACCOUNT_OPTIONS if user["role"] == "admin" else [])
             + ACCOUNT_OPTIONS
             + (PROFESSIONAL_OPTIONS if user["role"] == "profesional" else [])
+            + (CLIENT_OPTIONS if user["role"] == "cliente" else [])
         )
         with st.container(key="side_menu"):
             for label, target in options:

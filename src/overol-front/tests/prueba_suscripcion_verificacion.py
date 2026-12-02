@@ -1,5 +1,6 @@
-"""Etapa C2: suscripción con Webpay (formulario POST con token_ws, vuelta con ?status= sin confiar
-en el parámetro, con y sin sesión), catálogo según la suscripción, cédula y mensajes de verificación."""
+"""Etapa C2: suscripción mensual del USUARIO (cliente) con Webpay (formulario POST con token_ws,
+vuelta con ?status= sin confiar en el parámetro, con y sin sesión), solicitudes según la
+suscripción del cliente, cédula y mensajes de verificación."""
 
 import os
 from datetime import datetime, timedelta, timezone
@@ -15,12 +16,13 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 PRO = "profesional1@demo.overol.cl"
 CLIENTE = "cliente1@demo.overol.cl"
 pro = backend.professional(PRO)
+client = backend.by_email(CLIENTE)
 iframes = []
 streamlit.iframe = lambda html, **_: iframes.append(html)
 
 
 def subscription_page(**state):
-    return new_app(front, PRO, professional_navigation="Suscripción", **state)
+    return new_app(front, CLIENTE, client_navigation="Suscripción", **state)
 
 
 def back_from_webpay(params, email=None):
@@ -31,27 +33,37 @@ def back_from_webpay(params, email=None):
     return at.run()
 
 
+# ---------- El profesional ya no paga suscripción ----------
+at = new_app(front, PRO, professional_navigation="Solicitudes")
+check(not at.exception and backend._subscription(backend.by_email(PRO), {}).status_code == 403,
+      "el profesional no tiene suscripción (403 en /payments/subscription/)")
+
 # ---------- Suscripción vigente ----------
 at = subscription_page()
-check(not at.exception and calls("GET", "/payments/professional-subscription/"), "pide GET /payments/professional-subscription/")
-check(at.metric[0].value == "Vigente" and at.metric[2].value == "$10.000", "muestra estado y monto del backend")
-check(any(b.key == "sub_pay" and "Renovar" in b.label for b in at.button) and "no apareces en el catálogo" not in texts(at),
-      "vigente: ofrece renovar y no muestra el aviso del catálogo")
+check(not at.exception and calls("GET", "/payments/subscription/"), "pide GET /payments/subscription/")
+check(at.metric[0].value == "Vigente" and at.metric[2].value == "$5.000", "muestra estado y monto ($5.000) del backend")
+check(any(b.key == "sub_pay" and "Renovar" in b.label for b in at.button) and "solicitar visitas" not in texts(at),
+      "vigente: ofrece renovar y no muestra el aviso")
 
-# ---------- Vencida: aviso y fuera del catálogo ----------
-pro["subscription_expires_at"] = datetime.now(timezone.utc) - timedelta(days=1)
+# ---------- Vencida: aviso; el catálogo sigue mostrando a los profesionales ----------
+client["subscription_expires_at"] = datetime.now(timezone.utc) - timedelta(days=1)
 at = subscription_page()
-check(at.metric[0].value == "Vencida" and "no apareces en el catálogo" in texts(at), "vencida: avisa que no aparece en el catálogo")
+check(at.metric[0].value == "Vencida" and "solicitar visitas" in texts(at), "vencida: avisa que no puede solicitar visitas")
 cat = new_app(front, CLIENTE, client_navigation="Buscar profesionales")
-check(pro["id"] not in card_ids(cat), "el catálogo del backend ya no lo muestra")
+check(pro["id"] in card_ids(cat), "el catálogo sigue mostrando al profesional (él no paga suscripción)")
+profile = new_app(front, CLIENTE, client_navigation="Buscar profesionales", _client_prev_menu="Buscar profesionales",
+                  selected_professional=pro["id"])
+check(not profile.exception and "suscripción mensual vigente" in texts(profile)
+      and not any((b.key or "").startswith("send_request_") for b in profile.button),
+      "sin suscripción: el perfil no deja enviar la solicitud y lleva a «Suscripción»")
 
 # ---------- Pagar con Webpay: formulario POST con token_ws ----------
 iframes.clear()
 at.button(key="sub_pay").click().run()
 started = backend.payments[max(backend.payments)]
 html = " ".join(iframes)
-check(calls("POST", "/payments/professional-subscription/transbank/") and started["status"] == "PENDING",
-      "inicia el pago en el backend (POST .../transbank/)")
+check(calls("POST", "/payments/subscription/transbank/") and started["status"] == "PENDING"
+      and started["amount"] == "5000", "inicia el pago de $5.000 en el backend (POST .../transbank/)")
 check('method="post"' in html and "webpay3gint.transbank.cl" in html and 'name="token_ws"' in html
       and f'value="{started["token"]}"' in html and 'target="_top"' in html,
       "formulario POST a la url de Webpay con token_ws, en la página completa")
@@ -63,22 +75,22 @@ check("Ya existe un pago de suscripción pendiente." in errors(at), "con un pago
 
 # ---------- Vuelta de Webpay con sesión restaurada ----------
 params = backend.webpay_return(started["token"], "authorized")
-at = back_from_webpay(params, PRO)
-check(not at.exception and at.session_state["professional_navigation"] == "Suscripción",
+at = back_from_webpay(params, CLIENTE)
+check(not at.exception and at.session_state["client_navigation"] == "Suscripción",
       "al volver, abre «Suscripción»")
 check(any("Pago confirmado" in s.value for s in at.success) and at.metric[0].value == "Vigente",
       "muestra el resultado consultando el estado real (vigente)")
 check("status" not in at.query_params, "limpia ?status= de la URL")
 
 # ---------- El parámetro no se cree: la URL dice «authorized», el backend dice rechazado ----------
-pro["subscription_expires_at"] = None
+client["subscription_expires_at"] = None
 started = backend.payments[max(backend.payments)]
 at = subscription_page(**{"_webpay_pending": None})
 at.button(key="sub_pay").click().run()
 token = backend.payments[max(backend.payments)]["token"]
 params = backend.webpay_return(token, "rejected")
 params["status"] = "authorized"  # alguien edita la URL
-at = back_from_webpay(params, PRO)
+at = back_from_webpay(params, CLIENTE)
 check(not any("Pago confirmado" in s.value for s in at.success) and "no se completó (estado: rechazado)" in errors(at)
       and at.metric[0].value == "Sin suscripción", "URL alterada: manda el estado real del backend (rechazado)")
 
@@ -90,7 +102,7 @@ params = backend.webpay_return(token, "authorized")
 at = back_from_webpay(params)
 check(not at.exception and "Volviste de Webpay. Inicia sesión" in texts(at) and any(w.key == "login_email" for w in at.text_input),
       "sin sesión: pide iniciar sesión con un aviso")
-at.text_input(key="login_email").input(PRO)
+at.text_input(key="login_email").input(CLIENTE)
 at.text_input(key="login_password").input("OverolDemo123!")
 next(b for b in at.button if b.label == "Ingresar").click().run()
 check(any("Pago confirmado" in s.value for s in at.success), "después de ingresar ve el resultado del pago")

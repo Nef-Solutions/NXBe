@@ -17,10 +17,12 @@ class ProfessionalSearchService:
         longitude: str = None,
         radius: str = None,
         search_names: bool = True,
+        urgent: bool = False,
     ):
         """
         Reglas de negocio (Épica 002):
         1. Solo profesionales con perfil APROBADO son visibles.
+        1b. Con urgent=True solo aparecen quienes atienden urgencias y no están suspendidos.
         2. Los filtros por categoría y zona del hogar son opcionales y aditivos.
         3. La búsqueda por texto plano busca en nombre, apellido, especialidad y keywords.
         4. Consultas 100% parametrizadas vía ORM (evita SQL Injection).
@@ -29,9 +31,15 @@ class ProfessionalSearchService:
         qs = ProfessionalProfile.objects.filter(
             verification_status=ProfessionalProfile.VerificationStatus.APPROVED,
             user__account_status=User.AccountStatus.ACTIVE,
-            subscription_expires_at__gt=timezone.now(),
             is_available=True,
         ).select_related('user')
+
+        # Apartado urgente: solo quienes lo activaron y no están suspendidos por strikes.
+        if urgent:
+            qs = qs.filter(accepts_urgent=True).filter(
+                Q(urgent_suspended_until__isnull=True)
+                | Q(urgent_suspended_until__lte=timezone.now())
+            )
 
         # Regla 2: Filtrado por Zona del Hogar
         if zone_id:

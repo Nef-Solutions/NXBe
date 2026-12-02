@@ -7,6 +7,8 @@ from apps.visits.models import VisitRequest
 
 
 class ProfessionalSubscriptionPlan(models.Model):
+    """Plan de suscripción mensual. Desde 2026-12 lo contrata el usuario (cliente), no el profesional."""
+
     code = models.SlugField(max_length=60, unique=True)
     name = models.CharField(max_length=120)
     amount = models.DecimalField(max_digits=10, decimal_places=0)
@@ -58,6 +60,13 @@ class PaymentTransaction(models.Model):
         null=True,
         blank=True,
     )
+    subscriber = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='subscription_payments',
+        null=True,
+        blank=True,
+    )
     subscription_plan = models.ForeignKey(
         ProfessionalSubscriptionPlan,
         on_delete=models.PROTECT,
@@ -81,17 +90,15 @@ class PaymentTransaction(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=(
-                    Q(visit__isnull=False, professional__isnull=True)
-                    | Q(visit__isnull=True, professional__isnull=False)
+                    Q(visit__isnull=False, professional__isnull=True, subscriber__isnull=True)
+                    | Q(visit__isnull=True, professional__isnull=False, subscriber__isnull=True)
+                    | Q(visit__isnull=True, professional__isnull=True, subscriber__isnull=False)
                 ),
                 name='payment_has_exactly_one_target',
             ),
             models.CheckConstraint(
-                condition=(
-                    Q(subscription_plan__isnull=True)
-                    | Q(visit__isnull=True, professional__isnull=False)
-                ),
-                name='subscription_plan_only_for_professional_payment',
+                condition=Q(subscription_plan__isnull=True) | Q(visit__isnull=True),
+                name='subscription_plan_only_for_subscription_payment',
             ),
         ]
 

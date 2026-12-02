@@ -57,6 +57,7 @@ class VisitBusinessRulesTestCase(TestCase):
 		self.client_user = User.objects.create_user(
 			username='client_api', email='client.api@test.cl',
 			password='PasswordSegura123!', role=User.Role.CLIENT,
+			subscription_expires_at=timezone.now() + timedelta(days=30),
 		)
 		self.professional_user = User.objects.create_user(
 			username='professional_api', email='professional.api@test.cl',
@@ -65,7 +66,6 @@ class VisitBusinessRulesTestCase(TestCase):
 		self.professional = ProfessionalProfile.objects.create(
 			user=self.professional_user, rut='11111111-1',
 			verification_status=ProfessionalProfile.VerificationStatus.APPROVED,
-			subscription_expires_at=timezone.now() + timedelta(days=30),
 			work_days=['monday'], work_start='09:00', work_end='17:00',
 			is_available=True, coverage_communes=['Maipu'],
 		)
@@ -115,9 +115,9 @@ class VisitBusinessRulesTestCase(TestCase):
 			delta=2,
 		)
 
-	def test_visit_cannot_be_requested_without_active_subscription(self):
-		self.professional.subscription_expires_at = None
-		self.professional.save(update_fields=['subscription_expires_at'])
+	def test_visit_cannot_be_requested_without_client_subscription(self):
+		self.client_user.subscription_expires_at = None
+		self.client_user.save(update_fields=['subscription_expires_at'])
 		payload = self.build_visit_payload()
 		request = self.factory.post('/api/requests/', payload, format='json')
 		request.user = self.client_user
@@ -174,6 +174,19 @@ class VisitBusinessRulesTestCase(TestCase):
 		duplicate = RatingSerializer(data=payload, context={'request': request})
 		self.assertFalse(duplicate.is_valid())
 		self.assertIn('visit', duplicate.errors)
+
+	def test_rating_requires_comment(self):
+		visit = self.completed_visit()
+		for author in (self.client_user, self.professional_user):
+			request = self.factory.post('/api/ratings/', {}, format='json')
+			request.user = author
+			for payload_comment in (None, '', '   '):
+				payload = {'visit': visit.pk, 'quality': 5, 'punctuality': 5, 'treatment': 5}
+				if payload_comment is not None:
+					payload['comment'] = payload_comment
+				serializer = RatingSerializer(data=payload, context={'request': request})
+				self.assertFalse(serializer.is_valid())
+				self.assertIn('comment', serializer.errors)
 
 	def test_rating_expires_thirty_days_after_completion(self):
 		visit = self.completed_visit()

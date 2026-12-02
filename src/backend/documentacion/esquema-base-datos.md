@@ -260,7 +260,8 @@ erDiagram
 - `PROFESSIONAL_SUBSCRIPTION_PLAN` tiene un único plan activo como máximo,
   garantizado por una restricción parcial de base de datos. La migración
   `payments.0003_professionalsubscriptionplan_and_payment_plan` carga el plan
-  inicial `professional-monthly` por $10.000 CLP y un mes.
+  inicial `professional-monthly` por $10.000 CLP y un mes (desactivado por
+  `payments.0006`, que crea `client-monthly`: la suscripción la paga el usuario, $5.000 CLP al mes).
 - `PAYMENT_TRANSACTION.amount` y `subscription_duration_months` son valores
   guardados al iniciar el pago. Cambiar el plan no altera las condiciones de
   pagos ya iniciados. Las transacciones históricas anteriores al plan tienen

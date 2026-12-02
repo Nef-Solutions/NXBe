@@ -12,13 +12,13 @@ CLIENTE, PRO, ADMIN = "cliente1@demo.overol.cl", "profesional1@demo.overol.cl", 
 ROLES = {
     "visitante": (None, "visitor_navigation", ["Inicio", "Profesionales", "Quiénes somos"]),
     "cliente": (CLIENTE, "client_navigation",
-                ["Inicio", "Buscar profesionales", "Mis solicitudes", "Mis reclamos",
+                ["Inicio", "Buscar profesionales", "Mis solicitudes", "Mis reclamos", "Suscripción",
                  "Notificaciones", "Mi perfil", "Quiénes somos"]),
     "profesional": (PRO, "professional_navigation",
-                    ["Solicitudes", "Notificaciones", "Mi perfil", "Cobertura", "Suscripción",
+                    ["Solicitudes", "Notificaciones", "Mi perfil", "Cobertura", "Urgencias",
                      "Verificación", "Reclamos", "Desarrollo profesional", "Quiénes somos"]),
     "admin": (ADMIN, "admin_navigation",
-              ["Indicadores", "Verificación", "Usuarios", "Reclamos", "Soporte", "Quiénes somos"]),
+              ["Indicadores", "Verificación", "Usuarios", "Reclamos", "Urgencias", "Soporte", "Quiénes somos"]),
 }
 
 
@@ -135,8 +135,8 @@ NAV = "client_navigation"
 N = len(ROLES["cliente"][2])
 backend.notifications_add(backend.by_email(CLIENTE)["id"], "Aviso de prueba", "Para el contador del menú lateral.")
 at = new_app(front, CLIENTE)
-check(side(at) == section_keys(NAV, N) + ["side_contrasena", "logout_button"],
-      "[cliente] menú lateral: las secciones, Cambiar contraseña y Cerrar sesión al final")
+check(side(at) == section_keys(NAV, N) + ["side_contrasena", "side_suscripción", "logout_button"],
+      "[cliente] menú lateral: las secciones, Cambiar contraseña, Suscripción y Cerrar sesión al final")
 check("Rol:" not in sidebar_text(at), "[cliente] el menú lateral no muestra «Rol:»")
 check("Editar datos" not in sidebar_text(at) and "side_editar" not in side(at), "[cliente] sin «Editar datos»")
 check("Mi perfil" not in " ".join(b.label for b in at.sidebar.button if not (b.key or "").startswith("side_" + NAV)),
@@ -157,7 +157,7 @@ check(at.session_state[NAV] == "Mi perfil" and "pwd_current" in widget_keys(at)
       and "edit_phone" not in widget_keys(at) and "Cambiar contraseña" in md(at),
       "[cliente] «Cambiar contraseña» abre solo el cambio de contraseña")
 at.sidebar.button(key=f"side_{NAV}_btn_0").click().run()
-at.sidebar.button(key=f"side_{NAV}_btn_5").click().run()
+at.sidebar.button(key=f"side_{NAV}_btn_6").click().run()
 check(at.session_state[NAV] == "Mi perfil" and {"edit_phone", "pwd_current"} <= widget_keys(at)
       and "Mi perfil personal" in md(at), "[cliente] «Mi perfil» (sección) muestra los datos y la contraseña")
 
@@ -165,13 +165,13 @@ check(at.session_state[NAV] == "Mi perfil" and {"edit_phone", "pwd_current"} <= 
 NAV = "professional_navigation"
 N = len(ROLES["profesional"][2])
 at = new_app(front, PRO)
-check(side(at) == section_keys(NAV, N) + ["side_contrasena", "side_suscripción", "side_verificación", "logout_button"],
-      "[profesional] secciones y, en «Mi cuenta», Cambiar contraseña, Suscripción y Verificación")
+check(side(at) == section_keys(NAV, N) + ["side_contrasena", "side_urgencias", "side_verificación", "logout_button"],
+      "[profesional] secciones y, en «Mi cuenta», Cambiar contraseña, Urgencias y Verificación")
 check("Rol:" not in sidebar_text(at) and "Editar datos" not in sidebar_text(at), "[profesional] sin «Rol:» ni «Editar datos»")
 check(current_marked(at, NAV), "[profesional] la sección actual queda marcada")
-at.sidebar.button(key="side_suscripción").click().run()
-check(not at.exception and at.session_state[NAV] == "Suscripción" and "Suscripción" in md(at) and current_marked(at, NAV),
-      "[profesional] «Suscripción» abre su pantalla y queda marcada en las secciones")
+at.sidebar.button(key="side_urgencias").click().run()
+check(not at.exception and at.session_state[NAV] == "Urgencias" and "Urgencias" in md(at) and current_marked(at, NAV),
+      "[profesional] «Urgencias» abre su pantalla y queda marcada en las secciones")
 at.sidebar.button(key="side_verificación").click().run()
 check(not at.exception and at.session_state[NAV] == "Verificación", "[profesional] «Verificación» abre su pantalla")
 at.sidebar.button(key="side_contrasena").click().run()
@@ -187,7 +187,7 @@ check(side(at) == section_keys(NAV, N) + ["side_perfil", "side_contrasena", "log
 check(not any("Moderación" in b.label or "Contenidos" in b.label or "Trazabilidad" in b.label for b in at.sidebar.button),
       "[admin] el menú lateral respeta las pantallas ocultas")
 check("Rol:" not in sidebar_text(at) and "Editar datos" not in sidebar_text(at), "[admin] sin «Rol:» ni «Editar datos»")
-at.sidebar.button(key=f"side_{NAV}_btn_4").click().run()
+at.sidebar.button(key=f"side_{NAV}_btn_5").click().run()
 check(not at.exception and at.session_state[NAV] == "Soporte" and current_marked(at, NAV),
       "[admin] el menú lateral cambia de sección y la marca")
 at.sidebar.button(key="side_contrasena").click().run()

@@ -44,6 +44,7 @@ class ProfessionalSearchView(ListAPIView):
 				user.is_authenticated
 				and user.role in (User.Role.CLIENT, User.Role.ADMIN)
 			),
+			urgent=self.request.query_params.get('urgent', '').lower() in ('1', 'true', 'yes'),
 		)
 
 
@@ -55,7 +56,6 @@ class ProfessionalDetailView(RetrieveAPIView):
 		return ProfessionalProfile.objects.filter(
 			verification_status=ProfessionalProfile.VerificationStatus.APPROVED,
 			user__account_status=User.AccountStatus.ACTIVE,
-			subscription_expires_at__gt=timezone.now(),
 			is_available=True,
 			trades__is_active=True,
 			trades__category__is_active=True,
@@ -92,7 +92,6 @@ class CommuneListView(APIView):
 		communes = ProfessionalProfile.objects.filter(
 			verification_status=ProfessionalProfile.VerificationStatus.APPROVED,
 			user__account_status=User.AccountStatus.ACTIVE,
-			subscription_expires_at__gt=timezone.now(),
 			is_available=True,
 			trades__is_active=True,
 			trades__category__is_active=True,
@@ -112,17 +111,35 @@ class AvailabilityView(APIView):
 		profile = self.get_profile(request)
 		if profile is None:
 			return Response({'detail': 'Solo los profesionales pueden gestionar su disponibilidad.'}, status=403)
+		from apps.visits.services import active_strike_count, URGENT_STRIKE_LIMIT
 		return Response({
 			'work_days': profile.work_days, 'work_start': profile.work_start,
 			'work_end': profile.work_end, 'is_available': profile.is_available,
 			'coverage_communes': profile.coverage_communes,
+			'accepts_urgent': profile.accepts_urgent,
+			'urgent_strikes': active_strike_count(profile),
+			'urgent_strike_limit': URGENT_STRIKE_LIMIT,
+			'urgent_suspended_until': profile.urgent_suspended_until if profile.is_urgent_suspended else None,
 		})
 
 	def patch(self, request):
 		profile = self.get_profile(request)
 		if profile is None:
 			return Response({'detail': 'Solo los profesionales pueden gestionar su disponibilidad.'}, status=403)
-		allowed = ('work_days', 'work_start', 'work_end', 'is_available', 'coverage_communes')
+		allowed = ('work_days', 'work_start', 'work_end', 'is_available', 'coverage_communes', 'accepts_urgent')
+		if 'accepts_urgent' in request.data:
+			accepts_urgent = request.data['accepts_urgent']
+			if not isinstance(accepts_urgent, bool):
+				return Response({'detail': 'accepts_urgent debe ser verdadero o falso.'}, status=400)
+			if accepts_urgent and profile.is_urgent_suspended:
+				return Response({
+					'detail': (
+						'Tu servicio en el apartado urgente está suspendido hasta el '
+						f'{timezone.localtime(profile.urgent_suspended_until):%d-%m-%Y %H:%M} por acumular strikes.'
+					),
+				}, status=403)
+			if accepts_urgent and profile.verification_status != ProfessionalProfile.VerificationStatus.APPROVED:
+				return Response({'detail': 'Debes estar verificado para atender urgencias.'}, status=403)
 		for field in allowed:
 			if field in request.data:
 				setattr(profile, field, request.data[field])
