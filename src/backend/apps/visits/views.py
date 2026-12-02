@@ -45,6 +45,37 @@ class VisitListCreateView(ListCreateAPIView):
 			return VisitRequest.objects.filter(professional__user=user).select_related('client', 'professional', 'specialty')
 		return VisitRequest.objects.filter(client=user).select_related('professional', 'specialty')
 
+	def perform_create(self, serializer):
+		visit = serializer.save()
+		notify_new_visit(visit)
+
+
+def notify_new_visit(visit):
+	"""Avisa al profesional que un cliente le envió una solicitud de visita."""
+	if visit.is_urgent:
+		return notify(
+			visit.professional.user,
+			'Nueva solicitud URGENTE',
+			f'Tienes 3 horas para aceptar la solicitud urgente #{visit.pk}. '
+			'Si no la aceptas a tiempo recibirás un strike.',
+			visit,
+		)
+	client_name = visit.client.get_full_name() or 'Un cliente'
+	service = visit.specialty.name if visit.specialty_id else 'un servicio'
+	when = ''
+	if visit.visit_date:
+		when = f" para el {visit.visit_date.strftime('%d-%m-%Y')}"
+		if visit.visit_time:
+			when += f' ({visit.visit_time})'
+	place = f' en {visit.commune}' if visit.commune else ''
+	return notify(
+		visit.professional.user,
+		'Nueva solicitud de visita',
+		f'{client_name} te pidió una visita por {service}{when}{place}. '
+		'Revísala en «Solicitudes» y acéptala o recházala antes de que venza.',
+		visit,
+	)
+
 
 class VisitActionView(APIView):
 	permission_classes = [IsAuthenticated]

@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('authentication', '0012_professionalprofile_accepts_urgent_and_more'),
+        ('authentication', '0013_professionalprofile_accepts_urgent_and_more'),
         ('payments', '0004_expire_old_pending_payments'),
         ('visits', '0008_visitrequest_is_urgent_urgentstrike'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),

@@ -229,6 +229,7 @@ class BackendSimulado:
         user = self.users.get(self.access.get(token)) if token else None
         if user and user["account_status"] == "DEACTIVATED":
             user = None  # JWTAuthentication rechaza un usuario con is_active=False
+        self._viewer = user  # quien mira el catálogo (None: visitante sin token)
         body = json or kwargs.get("data") or {}
         self._files = kwargs.get("files")  # multipart: {campo: (nombre, bytes, tipo)}
         path = parts.path
@@ -247,6 +248,10 @@ class BackendSimulado:
             ("POST", "/auth/logout/"): self._logout,
             ("GET", "/auth/me/"): self._me,
             ("PATCH", "/auth/me/"): self._patch_me,
+            ("GET", "/auth/me/photo/"): self._get_profile_photo,
+            ("PUT", "/auth/me/photo/"): self._put_profile_photo,
+            ("POST", "/auth/me/photo/"): self._put_profile_photo,
+            ("DELETE", "/auth/me/photo/"): self._delete_profile_photo,
             ("POST", "/auth/password/change/"): self._change_password,
             ("GET", "/requests/"): self._list_visits,
             ("POST", "/requests/"): self._create_visit,
@@ -297,6 +302,8 @@ class BackendSimulado:
         match = re.fullmatch(r"/professionals/me/work-photos/(\d+)/", path)
         if method == "DELETE" and match and user:
             return self._delete_photo(user, int(match.group(1)))
+        if method in ("PUT", "PATCH") and match and user:
+            return self._replace_photo(user, int(match.group(1)))
         match = re.fullmatch(r"/auth/admin/verifications/(\d+)/", path)
         if method == "GET" and match and user:
             return self._pending_detail(user, int(match.group(1)))
@@ -375,7 +382,8 @@ class BackendSimulado:
     def _me_data(self, user):
         data = {k: user[k] for k in ("id", "email", "first_name", "last_name", "phone", "rut",
                                      "address", "commune", "role")}
-        data.update(username=user["email"], profile_photo=None, client_rating_avg=None)
+        data.update(username=user["email"], profile_photo=self._abs(user.get("profile_photo")),
+                    client_rating_avg=None)
         pro = user["professional"]
         data["professional_profile_id"] = pro["id"] if pro else None
         data["verification_status"] = pro["verification_status"] if pro else None
@@ -386,6 +394,29 @@ class BackendSimulado:
 
     def _me(self, user, _):
         return Respuesta(200, self._me_data(user))
+
+    @staticmethod
+    def _abs(path):
+        """Como request.build_absolute_uri: URL completa del archivo, o None."""
+        return f"http://backend-simulado.invalid{path}" if path else None
+
+    # ---------------- Foto personal (authentication/views.ProfilePhotoView) ----------------
+    def _get_profile_photo(self, user, _):
+        return Respuesta(200, {"profile_photo": self._abs(user.get("profile_photo"))})
+
+    def _put_profile_photo(self, user, _):
+        photo = (self._files or {}).get("photo")
+        if not photo:
+            return Respuesta(400, {"photo": ["No se envió ningún archivo."]})
+        problem = self.file_error(photo[0], photo[1], ("jpg", "jpeg", "png"))
+        if problem:
+            return Respuesta(400, {"photo": ["La foto debe ser JPG o PNG y no superar 5 MB. " + problem]})
+        user["profile_photo"] = f"/media/profiles/{photo[0]}"
+        return Respuesta(200, {"profile_photo": self._abs(user["profile_photo"])})
+
+    def _delete_profile_photo(self, user, _):
+        user["profile_photo"] = None
+        return Respuesta(204)
 
     def _patch_me(self, user, body):
         errors = {}
@@ -398,6 +429,17 @@ class BackendSimulado:
         for key in ("phone", "address", "commune"):
             if key in body:
                 user[key] = body[key]
+        if "visit_fee" in body:
+            if not user["professional"]:
+                return Respuesta(400, {"visit_fee": ["Este campo solo está disponible para profesionales."]})
+            try:
+                fee = int(body["visit_fee"])
+            except (TypeError, ValueError):
+                return Respuesta(400, {"visit_fee": ["Se requiere un número válido."]})
+            if fee < 0:
+                return Respuesta(400, {"visit_fee": ["La tarifa de visita no puede ser negativa."]})
+            if fee > 1_000_000:
+                return Respuesta(400, {"visit_fee": ["La tarifa de visita no puede superar $1.000.000 CLP."]})
         if user["professional"]:  # en un cliente, el backend descarta estos campos sin error
             for key in ("bio", "headline", "contact_preference", "visit_fee"):
                 if key in body:
@@ -552,6 +594,7 @@ class BackendSimulado:
             "phone": other["phone"] if allowed else None,
             "address": other["address"] if allowed else None,
             "contact_commune": other["commune"] if allowed else None,
+            "counterpart_photo": self._abs(other.get("profile_photo")),
             "created_at": iso(visit["created_at"]),
         }
 
@@ -630,6 +673,13 @@ class BackendSimulado:
             "professional_confirmed_at": None, "completed_at": None, "is_urgent": urgent,
             "created_at": now, "expires_at": now + (timedelta(hours=3) if urgent else timedelta(hours=72)),
         }
+        # Como visits/views.notify_new_visit: el profesional recibe el aviso
+        pro_user = self._pro_user(pro["id"])
+        service = self.specialties.get(body["specialty"], ("un servicio",))[0]
+        self.notifications_add(
+            pro_user["id"], "Nueva solicitud de visita",
+            f"{user['first_name']} {user['last_name']} te pidió una visita por {service}.", vid,
+        )
         return Respuesta(201, self._visit_data(self.visits[vid], user))
 
     def _schedule_problem(self, pro, body, visit_date, fail):
@@ -1294,6 +1344,21 @@ class BackendSimulado:
         photos.append(photo)
         return Respuesta(201, self._photo_data(photo))
 
+    def _replace_photo(self, user, photo_id):
+        if user["role"] != "PROFESSIONAL":
+            return Respuesta(403, {"detail": "Solo los profesionales pueden gestionar sus fotos de trabajos."})
+        photo = next((f for f in user["professional"].setdefault("work_photos", []) if f["id"] == photo_id), None)
+        if not photo:
+            return Respuesta(404, {"detail": "No encontrado."})
+        image = (self._files or {}).get("image")
+        if not image:
+            return Respuesta(400, {"image": ["No se envió ningún archivo."]})
+        problem = self.file_error(image[0], image[1], ("jpg", "jpeg", "png"))
+        if problem:
+            return Respuesta(400, {"image": ["La foto debe ser JPG o PNG y no superar 5 MB. " + problem]})
+        photo["image"] = f"/media/professional-work/{image[0]}"
+        return Respuesta(200, self._photo_data(photo))
+
     def _delete_photo(self, user, photo_id):
         if user["role"] != "PROFESSIONAL":
             return Respuesta(403, {"detail": "Solo los profesionales pueden gestionar sus fotos de trabajos."})
@@ -1457,8 +1522,15 @@ class BackendSimulado:
         return Respuesta(200, [{"id": sid, "name": name, "category_id": c}
                                for sid, (name, c) in self.specialties.items() if not cid or str(c) == cid])
 
+    def _can_see_profile(self, user):
+        """Como catalog/serializers._can_see_profile: nombre, foto, cobertura y horario solo
+        para clientes y administradores con sesión y para el propio profesional."""
+        viewer = getattr(self, "_viewer", None)
+        return bool(viewer) and (viewer["role"] in ("CLIENT", "ADMIN") or viewer["id"] == user["id"])
+
     def _serialize(self, user, detail=False):
         pro = user["professional"]
+        visible = self._can_see_profile(user)
         trades = [{
             "id": t["id"], "category_id": t["category_id"], "category": CATEGORIES[t["category_id"]][0],
             "years_experience": t["years_experience"], "description": "",
@@ -1467,15 +1539,23 @@ class BackendSimulado:
                             if c == t["category_id"] and name in t["specialties"]],
         } for t in pro["trades"] if t.get("is_active", True)]
         data = {
-            "id": pro["id"], "name": f"{user['first_name']} {user['last_name']}",
-            "first_name": user["first_name"], "last_name": user["last_name"],
+            "id": pro["id"], "name": f"{user['first_name']} {user['last_name']}" if visible else None,
+            "first_name": user["first_name"] if visible else None,
+            "last_name": user["last_name"] if visible else None,
             "specialties": [s["name"] for t in trades for s in t["specialties"]],
             "categories": [t["category"] for t in trades], "visit_fee": f"{pro['visit_fee']}",
             "rating_avg": f"{pro['rating_avg']:.2f}", "verification_status": pro["verification_status"],
-            "trades": trades, "profile_photo": None, "commune": None, "bio": pro["bio"],
+            "trades": trades, "profile_photo": self._abs(user.get("profile_photo")) if visible else None,
+            "commune": None, "bio": pro["bio"],
+            "certifications": [
+                {"trade_id": t["id"], "category": t["category"], "url": t["certification"], "verified": False}
+                for t in trades if t["certification"]
+            ],
             "work_photos": [self._photo_data(f) for f in pro.get("work_photos", [])],
-            "coverage": pro["coverage_communes"], "work_days": pro["work_days"],
-            "work_start": pro["work_start"], "work_end": pro["work_end"], "rut": None, "address": None,
+            "coverage": pro["coverage_communes"] if visible else [],
+            "work_days": pro["work_days"] if visible else [],
+            "work_start": pro["work_start"] if visible else None,
+            "work_end": pro["work_end"] if visible else None, "rut": None, "address": None,
             "accepts_urgent": pro["accepts_urgent"] and not self.urgent_suspended(pro),
         }
         if detail:

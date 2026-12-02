@@ -1,6 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.utils import timezone
 from .validators import sanitize_person_name, validate_rut_chileno
 from .storage import private_verification_storage
@@ -122,7 +123,15 @@ class ProfessionalProfile(models.Model):
         choices=VerificationStatus.choices,
         default=VerificationStatus.PENDING
     )
-    visit_fee = models.DecimalField('Tarifa de visita ($CLP)', max_digits=10, decimal_places=0, default=0)
+    MAX_VISIT_FEE = 1_000_000
+    visit_fee = models.DecimalField(
+        'Tarifa de visita ($CLP)',
+        max_digits=10,
+        decimal_places=0,
+        default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(MAX_VISIT_FEE)],
+        help_text='Monto en pesos chilenos que el cliente paga directamente al profesional, fuera de Overol.',
+    )
     # Campo heredado: la suscripción ahora la paga el usuario (User.subscription_expires_at).
     subscription_expires_at = models.DateTimeField('Suscripción vigente hasta (histórico)', null=True, blank=True)
     accepts_urgent = models.BooleanField('Atiende solicitudes urgentes', default=False)

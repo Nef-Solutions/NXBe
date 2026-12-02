@@ -183,11 +183,23 @@ def refresh():
     try:
         data = _send("POST", "auth/token/refresh/", {"refresh": refresh_token})
     except ApiError as error:
-        # 400/401: el token de renovación venció o es inválido
-        if error.status in (400, 401):
+        if error.status not in (400, 401):
+            raise
+        # 400/401: el token venció o fue anulado. Si otra pestaña con la misma sesión ya lo
+        # rotó, la memoria del servidor tiene el nuevo: se reintenta una vez con ese
+        from core.session import get_session_refresh
+
+        newer = get_session_refresh(st.session_state.get("session_token"))
+        if not newer or newer == refresh_token:
             clear_tokens()
             return False
-        raise
+        try:
+            data = _send("POST", "auth/token/refresh/", {"refresh": newer})
+        except ApiError as retry_error:
+            if retry_error.status in (400, 401):
+                clear_tokens()
+                return False
+            raise
 
     st.session_state[ACCESS_KEY] = data["access"]
 
@@ -244,6 +256,18 @@ def update_me(**fields):
         "auth/me/",
         {k: v.strip() if isinstance(v, str) else v for k, v in fields.items()},
     )
+
+
+def upload_profile_photo(file):
+    """PUT /auth/me/photo/ multipart (campo photo, JPG o PNG hasta 5 MB). Sube o reemplaza
+    la foto personal (cliente o profesional). Devuelve {profile_photo: url}."""
+    data = request("PUT", "auth/me/photo/", files={"photo": file}) or {}
+    return media_url(data.get("profile_photo"))
+
+
+def delete_profile_photo():
+    """DELETE /auth/me/photo/: quita la foto personal."""
+    return request("DELETE", "auth/me/photo/")
 
 
 def logout():
@@ -498,6 +522,11 @@ def list_work_photos():
 def upload_work_photo(file):
     """POST multipart, campo image (JPG o PNG hasta 5 MB). La cuarta foto responde 400."""
     return request("POST", "professionals/me/work-photos/", files={"image": file})
+
+
+def replace_work_photo(photo_id, file):
+    """PUT multipart: reemplaza la imagen de una foto existente sin ocupar un cupo nuevo."""
+    return request("PUT", f"professionals/me/work-photos/{int(photo_id)}/", files={"image": file})
 
 
 def delete_work_photo(photo_id):

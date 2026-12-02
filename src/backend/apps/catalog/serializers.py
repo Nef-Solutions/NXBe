@@ -21,6 +21,7 @@ class ProfessionalResultSerializer(serializers.ModelSerializer):
     work_end = serializers.SerializerMethodField()
     trades = serializers.SerializerMethodField()
     work_photos = serializers.SerializerMethodField()
+    certifications = serializers.SerializerMethodField()
     rut = serializers.SerializerMethodField()
     address = serializers.SerializerMethodField()
     years_experience = serializers.SerializerMethodField()
@@ -30,18 +31,18 @@ class ProfessionalResultSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProfessionalProfile
         fields = ('id', 'name', 'first_name', 'last_name', 'specialties', 'categories', 'visit_fee', 'rating_avg',
-                  'rating_count', 'verification_status', 'trades', 'work_photos', 'profile_photo', 'commune', 'bio',
+                  'rating_count', 'verification_status', 'trades', 'work_photos', 'certifications', 'profile_photo', 'commune', 'bio',
                   'coverage', 'work_days', 'work_start', 'work_end', 'years_experience', 'rut', 'address',
                   'accepts_urgent')
 
     def get_name(self, obj):
-        return obj.user.get_full_name() if self._can_see_identity() else None
+        return obj.user.get_full_name() if self._can_see_profile(obj) else None
 
     def get_first_name(self, obj):
-        return obj.user.first_name if self._can_see_identity() else None
+        return obj.user.first_name if self._can_see_profile(obj) else None
 
     def get_last_name(self, obj):
-        return obj.user.last_name if self._can_see_identity() else None
+        return obj.user.last_name if self._can_see_profile(obj) else None
 
     def get_specialties(self, obj):
         category_ids = obj.trades.filter(
@@ -90,25 +91,47 @@ class ProfessionalResultSerializer(serializers.ModelSerializer):
             context=self.context,
         ).data
 
+    def get_certifications(self, obj):
+        """Certificaciones que subió el profesional, visibles en su perfil público:
+        la general del perfil y la de cada oficio activo."""
+        request = self.context.get('request')
+        items = []
+        if obj.certifications:
+            items.append({
+                'trade_id': None,
+                'category': None,
+                'url': self._file_url(obj.certifications, request),
+                'verified': None,
+            })
+        for trade in obj.trades.filter(is_active=True, category__is_active=True).select_related('category'):
+            if trade.certification:
+                items.append({
+                    'trade_id': trade.id,
+                    'category': trade.category.name,
+                    'url': self._file_url(trade.certification, request),
+                    'verified': trade.certification_verified,
+                })
+        return items
+
     def get_profile_photo(self, obj):
-        if not self._can_see_identity() or not obj.user.profile_photo:
+        if not self._can_see_profile(obj) or not obj.user.profile_photo:
             return None
         return self._file_url(obj.user.profile_photo, self.context.get('request'))
 
     def get_coverage(self, obj):
-        return obj.coverage_communes if self._is_authenticated_client_or_admin() else []
+        return obj.coverage_communes if self._can_see_profile(obj) else []
 
     def get_commune(self, obj):
         return obj.user.commune if self._is_admin() else None
 
     def get_work_days(self, obj):
-        return obj.work_days if self._is_authenticated_client_or_admin() else []
+        return obj.work_days if self._can_see_profile(obj) else []
 
     def get_work_start(self, obj):
-        return obj.work_start if self._is_authenticated_client_or_admin() else None
+        return obj.work_start if self._can_see_profile(obj) else None
 
     def get_work_end(self, obj):
-        return obj.work_end if self._is_authenticated_client_or_admin() else None
+        return obj.work_end if self._can_see_profile(obj) else None
 
     def get_years_experience(self, obj):
         return max(
@@ -162,6 +185,15 @@ class ProfessionalResultSerializer(serializers.ModelSerializer):
 
     def _can_see_identity(self):
         return self._is_authenticated_client_or_admin()
+
+    def _is_owner(self, obj):
+        request = self.context.get('request')
+        return bool(request and request.user.is_authenticated and request.user.pk == obj.user_id)
+
+    def _can_see_profile(self, obj):
+        """Nombre, foto, cobertura y horario: los ven clientes y administradores con sesión
+        y el propio profesional (su vista pública); los visitantes y otros profesionales no."""
+        return self._is_authenticated_client_or_admin() or self._is_owner(obj)
 
     def get_rut(self, obj):
         return obj.rut if self._is_admin() else None

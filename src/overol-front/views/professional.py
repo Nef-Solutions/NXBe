@@ -12,13 +12,16 @@ from core.oficios import oficio_visible
 from core.constants import (
     COMUNAS,
     DIAS_SEMANA,
+    FEE_WARNING,
     HORAS,
+    MAX_TARIFA,
     MAX_TEXTO,
     MOTIVOS_RECHAZO,
     pantallas_visibles,
 )
 from core.session import load_user
 from ui.components import (
+    avatar_content,
     contact_box,
     empty_state,
     flash,
@@ -205,8 +208,13 @@ def _request_card(user, request, tickets):
         top = st.columns([3, 1.3])
 
         with top[0]:
+            if request["is_urgent"]:
+                st.markdown(":red[:material/emergency: **URGENTE**]")
+            avatar = avatar_content(request["client_name"], request.get("counterpart_photo"))
             st.markdown(
-                f"### {':material/emergency: URGENTE · ' if request['is_urgent'] else ''}Solicitud #{rid} · {request['client_name']}"
+                f'<div class="req-head"><span class="req-avatar">{avatar}</span>'
+                f'<h3>Solicitud #{rid} · {html_escape(request["client_name"])}</h3></div>',
+                unsafe_allow_html=True,
             )
 
         with top[1]:
@@ -372,10 +380,11 @@ def professional_coverage(user):
     end = h2.selectbox("Hasta", HORAS, index=HORAS.index(saved_end) if saved_end in HORAS else 12, key="cov_end")
 
     tarifa.markdown("#### Tarifa de visita")
+    tarifa.warning(FEE_WARNING, icon=":material/warning:")
     fee = tarifa.number_input(
         "Monto de la visita (CLP)",
         min_value=0,
-        max_value=500000,
+        max_value=MAX_TARIFA,
         step=1000,
         value=_fee_to_number(user.get("visit_fee")),
         help="Déjalo en 0 si prefieres informarlo directamente al cliente.",
@@ -405,6 +414,7 @@ def professional_coverage(user):
                 st.error(f"No se pudo guardar tu disponibilidad en el servidor. {error}")
                 return
 
+            st.cache_data.clear()  # el perfil público cacheado debe mostrar el horario nuevo
             flash("Cobertura, días, horario y tarifa actualizados. Ya se reflejan en tu perfil.")
             st.rerun()
 
@@ -696,12 +706,16 @@ def professional_profile(user):
     """Mi perfil: datos personales, vista pública con reputación y oficios."""
     _verification_banner(user)
 
-    tab_data, tab_public, tab_trades, tab_photos = st.tabs(
-        ["Datos personales", "Vista pública y reputación", "Oficios", "Fotos de trabajos"]
+    tab_data, tab_public, tab_fee, tab_trades, tab_photos = st.tabs(
+        ["Datos personales", "Vista pública y reputación", "Tarifa de visita", "Oficios y certificaciones",
+         "Fotos de trabajos"]
     )
 
     with tab_data:
         user_profile_page(user)
+
+    with tab_fee:
+        _visit_fee_editor(user)
 
     with tab_public:
         professional_reputation(user)
@@ -711,6 +725,49 @@ def professional_profile(user):
 
     with tab_photos:
         _work_photos_manager()
+
+
+def _visit_fee_editor(user):
+    """Tarifa de visita en CLP (PATCH /api/auth/me/ con visit_fee). Se paga fuera de Overol."""
+    current = _fee_to_number(user.get("visit_fee"))
+    st.warning(FEE_WARNING, icon=":material/warning:")
+    st.metric("Tarifa actual", f"${current:,} CLP".replace(",", ".") if current else "Por definir")
+
+    with st.form("visit_fee_form"):
+        fee = st.number_input(
+            "Nueva tarifa de visita (CLP)",
+            min_value=0,
+            max_value=MAX_TARIFA,
+            step=1000,
+            value=current,
+            help="Monto en pesos chilenos que cobras por ir a revisar el problema. "
+                 "Déjalo en 0 si prefieres informarlo directamente al cliente.",
+            key="fee_editor_value",
+        )
+        st.caption(f"Se mostrará en tu perfil público como «${int(fee):,} CLP».".replace(",", "."))
+        accepted = st.checkbox(
+            "Entiendo que esta tarifa se paga de forma particular y no dentro de Overol.",
+            key="fee_editor_ack",
+        )
+        saved = st.form_submit_button("Guardar tarifa", type="primary", use_container_width=True)
+
+    if not saved:
+        return
+    if not accepted:
+        st.error("Confirma que entiendes que la tarifa se paga de forma particular al profesional.")
+        return
+    if int(fee) == current:
+        st.info("La tarifa no cambió.")
+        return
+    try:
+        api_client.update_me(visit_fee=int(fee))
+        load_user()
+    except api_client.ApiError as error:
+        st.error(f"No se pudo guardar tu tarifa. {error}")
+        return
+    st.cache_data.clear()  # el perfil público cacheado debe mostrar la nueva tarifa
+    flash("Tarifa de visita actualizada. Ya se refleja en tu perfil público.")
+    st.rerun()
 
 
 def professional_reputation(user):
@@ -930,6 +987,9 @@ def _work_photos_manager():
                     f'<img src="{url}" alt="Trabajo realizado {n}" loading="lazy"></a>',
                     unsafe_allow_html=True,
                 )
+                with st.popover("Cambiar", icon=":material/edit:", use_container_width=True,
+                                key=f"work_photo_edit_pop_{photo['id']}"):
+                    _replace_work_photo_form(photo["id"], n)
                 with st.popover("Eliminar", icon=":material/delete:", use_container_width=True,
                                 key=f"work_photo_pop_{photo['id']}"):
                     st.markdown("¿Eliminar esta foto? Dejará de verse en tu perfil público.")
@@ -940,7 +1000,7 @@ def _work_photos_manager():
                     "Una buena foto de un trabajo terminado genera confianza en los clientes.")
 
     if len(photos) >= limit:
-        st.info(f"Llegaste al máximo de {limit} fotos. Elimina una para subir otra.")
+        st.info(f"Llegaste al máximo de {limit} fotos. Usa «Cambiar» para reemplazar una o elimínala para subir otra.")
         return
 
     upload = st.file_uploader(
@@ -967,6 +1027,37 @@ def _work_photos_manager():
         st.cache_data.clear()
         flash("Foto subida. Ya se ve en tu perfil público.")
         st.rerun()
+
+
+def _replace_work_photo_form(photo_id, number):
+    """Reemplaza la imagen de una foto de trabajo (PUT /professionals/me/work-photos/{id}/)."""
+    gen = st.session_state.get("_work_photo_gen", 0)
+    upload = st.file_uploader(
+        f"Nueva imagen para la foto {number} (JPG o PNG, hasta 5 MB)",
+        type=["jpg", "jpeg", "png"],
+        key=f"work_photo_replace_file_{photo_id}_{gen}",
+        max_upload_size=MAX_PUBLIC_MB,
+    )
+    if not st.button("Guardar cambio", type="primary", key=f"work_photo_replace_{photo_id}"):
+        return
+    if upload is None:
+        st.warning("Elige una imagen.")
+        return
+    problem = _upload_problem(upload, PHOTO_EXTS)
+    if problem:
+        st.error(problem)
+        return
+    try:
+        api_client.replace_work_photo(
+            photo_id, (upload.name, upload.getvalue(), upload.type or "application/octet-stream")
+        )
+    except api_client.ApiError as error:
+        st.error(f"No se pudo cambiar la foto. {error}")
+        return
+    st.session_state["_work_photo_gen"] = gen + 1
+    st.cache_data.clear()
+    flash(f"Foto {number} actualizada. Ya se ve en tu perfil público.")
+    st.rerun()
 
 
 def _delete_work_photo(photo_id):

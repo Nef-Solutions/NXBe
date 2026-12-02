@@ -70,9 +70,11 @@ if os.environ.get(BOOTSTRAP_ENV) != "1" and not running_inside_streamlit():
 import streamlit as st
 
 # set_page_config debe ser el primer comando de Streamlit
+from ui.brand import FAVICON  # noqa: E402 (sin comandos de Streamlit)
+
 st.set_page_config(
     page_title="Overol",
-    page_icon="🦺",
+    page_icon=str(FAVICON) if FAVICON.exists() else "🧰",
     layout="wide",
     initial_sidebar_state="auto",
 )
@@ -84,6 +86,7 @@ from core.session import (
     render_cookie_script,
     restore_session,
 )
+from ui.brand import overall_img
 from ui.components import flash, load_css, navbar, security_note, show_flash
 from views.admin import admin_dashboard
 from views import payments
@@ -220,10 +223,10 @@ st.divider()
 st.markdown(
     """
     <div class="overol-footer">
-        <div class="footer-brand">OVEROL</div>
+        <div class="footer-brand">{overall}<span>OVEROL</span></div>
         <div>Profesionales de oficios para el hogar · Contacto directo, sin comisión por trabajo</div>
         <div class="footer-small">Proyecto de Título · Equipo NXBe · Prototipo funcional para demostración</div>
     </div>
-    """,
+    """.format(overall=overall_img(22, tile=False, css="footer-icon")),
     unsafe_allow_html=True,
 )

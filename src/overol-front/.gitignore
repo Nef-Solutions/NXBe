@@ -19,6 +19,8 @@ __pycache__/
 *.py[cod]
 
 # Variables de entorno y secretos
+.streamlit/.session_key
+.streamlit/secrets.toml
 .env
 .env.*
 *.env

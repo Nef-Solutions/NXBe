@@ -58,6 +58,8 @@ def from_api(data):
         # Urgente: el profesional tiene 3 horas para aceptar o recibe un strike
         "is_urgent": bool(data.get("is_urgent")),
         "client_name": data.get("client_name") or "",
+        # Foto personal de la otra parte (el profesional ve la del cliente y viceversa), o ""
+        "counterpart_photo": api_client.media_url(data.get("counterpart_photo")),
         "professional_name": data.get("professional_name") or "",
         # Una solicitud con un oficio ya retirado de la plataforma se sigue mostrando, marcada
         "trade": (data.get("category_name") or "") + ("" if oficio_visible(data.get("category_name")) else " (oficio retirado)"),

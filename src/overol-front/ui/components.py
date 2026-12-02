@@ -8,6 +8,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from core.constants import APP_DIR
+from ui.brand import logo_html
 from core import catalog_api
 
 # Clase CSS del badge según el estado (ver style.css)
@@ -200,6 +201,19 @@ def initials(name):
     return "".join(letters).upper() or "?"
 
 
+def avatar_content(name, photo_url="", anonymous=False):
+    """Contenido HTML seguro del círculo de avatar: la foto personal si existe; si no, las
+    iniciales (o el ícono anónimo)."""
+    if anonymous:
+        return AVATAR_ANONIMO
+    if photo_url:
+        return (
+            f'<img class="avatar-photo" src="{escape(photo_url, quote=True)}" '
+            f'alt="Foto de {escape(name or "perfil", quote=True)}" loading="lazy">'
+        )
+    return escape(initials(name))
+
+
 def format_professional_card(professional, anonymous=False):
     """
     Tarjeta resumen del profesional (lista de resultados), con mini portada.
@@ -225,7 +239,12 @@ def format_professional_card(professional, anonymous=False):
     coverage = [
         x.strip() for x in professional["coverage"].split(",") if x.strip()
     ]
-    coverage_text = escape(", ".join(coverage)) if coverage else "Sin cobertura definida"
+    if coverage:
+        coverage_text = escape(", ".join(coverage))
+    elif anonymous:
+        coverage_text = "Visible al iniciar sesión"  # el backend no la entrega a visitantes
+    else:
+        coverage_text = "Sin cobertura definida"
 
     if total:
         rating_html = (
@@ -324,6 +343,12 @@ ROLE_CHIPS = {
 }
 
 
+def sidebar_brand():
+    """Logo de Overol (con el lema) en la parte superior del menú lateral oscuro."""
+    st.markdown(f'<div class="side-brand">{logo_html("dark", "md", tagline=True)}</div>',
+                unsafe_allow_html=True)
+
+
 def navbar(user=None):
     """Barra superior: marca, lema y distintivo del tipo de usuario conectado."""
     label, css = ROLE_CHIPS.get(user["role"] if user else None, ROLE_CHIPS[None])
@@ -333,7 +358,7 @@ def navbar(user=None):
         _html(
             f"""
             <div class="navbar">
-                <span class="logo">🦺 OVEROL</span>
+                <span class="logo">{logo_html("light", "sm")}</span>
                 <span class="tagline">Marketplace de profesionales para el hogar</span>
                 <span class="nav-spacer"></span>
                 <span class="role-chip role-{css}">{label}{name}</span>
@@ -423,7 +448,7 @@ def nav_bar(nav_key, options, extra=None, badges=None):
     if slot is None:
         # Visitante (sin sidebar()): su propio menú lateral
         with st.sidebar:
-            st.markdown("## 🦺 Overol")
+            sidebar_brand()
             st.caption("Explora profesionales sin iniciar sesión.")
             slot = st.container(key="side_sections")
 

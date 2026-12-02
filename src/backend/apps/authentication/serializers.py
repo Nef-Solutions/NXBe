@@ -315,6 +315,31 @@ class ProfileSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(error)
         return value
 
+    def validate_visit_fee(self, value):
+        if value is None:
+            return value
+        if value < 0:
+            raise serializers.ValidationError('La tarifa de visita no puede ser negativa.')
+        if value > ProfessionalProfile.MAX_VISIT_FEE:
+            raise serializers.ValidationError(
+                f'La tarifa de visita no puede superar ${ProfessionalProfile.MAX_VISIT_FEE:,} CLP.'.replace(',', '.')
+            )
+        return value
+
+
+class ProfilePhotoSerializer(serializers.Serializer):
+    """Foto personal del usuario (cliente o profesional): JPG o PNG de hasta 5 MB."""
+
+    photo = serializers.FileField()
+
+    def validate_photo(self, value):
+        error = uploaded_file_error(value, {'jpg': 'JPEG', 'jpeg': 'JPEG', 'png': 'PNG'})
+        if error:
+            raise serializers.ValidationError(
+                'La foto debe ser JPG o PNG y no superar 5 MB. ' + error
+            )
+        return value
+
     def validate_certifications(self, value):
         if value:
             error = uploaded_file_error(

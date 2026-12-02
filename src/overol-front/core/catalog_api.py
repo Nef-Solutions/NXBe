@@ -24,9 +24,31 @@ MAX_PAGINAS = 10
 
 
 @st.cache_data(ttl=30, show_spinner=False)
+def _cached_get(path, viewer):
+    """GET al catálogo guardado en caché 30 s. `viewer` separa la caché por quién mira: el
+    backend entrega nombre, foto, cobertura y horario solo a clientes, administradores y al
+    propio profesional, así que la respuesta de un usuario no puede servirse a otro."""
+    return api_client.request("GET", path, auth=viewer != "public")
+
+
+def _viewer():
+    """«user:<id>» con sesión iniciada; «public» para un visitante."""
+    user = st.session_state.get("me")
+    if st.session_state.get("authenticated") and user and user.get("id"):
+        return f"user:{user['id']}"
+    return "public"
+
+
 def _get(path):
-    # Endpoints públicos del catálogo; los errores no quedan en caché
-    return api_client.request("GET", path, auth=False)
+    # Los errores no quedan en caché. Con sesión se envía el token (si no, el backend trata
+    # al usuario como visitante y oculta nombre, cobertura y horario)
+    viewer = _viewer()
+    try:
+        return _cached_get(path, viewer)
+    except api_client.ApiError as error:
+        if viewer == "public" or error.status != 401:
+            raise
+        return _cached_get(path, "public")  # sesión vencida: se muestra la vista pública
 
 
 # ------------------------------------------------------------
@@ -57,9 +79,13 @@ def from_api(data, anonymous=False):
             if str(d).strip().lower() in DIAS_CORTOS]
     start = (data.get("work_start") or "")[:5]
     end = (data.get("work_end") or "")[:5]
-    name = "" if anonymous else (
-        data.get("name") or f"{data.get('first_name', '')} {data.get('last_name', '')}"
-    ).strip()
+    if anonymous:
+        name = ""
+    else:
+        # El backend envía null en el nombre cuando quien mira no puede verlo
+        name = (data.get("name") or " ".join(
+            part for part in (data.get("first_name"), data.get("last_name")) if part
+        )).strip() or f"Profesional #{data['id']}"
 
     keywords = _keywords_by_category()
     trades = [
@@ -113,6 +139,18 @@ def from_api(data, anonymous=False):
             {"id": p.get("id"), "url": api_client.media_url(p.get("image"))}
             for p in data.get("work_photos") or []
             if p.get("image")
+        ],
+        # Foto personal (solo llega a clientes y administradores), URL completa o ""
+        "profile_photo": api_client.media_url(data.get("profile_photo")),
+        # Certificaciones subidas: la general del perfil y la de cada oficio activo
+        "certifications": [
+            {
+                "trade": c.get("category") or "",
+                "url": api_client.media_url(c.get("url")),
+                "verified": c.get("verified"),
+            }
+            for c in data.get("certifications") or []
+            if c.get("url") and (not c.get("category") or oficio_visible(c.get("category")))
         ],
         "rating_avg": round(float(data.get("rating_avg") or 0), 2),
         # Atiende el apartado urgente (y no está suspendido por strikes)

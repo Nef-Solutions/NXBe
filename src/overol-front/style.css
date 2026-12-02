@@ -213,6 +213,35 @@ hr { border-color: var(--n-100) !important; }
     font-weight: 800;
     letter-spacing: .04em;
 }
+/* Logo de Overol (ui/brand.py): ícono del overol + «OVEROL» (+ barra naranja y lema) */
+.brand { display: inline-flex; align-items: center; gap: 12px; line-height: 1; vertical-align: middle; }
+.brand img.brand-icon {
+    display: block; flex: none; max-width: none !important; object-fit: contain !important;
+    border-radius: 22%; box-shadow: 0 0 0 1px var(--n-200);
+}
+.brand-text { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.brand-name { font-family: var(--font-head); font-weight: 800; letter-spacing: .06em; }
+.brand-bar { width: 34px; height: 4px; border-radius: 2px; background: #DD7A0D; }
+.brand-tagline { font-size: 11px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; }
+.brand-light .brand-name { color: var(--navy-900); }
+.brand-light .brand-tagline { color: var(--n-600); }
+.brand-dark .brand-name { color: #FFFFFF; }
+.brand-dark .brand-tagline { color: #CBD5E1; }
+.brand-dark img.brand-icon { box-shadow: none; }
+.brand-sm .brand-name { font-size: 22px; }
+.brand-md .brand-name { font-size: 26px; }
+.brand-lg { gap: 18px; }
+.brand-lg .brand-name { font-size: 44px; }
+.brand-lg .brand-bar { width: 52px; height: 5px; }
+.brand-lg .brand-tagline { font-size: 13px; }
+.side-brand { margin: 4px 0 14px; }
+.login-head .logo { display: flex; justify-content: center; margin-bottom: var(--s-2); }
+.footer-brand { display: inline-flex; align-items: center; gap: 8px; }
+.footer-brand img.footer-icon { display: block; max-width: none !important; object-fit: contain !important; }
+@media (max-width: 640px) {
+    .brand-lg .brand-name { font-size: 32px; }
+    .brand-lg img.brand-icon { width: 56px; height: 56px; }
+}
 .nav-spacer { flex: 1; }
 .navbar .tagline {
     color: var(--n-600);
@@ -460,11 +489,57 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
 /* Contenedores con borde (st.container(border=True)): tarjetas blancas */
 [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"]):not([class*="st-key-"]) { border-color: var(--n-200); }
 
-/* Pestañas */
-[data-testid="stTabs"] [role="tablist"] { border-bottom: 1px solid var(--n-200); gap: var(--s-1); }
-[data-testid="stTab"] { font-weight: 600; min-height: var(--tap); color: var(--n-600); }
-[data-testid="stTab"][aria-selected="true"] { font-weight: 700; color: var(--n-900); }
-[data-testid="stTab"]:hover { color: var(--amber-700); }
+/* Pestañas: barra tipo «botones» para que se noten (cada pestaña es un botón con borde y
+   la activa va en marino con texto blanco y un acento ámbar) */
+[data-testid="stTabs"] [role="tablist"] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 6px;
+    background: var(--n-50);
+    border: 1px solid var(--n-200);
+    border-radius: var(--r-lg);
+    margin-bottom: var(--s-2);
+    overflow: visible;
+}
+/* Subrayado y línea base de Streamlit: se reemplazan por el estilo de botón */
+[data-testid="stTabs"] [data-baseweb="tab-highlight"],
+[data-testid="stTabs"] [data-baseweb="tab-border"],
+[data-testid="stTabs"] .react-aria-SelectionIndicator { display: none !important; }
+[data-testid="stTabs"] [role="tablist"]::after,
+[data-testid="stTabs"] [role="tablist"]::before { display: none !important; }
+[data-testid="stTab"] {
+    min-height: var(--tap);
+    padding: 8px 16px !important;
+    margin: 0 !important;
+    background: var(--n-0) !important;
+    border: 1px solid var(--n-200) !important;
+    border-radius: var(--r-md) !important;
+    box-shadow: var(--sh-1);
+    color: var(--n-700);
+    font-weight: 600;
+    transition: background var(--t-base), border-color var(--t-base), color var(--t-base);
+}
+[data-testid="stTab"] p { font-size: var(--fs-base) !important; font-weight: inherit; color: inherit; margin: 0; }
+[data-testid="stTab"]:hover {
+    border-color: var(--amber-500) !important;
+    background: var(--amber-50) !important;
+    color: var(--navy-900);
+}
+[data-testid="stTab"][aria-selected="true"] {
+    background: var(--navy-900) !important;
+    border-color: var(--navy-900) !important;
+    box-shadow: inset 0 -4px 0 var(--amber-500), var(--sh-1);
+    color: var(--n-0) !important;
+    font-weight: 700;
+}
+[data-testid="stTab"][aria-selected="true"] p { color: var(--n-0) !important; }
+[data-testid="stTab"]:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+@media (max-width: 640px) {
+    /* En el celular cada pestaña ocupa media fila para que el texto no se corte */
+    [data-testid="stTab"] { flex: 1 1 calc(50% - 8px); justify-content: center; padding: 8px 10px !important; }
+    [data-testid="stTab"] p { font-size: var(--fs-sm) !important; text-align: center; }
+}
 
 /* ============================================================
    7. TARJETAS Y SUPERFICIES
@@ -1114,6 +1189,33 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
     font-size: 38px; font-weight: 800;
     box-shadow: var(--sh-2);
 }
+.profile-avatar { overflow: hidden; }
+/* Streamlit pone object-fit: scale-down a las imágenes del markdown: se fuerza «cover» para
+   que la foto llene el círculo (si no, una foto vertical deja franjas a los lados) */
+img.avatar-photo {
+    width: 100% !important; height: 100% !important; max-width: none !important;
+    object-fit: cover !important; object-position: center; display: block; border-radius: 50%;
+}
+.photo-preview {
+    width: 120px; height: 120px; border-radius: 50%; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, var(--amber-500), var(--amber-600));
+    color: var(--navy-900); font-family: var(--font-head); font-size: 40px; font-weight: 800;
+    box-shadow: var(--sh-2);
+}
+.req-avatar {
+    width: 44px; height: 44px; border-radius: 50%; overflow: hidden; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, var(--amber-500), var(--amber-600));
+    color: var(--navy-900); font-weight: 800; font-size: 16px;
+}
+.req-head { display: flex; align-items: center; gap: 12px; }
+.req-head h3 { margin: 0; padding: 0; }
+.fee-note {
+    margin-top: 8px; padding: 8px 12px; border-radius: var(--r-md);
+    background: #fff7e6; border-left: 4px solid var(--amber-500); color: var(--n-700);
+    font-size: var(--fs-sm);
+}
 .profile-body h1 { margin: 0 0 2px 0; padding: 0; font-size: var(--fs-2xl); font-weight: 800; color: var(--n-900); line-height: 1.2; }
 .profile-headline { font-size: var(--fs-lg); color: var(--n-700); font-weight: 600; margin-bottom: 4px; }
 .profile-meta { color: var(--n-500); font-size: var(--fs-sm); margin-bottom: 4px; }
@@ -1174,7 +1276,7 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
     border: var(--b-card); border-radius: var(--r-md);
     background: var(--n-50);
 }
-.work-photo img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform var(--t-base); }
+.work-photo img { width: 100% !important; height: 100% !important; max-width: none !important; object-fit: cover !important; display: block; transition: transform var(--t-base); }
 .work-photo:hover img { transform: scale(1.03); }
 .photo-count { font-weight: 700; color: var(--n-700); font-size: var(--fs-sm); }
 

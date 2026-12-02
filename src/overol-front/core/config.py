@@ -6,6 +6,7 @@
 | OVEROL_API_TIMEOUT     | Segundos de espera por petición al backend                         | 10                             |
 | OVEROL_MODO_DEMO       | "1" muestra en el login las cuentas de demostración y su clave     | "0" (producción: no se muestran)|
 | OVEROL_COOKIE_SECURE   | "1" fuerza el atributo Secure en la cookie de sesión (tras https)  | "0" (Secure solo si la página carga por https) |
+| OVEROL_SESSION_SECRET  | Clave para cifrar la sesión guardada en la cookie (texto aleatorio largo) | Clave local en .streamlit/.session_key |
 
 El valor por defecto de OVEROL_API_URL solo sirve en el PC de desarrollo: en un servidor público
 hay que definirlo con la URL https del backend. Las opciones de Streamlit (headless, XSRF,
@@ -63,6 +64,13 @@ ADMIN_URL = BACKEND_URL + "admin/"
 def modo_demo():
     """Cuentas de demostración visibles en el login. Se lee en cada ejecución (no al importar)."""
     return _flag("OVEROL_MODO_DEMO")
+
+
+def session_secret():
+    """Clave para cifrar el token guardado en la cookie de sesión. En un servidor público debe
+    definirse (por ejemplo, como secret de Streamlit Cloud) para que la sesión sobreviva a que
+    la app se duerma o se vuelva a publicar."""
+    return _get("OVEROL_SESSION_SECRET", "").strip()
 
 
 def cookie_secure():

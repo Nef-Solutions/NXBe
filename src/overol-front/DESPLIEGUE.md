@@ -16,9 +16,10 @@ Todas se leen en `core/config.py`.
 | `OVEROL_API_TIMEOUT` | Segundos de espera por cada petición al backend | `10` | `10` |
 | `OVEROL_MODO_DEMO` | `1` muestra en el login el desplegable «Cuentas de demostración» con las cuentas y su clave. **En un servidor público debe quedar en `0`** | `0` | `0` |
 | `OVEROL_COOKIE_SECURE` | `1` fuerza el atributo `Secure` en la cookie de sesión. Úsalo cuando la app esté tras https | `1` | `0` (igual se agrega `Secure` si la página carga por https) |
+| `OVEROL_SESSION_SECRET` | Clave para cifrar la sesión guardada en la cookie. Con ella la sesión sobrevive a recargar la página y a que el servidor se duerma o se vuelva a publicar. Texto aleatorio largo; si cambia, todos deben volver a ingresar | Un texto aleatorio de 40 o más caracteres | Clave local en `.streamlit/.session_key` (solo desarrollo) |
 | `OVEROL_STREAMLIT_STARTED` | Evita que `app.py` lance una segunda instancia de Streamlit. La imagen ya la define, y `app.py` también detecta solo si ya corre dentro de Streamlit (`streamlit run`, Streamlit Cloud) | `1` | — |
 
-**Publicación actual:** el front está en <https://overol-nxbe.streamlit.app> (Streamlit Community Cloud, Python 3.11), con estas variables como *secrets*: `OVEROL_API_URL=https://overol-backend.onrender.com/api/`, `OVEROL_API_TIMEOUT=60` (el backend gratuito de Render tarda hasta un minuto en despertar), `OVEROL_COOKIE_SECURE=1`, `OVEROL_MODO_DEMO=0` y `OVEROL_STREAMLIT_STARTED=1`. Paso a paso en [`HOSTING.md`](../backend/documentacion/HOSTING.md).
+**Publicación actual:** el front está en <https://overol-nxbe.streamlit.app> (Streamlit Community Cloud, Python 3.11), con estas variables como *secrets*: `OVEROL_API_URL=https://overol-backend.onrender.com/api/`, `OVEROL_API_TIMEOUT=60` (el backend gratuito de Render tarda hasta un minuto en despertar), `OVEROL_COOKIE_SECURE=1`, `OVEROL_SESSION_SECRET` (texto aleatorio largo), `OVEROL_MODO_DEMO=0` y `OVEROL_STREAMLIT_STARTED=1`. Paso a paso en [`HOSTING.md`](../backend/documentacion/HOSTING.md).
 
 Opciones de Streamlit (ya vienen en `.streamlit/config.toml` para producción; se pueden cambiar con variables `STREAMLIT_*`):
 
@@ -42,6 +43,7 @@ docker build -t overol-front .
 docker run -d --name overol-front -p 8501:8501 \
   -e OVEROL_API_URL=https://api.overol.cl/api/ \
   -e OVEROL_COOKIE_SECURE=1 \
+  -e OVEROL_SESSION_SECRET=<texto-aleatorio-largo> \
   -e OVEROL_MODO_DEMO=0 \
   --restart unless-stopped \
   overol-front

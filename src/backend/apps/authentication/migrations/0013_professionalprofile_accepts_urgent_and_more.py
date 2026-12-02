@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('authentication', '0011_alter_user_managers_user_contact_preference_and_more'),
+        ('authentication', '0012_professionalprofile_visit_fee_validators'),
     ]
 
     operations = [
