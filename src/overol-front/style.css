@@ -188,6 +188,36 @@ hr { border-color: var(--n-100) !important; }
 .st-key-side_sections button[kind="primary"]:hover,
 .st-key-side_sections [data-testid="stBaseButton-primary"]:hover { background: #FBBF24 !important; }
 .st-key-scroll_top { display: none; }
+
+/* «Volver» del perfil del profesional: botón marino con borde ámbar, como la marca. El de arriba
+   queda fijo al bajar por el perfil para no tener que volver a subir. */
+.st-key-back_from_profile {
+    position: sticky; top: 3.75rem; z-index: 50;
+    width: fit-content;
+}
+.st-key-back_from_profile button,
+.st-key-back_from_profile_bottom button {
+    background: var(--navy-900) !important;
+    border: 1px solid var(--navy-900) !important;
+    border-left: 4px solid var(--amber-500) !important;
+    border-radius: var(--r-pill) !important;
+    padding: 6px 18px 6px 14px !important;
+    box-shadow: var(--sh-2) !important;
+    transition: transform .12s ease, background .12s ease;
+}
+.st-key-back_from_profile button p,
+.st-key-back_from_profile_bottom button p {
+    color: var(--n-0) !important; font-family: var(--font-head); font-weight: 700; font-size: var(--fs-sm);
+}
+.st-key-back_from_profile [data-testid="stIconMaterial"],
+.st-key-back_from_profile_bottom [data-testid="stIconMaterial"] { color: var(--amber-500) !important; }
+.st-key-back_from_profile button:hover,
+.st-key-back_from_profile_bottom button:hover {
+    background: var(--navy-800) !important; transform: translateX(-2px);
+}
+.st-key-back_from_profile button:focus-visible,
+.st-key-back_from_profile_bottom button:focus-visible { outline: 3px solid var(--amber-600) !important; outline-offset: 2px; }
+.st-key-back_from_profile_bottom { margin-top: var(--s-3, 24px); }
 .st-key-logout_button button {
     background: transparent !important;
     border: 1px solid rgba(255,255,255,.28) !important;
@@ -1189,7 +1219,9 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * { co
     font-size: 38px; font-weight: 800;
     box-shadow: var(--sh-2);
 }
-.profile-avatar { overflow: hidden; }
+.profile-avatar, .mini-avatar { overflow: hidden; }
+/* Pixel art: que no se vea borroso al achicar o agrandar */
+img.avatar-photo[src*="/profiles/avatar-"] { image-rendering: pixelated; }
 /* Streamlit pone object-fit: scale-down a las imágenes del markdown: se fuerza «cover» para
    que la foto llene el círculo (si no, una foto vertical deja franjas a los lados) */
 img.avatar-photo {

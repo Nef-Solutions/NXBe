@@ -104,8 +104,18 @@ saved = backend.professional(PRO3)["trades"][1]["specialties"]
 backend.professional(PRO3)["trades"][1]["specialties"] = []
 at, pid = profile(PRO3)
 at.selectbox(key=f"request_trade_{pid}").select("Pintor").run()
-check("aún no registra especialidades de Pintor" in texts(at) and f"send_request_{pid}" not in keys(at),
-      "oficio sin especialidades: no se puede solicitar")
+check("Solicitas el oficio **Pintor**" in texts(at) and f"send_request_{pid}" in keys(at)
+      and not any((s.key or "").startswith("request_specialty_Pintor") for s in at.selectbox),
+      "oficio sin especialidades: no pide especialidad y se puede solicitar el oficio")
+backend.calls.clear()
+at.text_area(key=f"request_description_{pid}").input("Pintar el living")
+at.button(key=f"send_request_{pid}").click().run()
+body = (calls("POST", "/requests/") or [(None, None, {})])[-1][2]
+trade_id = backend.professional(PRO3)["trades"][1]["id"]
+check(not at.exception and body.get("trade") == trade_id and "specialty" not in body
+      and backend.visits[last_visit()]["status"] == "PENDING",
+      "POST /requests/ solo con el oficio (sin especialidad) crea la solicitud")
+backend.visits.pop(last_visit())
 backend.professional(PRO3)["trades"][1]["specialties"] = saved
 
 # ---------- Mis solicitudes (cliente) ----------

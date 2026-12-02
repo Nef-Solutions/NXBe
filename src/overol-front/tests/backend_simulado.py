@@ -573,7 +573,10 @@ class BackendSimulado:
     def _visit_data(self, visit, viewer):
         client = self.users[visit["client"]]
         pro_user = self._pro_user(visit["professional"])
-        name, cid = self.specialties[visit["specialty"]]
+        if visit["specialty"] is not None:
+            name, cid = self.specialties[visit["specialty"]]
+        else:  # solicitud solo por oficio (el oficio no tiene especialidades)
+            name, cid = None, visit["category_id"]
         allowed = viewer["id"] in (client["id"], pro_user["id"]) and visit["status"] in (
             "ACCEPTED", "PROFESSIONAL_FINISHED", "COMPLETED")
         other = pro_user if viewer["id"] == client["id"] else client
@@ -610,7 +613,7 @@ class BackendSimulado:
     def _create_visit(self, user, body):
         # Campos (ModelSerializer): obligatorios y claves primarias válidas
         errors = {}
-        for field in ("professional", "specialty", "problem_description", "visit_address"):
+        for field in ("professional", "problem_description", "visit_address"):
             if field not in body or body[field] is None:
                 errors[field] = ["Este campo es requerido."]
             elif isinstance(body[field], str) and not body[field].strip():
@@ -618,7 +621,9 @@ class BackendSimulado:
         pro_user = self._pro_user(body.get("professional"))
         if "professional" not in errors and not pro_user:
             errors["professional"] = [f'Clave primaria "{body["professional"]}" inválida - objeto no existe.']
-        if "specialty" not in errors and body.get("specialty") not in self.specialties:
+        if body.get("specialty") is None and body.get("trade") is None:
+            errors["trade"] = ["Debes indicar el oficio o una especialidad."]
+        elif body.get("specialty") is not None and body.get("specialty") not in self.specialties:
             errors["specialty"] = [f'Clave primaria "{body["specialty"]}" inválida - objeto no existe.']
         if errors:
             return Respuesta(400, errors)
@@ -626,7 +631,13 @@ class BackendSimulado:
         # VisitRequestSerializer.validate, en el mismo orden
         self._expire()
         pro = pro_user["professional"]
-        name, cid = self.specialties[body["specialty"]]
+        trade = next((t for t in pro["trades"] if t["id"] == body.get("trade")), None)
+        if body.get("specialty") is not None:
+            name, cid = self.specialties[body["specialty"]]
+        elif trade:
+            name, cid = None, trade["category_id"]
+        else:
+            return Respuesta(400, {"trade": ["El oficio no está activo para el profesional seleccionado."]})
 
         def fail(message, field=None):
             return Respuesta(400, {field: [message]} if field else {"non_field_errors": [message]})
@@ -640,7 +651,7 @@ class BackendSimulado:
             return fail("El profesional no está verificado.")
         if urgent and not (pro["accepts_urgent"] and not self.urgent_suspended(pro)):
             return fail("El profesional no está disponible en el apartado urgente.")
-        if not any(t["category_id"] == cid and name in t["specialties"] for t in pro["trades"]):
+        if name is not None and not any(t["category_id"] == cid and name in t["specialties"] for t in pro["trades"]):
             return fail("La especialidad no pertenece al profesional seleccionado.")
         visit_date = date.fromisoformat(body["visit_date"]) if body.get("visit_date") else None
         if visit_date and visit_date < date.today():
@@ -665,7 +676,7 @@ class BackendSimulado:
         vid = next(self.visit_ids)
         now = datetime.now(timezone.utc)
         self.visits[vid] = {
-            "id": vid, "client": user["id"], "professional": pro["id"], "specialty": body["specialty"],
+            "id": vid, "client": user["id"], "professional": pro["id"], "specialty": body.get("specialty"), "category_id": cid,
             "problem_description": body["problem_description"], "visit_date": body["visit_date"],
             "visit_time": body["visit_time"], "commune": body.get("commune", ""),
             "visit_address": body["visit_address"], "status": "PENDING", "rejection_reason": "",
@@ -675,7 +686,7 @@ class BackendSimulado:
         }
         # Como visits/views.notify_new_visit: el profesional recibe el aviso
         pro_user = self._pro_user(pro["id"])
-        service = self.specialties.get(body["specialty"], ("un servicio",))[0]
+        service = name or CATEGORIES[cid][0]
         self.notifications_add(
             pro_user["id"], "Nueva solicitud de visita",
             f"{user['first_name']} {user['last_name']} te pidió una visita por {service}.", vid,

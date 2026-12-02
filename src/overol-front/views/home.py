@@ -31,9 +31,11 @@ CONFIANZA = [
 
 def _open_from_home(nav_key, prev_key, target, professional_id):
     # Callback: cambia de sección y abre el perfil sin que el menú lo descarte.
+    # «Volver» regresa a la sección desde donde se abrió (Inicio).
+    origin = st.session_state.get(nav_key)
     st.session_state[nav_key] = target
     st.session_state[prev_key] = target
-    open_professional(professional_id)
+    open_professional(professional_id, origin=(nav_key, origin) if origin and origin != target else None)
 
 
 def _hero_search(nav_key, prev_key, target):

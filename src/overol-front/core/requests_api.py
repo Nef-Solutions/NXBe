@@ -87,16 +87,21 @@ def list_requests():
 
 
 def create_request(professional_id, specialty_id, description, visit_date, visit_time, commune, address,
-                   urgent=False):
-    """Crea la solicitud. Si es urgente, la fecha y la hora son opcionales (se atiende hoy)."""
+                   urgent=False, trade_id=None):
+    """Crea la solicitud. Si es urgente, la fecha y la hora son opcionales (se atiende hoy).
+    La especialidad es opcional: si el oficio no tiene especialidades se envía solo el oficio
+    (`trade_id`), que el backend acepta."""
     payload = {
         "professional": professional_id,
-        "specialty": specialty_id,
         "problem_description": description.strip(),
         "commune": commune,
         "visit_address": address.strip(),
         "is_urgent": bool(urgent),
     }
+    if specialty_id:
+        payload["specialty"] = specialty_id
+    if trade_id:
+        payload["trade"] = trade_id
     if visit_date:
         payload["visit_date"] = visit_date.isoformat()
     if visit_time:

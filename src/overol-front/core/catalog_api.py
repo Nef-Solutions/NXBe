@@ -91,11 +91,12 @@ def from_api(data, anonymous=False):
     trades = [
         {
             "trade": t.get("category") or "",
+            "trade_id": t.get("id"),
             "category_id": t.get("category_id"),
             # Palabras clave del oficio en el backend, para la búsqueda del front
             "keywords": keywords.get(t.get("category_id"), []),
             "specialties": ",".join(s.get("name", "") for s in t.get("specialties") or []),
-            # Para solicitar una visita: el backend exige una especialidad del profesional
+            # Para solicitar una visita: especialidad opcional (si el oficio no tiene, va solo el oficio)
             "specialty_list": [{"id": s["id"], "name": s.get("name", "")} for s in t.get("specialties") or []],
             "years_experience": t.get("years_experience"),
             # URL completa del archivo de certificación del oficio (PDF o imagen), o ""

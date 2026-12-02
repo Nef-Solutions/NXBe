@@ -275,7 +275,7 @@ def format_professional_card(professional, anonymous=False):
         avatar = AVATAR_ANONIMO  # SVG fijo (HTML seguro)
     else:
         title = professional["name"]
-        avatar = escape(initials(professional["name"]))
+        avatar = avatar_content(professional["name"], professional.get("profile_photo"))
 
     st.markdown(
         _html(

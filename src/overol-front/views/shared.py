@@ -380,14 +380,38 @@ def user_profile_page(user):
         _change_password_form()
 
 
-def open_professional(professional_id):
-    """Abre el perfil de un profesional como página propia (queda en la URL: ?profesional=ID)."""
+PROFILE_ORIGIN_KEY = "_profile_origin"
+
+
+def open_professional(professional_id, origin=None):
+    """Abre el perfil de un profesional como página propia (queda en la URL: ?profesional=ID).
+    `origin` = (clave del menú, sección) a la que lleva «Volver» (por ejemplo, desde Inicio);
+    sin origen, «Volver» regresa a la lista de profesionales."""
     st.session_state["selected_professional"] = professional_id
     st.query_params["profesional"] = str(professional_id)
+    if origin:
+        st.session_state[PROFILE_ORIGIN_KEY] = origin
+    else:
+        st.session_state.pop(PROFILE_ORIGIN_KEY, None)
+
+
+def back_from_professional():
+    """Callback de «Volver» en el perfil: cierra el perfil y regresa a la sección de origen."""
+    origin = st.session_state.get(PROFILE_ORIGIN_KEY)
+    close_professional()
+    if origin:
+        nav_key, section_name = origin
+        st.session_state[nav_key] = section_name
+
+
+def back_label():
+    origin = st.session_state.get(PROFILE_ORIGIN_KEY)
+    return f"Volver a {origin[1]}" if origin else "Volver a la lista de profesionales"
 
 
 def close_professional():
     st.session_state.pop("selected_professional", None)
+    st.session_state.pop(PROFILE_ORIGIN_KEY, None)
     try:
         del st.query_params["profesional"]
     except KeyError:
@@ -580,14 +604,18 @@ def _request_form(viewer, professional):
 
     trades = catalog_api.trades(professional)
     trade = st.selectbox("Oficio requerido", [t["trade"] for t in trades], key=f"request_trade_{pid}")
-    specialties = next((t["specialty_list"] for t in trades if t["trade"] == trade), [])
+    chosen = next((t for t in trades if t["trade"] == trade), {})
+    specialties = chosen.get("specialty_list") or []
 
-    if not specialties:
-        st.warning(f"Este profesional aún no registra especialidades de {trade}, así que no se puede solicitar ese oficio.")
-        return
-
-    names = [s["name"] for s in specialties]
-    specialty = st.selectbox("Especialidad", names, key=f"request_specialty_{trade}_{pid}")
+    # Muchos oficios del catálogo aún no tienen especialidades: entonces se solicita el oficio
+    # completo y el detalle va en la descripción (el backend acepta la solicitud sin especialidad).
+    specialty_id = None
+    if specialties:
+        names = [s["name"] for s in specialties]
+        specialty = st.selectbox("Especialidad", names, key=f"request_specialty_{trade}_{pid}")
+        specialty_id = specialties[names.index(specialty)]["id"]
+    else:
+        st.caption(f"Solicitas el oficio **{trade}**. Cuenta el detalle del trabajo en la descripción.")
 
     coverage = [c for c in professional["coverage"].split(",") if c]
     commune = st.selectbox("Comuna del servicio", coverage or COMUNAS, key=f"request_commune_{pid}")
@@ -641,13 +669,14 @@ def _request_form(viewer, professional):
     try:
         requests_api.create_request(
             pid,
-            specialties[names.index(specialty)]["id"],
+            specialty_id,
             description,
             visit_date,
             visit_time,
             commune,
             viewer["address"],
             urgent=urgent,
+            trade_id=chosen.get("trade_id"),
         )
     except api_client.ApiError as error:
         st.error(f"No se pudo enviar la solicitud. {error}")

@@ -75,6 +75,19 @@ at.button(key=f"client_view_prof_{PID}").click().run()
 at.button(key="back_from_profile").click().run()
 check(not at.exception and keys(at, "client_view_prof_"), "[cliente] «Volver» regresa a la lista")
 
+# «Volver» también al final del perfil, y regresa a Inicio si el perfil se abrió desde ahí
+at = new_app(front, CLIENTE)
+feat = keys(at, "home_feat_client_navigation_")
+check(feat, "[cliente] la portada ofrece profesionales destacados")
+at.button(key=feat[0]).click().run()
+back = next((b for b in at.button if b.key == "back_from_profile"), None)
+check(not at.exception and back is not None and back.label == "Volver a Inicio"
+      and any(b.key == "back_from_profile_bottom" for b in at.button),
+      "[cliente] perfil abierto desde Inicio: «Volver a Inicio» arriba y al final")
+at.button(key="back_from_profile_bottom").click().run()
+check(not at.exception and at.session_state["client_navigation"] == "Inicio"
+      and "selected_professional" not in at.session_state, "[cliente] «Volver» regresa a Inicio")
+
 # ---------- Profesional: estado de verificación desde /auth/me/ ----------
 at = new_app(front, PRO, professional_navigation="Mi perfil")
 check("Tu identidad está verificada" in texts(at), "[profesional] aprobado: lo dice su perfil")
