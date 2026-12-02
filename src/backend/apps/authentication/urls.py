@@ -3,6 +3,7 @@ from rest_framework_simplejwt.views import TokenRefreshView, TokenVerifyView
 
 from .views import (
     AccountStatusView,
+    AdminStatsView,
     AdminAccountDetailView,
     AdminAccountListView,
     ChangePasswordView,
@@ -42,5 +43,6 @@ urlpatterns = [
     path('admin/accounts/', AdminAccountListView.as_view(), name='admin-account-list'),
     path('admin/accounts/<int:pk>/', AdminAccountDetailView.as_view(), name='admin-account-detail'),
     path('admin/accounts/<int:pk>/status/', AccountStatusView.as_view(), name='account-status'),
+    path('admin/stats/', AdminStatsView.as_view(), name='admin-stats'),
     path('admin/verifications/<int:pk>/document/', VerificationDocumentView.as_view(), name='verification-document'),
 ]

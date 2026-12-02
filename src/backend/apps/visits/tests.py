@@ -376,3 +376,56 @@ class SafetyResourcesSeedTests(TestCase):
 			.values_list('url', flat=True)
 		)
 		self.assertTrue(expected_urls.issubset(loaded_urls))
+
+
+class AdminStatsTests(TestCase):
+	def test_admin_stats_count_users_verified_professionals_and_requests(self):
+		api = APIClient()
+		client = User.objects.create_user(
+			username='stats_client', email='stats.client@test.cl', password='PasswordSegura123!',
+			role=User.Role.CLIENT, subscription_expires_at=timezone.now() + timedelta(days=10),
+		)
+		User.objects.create_user(
+			username='stats_client2', email='stats.client2@test.cl', password='PasswordSegura123!',
+			role=User.Role.CLIENT,
+		)
+		verified_user = User.objects.create_user(
+			username='stats_pro', email='stats.pro@test.cl', password='PasswordSegura123!', role=User.Role.PROFESSIONAL,
+		)
+		pending_user = User.objects.create_user(
+			username='stats_pro2', email='stats.pro2@test.cl', password='PasswordSegura123!', role=User.Role.PROFESSIONAL,
+		)
+		verified = ProfessionalProfile.objects.create(
+			user=verified_user, rut='11111111-1', verification_status=ProfessionalProfile.VerificationStatus.APPROVED,
+			work_days=['monday'], work_start='09:00', work_end='17:00', is_available=True, coverage_communes=['Maipu'],
+		)
+		ProfessionalProfile.objects.create(
+			user=pending_user, rut='22222222-2', work_days=['monday'], work_start='09:00', work_end='17:00',
+			coverage_communes=['Maipu'],
+		)
+		category = TradeCategory.objects.create(name='Estadísticas - pruebas', keywords='x')
+		specialty = Specialty.objects.create(category=category, name='Estadísticas - especialidad')
+		for state in (VisitRequest.Status.PENDING, VisitRequest.Status.COMPLETED, VisitRequest.Status.COMPLETED):
+			VisitRequest.objects.create(
+				client=client, professional=verified, specialty=specialty, status=state,
+				problem_description='x', visit_address='Direccion',
+			)
+
+		api.force_authenticate(client)
+		self.assertEqual(api.get('/api/auth/admin/stats/').status_code, 403)
+
+		admin = User.objects.create_superuser(
+			username='stats_admin', email='stats.admin@test.cl', password='PasswordSegura123!',
+		)
+		admin.role = User.Role.ADMIN
+		admin.save(update_fields=['role'])
+		api.force_authenticate(admin)
+		data = api.get('/api/auth/admin/stats/').data
+		self.assertEqual(data['users']['total'], 4)
+		self.assertEqual(data['users']['clients'], 2)
+		self.assertEqual(data['users']['professionals'], 2)
+		self.assertEqual(data['professionals'], {'verified': 1, 'pending': 1, 'rejected': 0})
+		self.assertEqual(data['subscriptions']['active'], 1)
+		self.assertEqual(data['requests']['total'], 3)
+		self.assertEqual(data['requests']['by_status']['COMPLETED'], 2)
+		self.assertEqual(data['requests']['by_status']['PENDING'], 1)

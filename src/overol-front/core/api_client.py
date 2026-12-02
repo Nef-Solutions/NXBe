@@ -641,6 +641,12 @@ def admin_rating_visibility(rating_id, action, reason=""):
     return request("POST", f"admin/ratings/{int(rating_id)}/{action}/", {"reason": reason.strip()})
 
 
+def admin_stats():
+    """GET /auth/admin/stats/: usuarios (por rol y estado), profesionales por verificación,
+    suscripciones vigentes y solicitudes por estado (rol ADMIN)."""
+    return request("GET", "auth/admin/stats/") or {}
+
+
 def set_account_status(user_id, status, reason):
     """POST /auth/admin/accounts/{id}/status/ con ACTIVE, SUSPENDED, BLOCKED o DEACTIVATED y motivo."""
     return request("POST", f"auth/admin/accounts/{int(user_id)}/status/", {"status": status, "reason": reason.strip()})

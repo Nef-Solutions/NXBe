@@ -277,6 +277,7 @@ class BackendSimulado:
         protected[("GET", "/auth/admin/verifications/")] = lambda u, b: self._pending_list(u, query)
         protected[("GET", "/auth/admin/accounts/")] = lambda u, b: self._account_list(u, query)
         protected[("GET", "/admin/ratings/")] = lambda u, b: self._admin_ratings(u, query)
+        protected[("GET", "/auth/admin/stats/")] = self._admin_stats
         protected[("GET", "/admin/urgent/strikes/")] = lambda u, b: self._admin_strikes(u, query)
         for prefix in ("/professionals/me/trades/", "/catalog/professionals/me/trades/"):
             protected[("GET", prefix)] = self._my_trades
@@ -1181,6 +1182,26 @@ class BackendSimulado:
         if query.get("q"):
             rows = [r for r in rows if query["q"].lower() in r["comment"].lower()]
         return self.paginate(rows, query, "/admin/ratings/")
+
+    def _admin_stats(self, user, _):
+        if user["role"] != "ADMIN":
+            return Respuesta(403, {"detail": "Solo un administrador puede acceder a este recurso."})
+        from collections import Counter
+        people = [u for u in self.users.values() if u["role"] != "ADMIN"]
+        pros = Counter(u["professional"]["verification_status"] for u in people if u["professional"])
+        states = Counter(v["status"] for v in self.visits.values())
+        return Respuesta(200, {
+            "users": {"total": len(people), "clients": sum(u["role"] == "CLIENT" for u in people),
+                      "professionals": sum(u["role"] == "PROFESSIONAL" for u in people), "new_last_30_days": len(people),
+                      "by_account_status": dict(Counter(u["account_status"] for u in people))},
+            "professionals": {"verified": pros.get("APPROVED", 0), "pending": pros.get("PENDING", 0),
+                              "rejected": pros.get("REJECTED", 0)},
+            "subscriptions": {"active": sum(1 for u in people if u["role"] == "CLIENT"
+                                            and u.get("subscription_expires_at")
+                                            and u["subscription_expires_at"] > datetime.now(timezone.utc))},
+            "requests": {"total": len(self.visits), "urgent": sum(bool(v.get("is_urgent")) for v in self.visits.values()),
+                         "last_30_days": len(self.visits), "by_status": dict(states)},
+        })
 
     def _admin_rating_action(self, user, rid, action, body):
         if user["role"] != "ADMIN":

@@ -15,7 +15,6 @@ import altair as alt
 import streamlit as st
 
 from core import api_client, requests_api
-from core.config import ADMIN_URL
 from core.constants import API_ROLES, MAX_TEXTO, ROLES, pantallas_visibles
 from ui.components import empty_state, flash, nav_bar, page_header, section, security_note, status_badge, summary_cards
 from views.about import about_page
@@ -113,16 +112,12 @@ def admin_dashboard(user):
         about_page()
 
 
-def _django_admin_note(what):
-    st.caption(
-        f"{what} todavía no tiene endpoint en el backend: mientras tanto se hace en el administrador "
-        f"de Django (**/admin/** del backend: {ADMIN_URL})."
-    )
-
-
 def admin_summary():
-    """Indicadores con lo que el backend entrega al admin: reclamos y tickets (todos)."""
+    """Indicadores: usuarios, profesionales verificados y solicitudes (GET /auth/admin/stats/),
+    y reclamos y tickets (todos)."""
     section("Indicadores de la plataforma")
+
+    _platform_counts()
 
     try:
         claims = requests_api.list_claims()
@@ -155,7 +150,55 @@ def admin_summary():
         else:
             st.caption("Sin tickets.")
 
-    _django_admin_note("El conteo de usuarios, profesionales verificados y solicitudes")
+
+ESTADOS_SOLICITUD = {
+    "PENDING": "Pendiente", "ACCEPTED": "Aceptada", "REJECTED": "Rechazada", "CANCELLED": "Cancelada",
+    "EXPIRED": "Vencida", "PROFESSIONAL_FINISHED": "Finalizada por profesional", "COMPLETED": "Completada",
+    "FORCED_CLOSED": "Cerrada por administración",
+}
+
+
+def _platform_counts():
+    """Conteo de usuarios, profesionales verificados y solicitudes."""
+    try:
+        stats = api_client.admin_stats()
+    except api_client.ApiError as error:
+        st.error(f"No se pudieron cargar los conteos de la plataforma. {error}")
+        return
+
+    users = stats.get("users") or {}
+    pros = stats.get("professionals") or {}
+    requests_ = stats.get("requests") or {}
+    by_status = requests_.get("by_status") or {}
+
+    st.markdown("#### Usuarios")
+    summary_cards([
+        ("Usuarios", users.get("total", 0)),
+        ("Clientes", users.get("clients", 0)),
+        ("Profesionales", users.get("professionals", 0)),
+        ("Nuevos (30 días)", users.get("new_last_30_days", 0)),
+        ("Suscripciones vigentes", (stats.get("subscriptions") or {}).get("active", 0)),
+    ])
+    st.markdown("#### Profesionales")
+    summary_cards([
+        ("Verificados", pros.get("verified", 0)),
+        ("Pendientes de verificación", pros.get("pending", 0)),
+        ("Rechazados", pros.get("rejected", 0)),
+    ])
+    st.markdown("#### Solicitudes")
+    summary_cards([
+        ("Solicitudes", requests_.get("total", 0)),
+        ("Últimos 30 días", requests_.get("last_30_days", 0)),
+        ("Urgentes", requests_.get("urgent", 0)),
+        ("Completadas", by_status.get("COMPLETED", 0)),
+        ("Pendientes", by_status.get("PENDING", 0)),
+    ])
+    visit_states = Counter({ESTADOS_SOLICITUD.get(k, k): v for k, v in by_status.items() if v})
+    if visit_states:
+        with st.container(key="admin_chart_requests"):
+            st.markdown("#### Estado de solicitudes")
+            _state_chart(visit_states)
+    st.markdown("#### Reclamos y soporte")
 
 
 VERIF_PAGE_SIZE = 10

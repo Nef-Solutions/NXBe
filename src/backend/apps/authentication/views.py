@@ -734,3 +734,49 @@ class VerificationDocumentView(APIView):
 		return response
 
 # Create your views here.
+
+
+class AdminStatsView(APIView):
+	"""Conteos para «Indicadores» del administrador: usuarios por rol y estado, profesionales por
+	estado de verificación, suscripciones vigentes y solicitudes por estado."""
+
+	permission_classes = [IsAuthenticated, IsRoleAdmin]
+
+	def get(self, request):
+		from django.db.models import Count
+		from apps.visits.models import VisitRequest
+
+		people = User.objects.exclude(role=User.Role.ADMIN)
+		by_role = dict(people.order_by().values_list('role').annotate(total=Count('pk')))
+		by_account = dict(people.order_by().values_list('account_status').annotate(total=Count('pk')))
+		by_verification = dict(
+			ProfessionalProfile.objects.order_by().values_list('verification_status').annotate(total=Count('pk'))
+		)
+		visits = VisitRequest.objects.all()
+		by_visit = dict(visits.order_by().values_list('status').annotate(total=Count('pk')))
+		since = timezone.now() - timedelta(days=30)
+		return Response({
+			'users': {
+				'total': people.count(),
+				'clients': by_role.get(User.Role.CLIENT, 0),
+				'professionals': by_role.get(User.Role.PROFESSIONAL, 0),
+				'new_last_30_days': people.filter(date_joined__gte=since).count(),
+				'by_account_status': {key: by_account.get(key, 0) for key, _ in User.AccountStatus.choices},
+			},
+			'professionals': {
+				'verified': by_verification.get(ProfessionalProfile.VerificationStatus.APPROVED, 0),
+				'pending': by_verification.get(ProfessionalProfile.VerificationStatus.PENDING, 0),
+				'rejected': by_verification.get(ProfessionalProfile.VerificationStatus.REJECTED, 0),
+			},
+			'subscriptions': {
+				'active': User.objects.filter(
+					role=User.Role.CLIENT, subscription_expires_at__gt=timezone.now(),
+				).count(),
+			},
+			'requests': {
+				'total': visits.count(),
+				'urgent': visits.filter(is_urgent=True).count(),
+				'last_30_days': visits.filter(created_at__gte=since).count(),
+				'by_status': {key: by_visit.get(key, 0) for key, _ in VisitRequest.Status.choices},
+			},
+		})

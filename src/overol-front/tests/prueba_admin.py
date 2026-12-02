@@ -34,6 +34,14 @@ at = admin("Indicadores")
 check(not at.exception and f'metric-number">{len(backend.claims)}<' in md(at)
       and f'metric-number">{len(backend.tickets)}<' in md(at), "indicadores con los reclamos y tickets del backend")
 check("Estado de reclamos" in md(at) and "Estado de tickets" in md(at), "gráficos de estado")
+people = [u for u in backend.users.values() if u["role"] != "ADMIN"]
+verified = sum(1 for u in people if u["professional"] and u["professional"]["verification_status"] == "APPROVED")
+page = md(at)
+check(calls("GET", "/auth/admin/stats/") and "Profesionales" in page and "Verificados" in page
+      and f'metric-number">{len(people)}<' in page and f'metric-number">{verified}<' in page
+      and f'metric-number">{len(backend.visits)}<' in page and "Estado de solicitudes" in page,
+      "conteo de usuarios, profesionales verificados y solicitudes (GET /auth/admin/stats/)")
+check("administrador de Django" not in texts(at), "ya no remite al administrador de Django para los conteos")
 
 # ---------- Verificación ----------
 pid = backend.professional(PENDING)["id"]
