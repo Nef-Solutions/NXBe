@@ -7,6 +7,8 @@ Los tokens JWT viven en st.session_state (nunca en el navegador):
 Si una petición protegida responde 401, se renueva el acceso una vez y se reintenta.
 """
 
+from urllib.parse import urlencode
+
 import requests
 import streamlit as st
 
@@ -331,12 +333,13 @@ def send_verification_message(message):
 
 
 def get_subscription():
-    return request("GET", "payments/professional-subscription/") or {}
+    """Suscripción mensual del usuario (cliente): estado, monto y vencimiento."""
+    return request("GET", "payments/subscription/") or {}
 
 
 def start_subscription_payment():
-    """Inicia el pago del plan activo: devuelve url y token de Webpay (sandbox)."""
-    return request("POST", "payments/professional-subscription/transbank/", {}) or {}
+    """Inicia el pago del plan activo del usuario: devuelve url y token de Webpay (sandbox)."""
+    return request("POST", "payments/subscription/transbank/", {}) or {}
 
 
 def assistant_chat(message):
@@ -372,6 +375,50 @@ def update_availability(work_days, work_start, work_end, is_available, coverage)
             "coverage_communes": list(coverage),
         },
     )
+
+
+def set_accepts_urgent(enabled):
+    """El profesional entra o sale del apartado urgente (403 si está suspendido por strikes)."""
+    return request("PATCH", "professionals/me/availability/", {"accepts_urgent": bool(enabled)})
+
+
+# ------------------------------------------------------------
+# Apartado urgente: strikes y apelaciones
+# ------------------------------------------------------------
+
+ESTADOS_STRIKE = {"ACTIVE": "Vigente", "SERVED": "Cumplido (suspensión)", "REVOKED": "Anulado"}
+ESTADOS_APELACION = {"": "Sin apelar", "PENDING": "Apelación en revisión", "ACCEPTED": "Apelación aceptada",
+                     "REJECTED": "Apelación rechazada"}
+
+
+def my_strikes():
+    """Strikes del profesional y su estado: {accepts_urgent, active_strikes, strike_limit,
+    suspended_until, strikes: [...]}."""
+    return request("GET", "urgent/strikes/") or {}
+
+
+def appeal_strike(strike_id, message):
+    """Apela un strike: el backend abre un ticket de soporte."""
+    return request("POST", f"urgent/strikes/{int(strike_id)}/appeal/", {"message": message.strip()})
+
+
+def admin_list_strikes(professional_id=None, appeal_status=None):
+    params = {}
+    if professional_id:
+        params["professional"] = int(professional_id)
+    if appeal_status:
+        params["appeal_status"] = appeal_status
+    query = "?" + urlencode(params) if params else ""
+    return request("GET", f"admin/urgent/strikes/{query}")
+
+
+def admin_add_strike(professional_id, reason):
+    return request("POST", "admin/urgent/strikes/", {"professional": int(professional_id), "reason": reason.strip()})
+
+
+def admin_strike_action(strike_id, action, reason):
+    """action: «revoke» (quitar el strike / aceptar apelación) o «reject-appeal»."""
+    return request("POST", f"admin/urgent/strikes/{int(strike_id)}/{action}/", {"reason": reason.strip()})
 
 
 # ------------------------------------------------------------

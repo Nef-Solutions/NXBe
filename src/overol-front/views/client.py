@@ -1,4 +1,6 @@
-"""Vistas del rol Cliente (RF 002, 003, 004, 006, 009)."""
+"""Vistas del rol Cliente (RF 002, 003, 004, 006, 009) y su suscripción mensual."""
+
+from datetime import datetime
 
 import streamlit as st
 
@@ -24,6 +26,7 @@ from ui.components import (
     summary_cards,
     support_box,
 )
+from views import payments
 from views.about import about_page
 from views.home import home_page
 from views.shared import (
@@ -46,6 +49,7 @@ def client_dashboard(user):
         "Buscar profesionales",
         "Mis solicitudes",
         "Mis reclamos",
+        "Suscripción",
         "Notificaciones",
         "Mi perfil",
         "Quiénes somos",
@@ -74,6 +78,9 @@ def client_dashboard(user):
 
     elif menu == "Mis reclamos":
         client_claims(user)
+
+    elif menu == "Suscripción":
+        client_subscription(user)
 
     elif menu == "Notificaciones":
         notifications_page(user)
@@ -141,6 +148,7 @@ def _clear_search():
     st.session_state["search_text"] = ""
     st.session_state["search_trade"] = "Todas"
     st.session_state["search_commune"] = "Todas"
+    st.session_state["search_urgent"] = False
     for key in [k for k in st.session_state if str(k).startswith("search_specialty_")]:
         del st.session_state[key]
 
@@ -213,12 +221,19 @@ def client_search(user):
             key="search_order",
         )
 
+    urgent = filters.toggle(
+        ":material/emergency: Urgente: solo profesionales disponibles para urgencias",
+        key="search_urgent",
+        help="Muestra a quienes atienden solicitudes urgentes. El profesional tiene 3 horas para aceptarla.",
+    )
+
     try:
         professionals = catalog_api.list_professionals(
             trade=trade,
             specialty=specialty,
             commune=commune,
             anonymous=anonymous,
+            urgent=urgent,
         )
     except api_client.ApiError as error:
         st.error(f"No se pudo cargar el catálogo de profesionales. {error}")
@@ -244,12 +259,15 @@ def client_search(user):
     )
 
     if not professionals:
-        filters_on = any(value != "Todas" for value in (trade, specialty, commune))
+        filters_on = urgent or any(value != "Todas" for value in (trade, specialty, commune))
 
         if text:
             title = f"No encontramos profesionales para «{text}»"
             hint = "Prueba con otras palabras (ej. fuga, enchufe, mueble, pintar)"
             hint += " o quita algunos filtros." if filters_on else "."
+        elif urgent:
+            title = "No hay profesionales disponibles para urgencias con esos filtros"
+            hint = "Prueba ampliando la comuna o desactiva el filtro «Urgente» para agendar una visita normal."
         else:
             title = "No encontramos profesionales con esos filtros"
             hint = "Prueba ampliando la comuna o cambiando el oficio o la especialidad."
@@ -316,7 +334,9 @@ def _client_request_card(user, request, claims, tickets):
         top = st.columns([3, 1.3])
 
         with top[0]:
-            st.markdown(f"### Solicitud #{rid} · {request['professional_name']}")
+            st.markdown(
+                f"### {':material/emergency: URGENTE · ' if request['is_urgent'] else ''}Solicitud #{rid} · {request['professional_name']}"
+            )
 
         with top[1]:
             status_badge(request["status"])
@@ -334,6 +354,9 @@ def _client_request_card(user, request, claims, tickets):
             st.write(f"**Dirección:** {request['visit_address']}")
 
         st.write(f"**Descripción:** {request['description']}")
+
+        if request["is_urgent"] and raw == "PENDING":
+            st.info(f"Solicitud urgente: el profesional tiene hasta el {request['expires_at']} para aceptarla.")
 
         if raw == "REJECTED":
             st.warning(
@@ -456,9 +479,12 @@ def _rating_block(request):
         quality = c1.slider("Calidad", 1, 5, 5, key=f"rate_quality_{rid}")
         punctuality = c2.slider("Puntualidad", 1, 5, 5, key=f"rate_punctuality_{rid}")
         treatment = c3.slider("Trato", 1, 5, 5, key=f"rate_treatment_{rid}")
-        comment = st.text_area("Comentario (opcional)", max_chars=MAX_TEXTO, key=f"rate_comment_{rid}")
+        comment = st.text_area("Comentario (obligatorio)", max_chars=MAX_TEXTO, key=f"rate_comment_{rid}")
 
         if st.button("Enviar evaluación", type="primary", key=f"send_rating_{rid}"):
+            if not comment.strip():
+                st.warning("Escribe un comentario sobre el servicio para enviar tu evaluación.")
+                return
             try:
                 requests_api.rate(rid, quality, punctuality, treatment, comment)
             except api_client.ApiError as error:
@@ -585,3 +611,93 @@ def client_claims(user):
                     else:
                         flash("Reclamo enviado a mediación de Overol.")
                         st.rerun()
+
+
+def _fecha_hora(value):
+    if not value:
+        return ""
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return str(value)
+    return (parsed.astimezone() if parsed.tzinfo else parsed).strftime("%d-%m-%Y %H:%M")
+
+
+def _amount(value):
+    try:
+        return int(float(value or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def client_subscription(user):
+    """Suscripción mensual del usuario (GET/POST /api/payments/subscription/...) con Webpay."""
+    section("Suscripción")
+
+    back = payments.pop_return("subscription")
+
+    try:
+        data = api_client.get_subscription()
+    except api_client.ApiError as error:
+        st.error(f"No se pudo consultar tu suscripción. {error}")
+        return
+
+    status = data.get("status")
+    latest = data.get("latest_payment") or {}
+
+    # ---------- Vuelta de Webpay: se muestra el estado REAL, no el parámetro de la URL ----------
+    if back:
+        payment = payments.payment_status_text(latest.get("status"))
+        if status == "ACTIVE" and latest.get("status") == "AUTHORIZED":
+            st.success(f"Pago confirmado. Tu suscripción está vigente hasta el {_fecha_hora(data.get('expires_at'))}.")
+        elif latest.get("status") == "PENDING":
+            st.info("Tu pago todavía figura pendiente en Overol. Revisa de nuevo en unos minutos.")
+        else:
+            st.error(f"El pago no se completó (estado: {payment}). Tu suscripción no cambió y no se hizo ningún cargo.")
+        st.session_state.pop(payments.PENDING_KEY, None)
+
+    plan = data.get("plan") or {}
+    amount = _amount(data.get("amount"))
+    label = {"ACTIVE": "Vigente", "EXPIRED": "Vencida", "INACTIVE": "Sin suscripción"}.get(status, status or "—")
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Estado", label)
+    c2.metric("Vigente hasta", _fecha_hora(data.get("expires_at"))[:10] or "—")
+    c3.metric("Monto mensual", f"${amount:,}".replace(",", ".") if amount else "—")
+    st.caption(
+        f"Plan: {plan.get('name', 'Suscripción mensual de usuario')} · "
+        f"{plan.get('duration_months', 1)} mes(es). La renovación es manual: no hay cobro automático."
+        + (f" Último pago: {payments.payment_status_text(latest.get('status'))}." if latest else "")
+    )
+
+    if status != "ACTIVE":
+        st.warning(
+            "Necesitas una suscripción vigente para **solicitar visitas**, incluidas las **urgentes**. "
+            "Puedes buscar profesionales y ver sus perfiles sin suscripción."
+        )
+
+    pending = st.session_state.get(payments.PENDING_KEY)
+    if pending and pending.get("key") == "subscription":
+        st.info("Tu pago está listo. Continúa en Webpay:")
+        payments.webpay_form(pending["url"], pending["token"], "subscription")
+        if st.button("Cancelar y volver", key="sub_cancel"):
+            st.session_state.pop(payments.PENDING_KEY, None)
+            st.rerun()
+        return
+
+    if st.button(
+        "Renovar con Webpay" if status == "ACTIVE" else "Pagar con Webpay",
+        type="primary",
+        use_container_width=True,
+        key="sub_pay",
+    ):
+        try:
+            started = api_client.start_subscription_payment()
+        except api_client.ApiError as error:
+            st.error(f"No se pudo iniciar el pago. {error}")
+            return
+        st.session_state[payments.PENDING_KEY] = {"url": started["url"], "token": started["token"], "key": "subscription"}
+        st.rerun()
+
+    if status == "ACTIVE":
+        st.caption("Si renuevas antes de que venza, el mes nuevo se suma a tu fecha de vencimiento.")

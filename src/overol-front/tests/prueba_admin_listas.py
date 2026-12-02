@@ -1,7 +1,7 @@
 """Admin con las listas nuevas del backend: verificaciones pendientes (GET /auth/admin/verifications/,
 paginada, y detalle) con aprobar y rechazar; cuentas (GET /auth/admin/accounts/, paginada, y
-detalle) con cambio de estado; errores 403 sin romper la pantalla. Y la suscripción, que el
-backend solo deja contratar con la verificación aprobada (403 en otro caso)."""
+detalle) con cambio de estado; errores 403 sin romper la pantalla. Y la suscripción, que ahora
+paga el usuario (cliente): el backend responde 403 a un profesional."""
 
 from comun import backend, calls, check, errors, md, new_app, preparar, terminar, texts, toasts
 
@@ -10,6 +10,7 @@ front = preparar()
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 ADMIN, PRO, PENDING = "admin@demo.overol.cl", "profesional1@demo.overol.cl", "pendiente@demo.overol.cl"
+CLIENTE = "cliente1@demo.overol.cl"
 BACKEND = "http://backend-simulado.invalid"
 
 
@@ -119,25 +120,18 @@ at = admin("Usuarios")
 check(not at.exception and "no tiene permiso de administrador" in errors(at), "cuentas: 403 sin romper la pantalla")
 backend._account_list = original
 
-# ================= Suscripción sin verificación aprobada =================
-pending["verification_status"] = "PENDING"
-at = new_app(front, PENDING, professional_navigation="Suscripción")
-pay = next(b for b in at.button if b.key == "sub_pay")
-check(not at.exception and pay.disabled and "todavía está en revisión" in texts(at), "pendiente: compra deshabilitada con explicación")
-at.button(key="sub_go_verification").click().run()
-check(at.session_state["professional_navigation"] == "Verificación", "«Ir a Verificación» abre esa sección")
-check(not calls("POST", "/payments/professional-subscription/transbank/"), "no se intentó ningún pago")
+# ================= Suscripción: la paga el usuario (cliente) =================
+at = new_app(front, PRO, professional_navigation="Solicitudes")
+check(not at.exception and not any(b.key == "sub_pay" for b in at.button), "el profesional ya no tiene pantalla de pago")
+result = backend._start_subscription(backend.by_email(PRO), {})
+check(result.status_code == 403 and "Solo un usuario cliente" in result.json()["detail"],
+      "el simulado responde 403 a un profesional, como el backend")
 
-result = backend._start_subscription(backend.by_email(PENDING), {})
-check(result.status_code == 403 and "Debes estar verificado" in result.json()["detail"],
-      "el simulado responde 403 como el backend")
-
-# El front ve la verificación aprobada pero el backend responde 403 (p. ej., cuenta no activa)
+# El backend responde 403 al cliente (p. ej., cuenta no activa): se muestra tal cual
 original = backend._start_subscription
 backend._start_subscription = lambda user, body: __import__("backend_simulado").Respuesta(
     403, {"detail": "La cuenta debe estar activa para contratar una suscripción."})
-pro = backend.professional(PRO)
-at = new_app(front, PRO, professional_navigation="Suscripción", _webpay_pending=None)
+at = new_app(front, CLIENTE, client_navigation="Suscripción", _webpay_pending=None)
 at.button(key="sub_pay").click().run()
 check(not at.exception and "La cuenta debe estar activa para contratar una suscripción." in errors(at),
       "un 403 al pagar se muestra tal cual, sin romper la pantalla")

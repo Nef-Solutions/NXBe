@@ -58,6 +58,7 @@ class User(AbstractUser):
     locked_until = models.DateTimeField(null=True, blank=True)
     profile_photo = models.ImageField(upload_to='profiles/', blank=True)
     contact_preference = models.CharField(max_length=30, blank=True)
+    subscription_expires_at = models.DateTimeField('Suscripción vigente hasta', null=True, blank=True)
 
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['username', 'first_name', 'last_name']
@@ -75,6 +76,10 @@ class User(AbstractUser):
             self.last_name = sanitize_person_name(self.last_name)
         if self.rut:
             self.rut = validate_rut_chileno(self.rut)
+
+    @property
+    def has_active_subscription(self):
+        return bool(self.subscription_expires_at and self.subscription_expires_at > timezone.now())
 
     def accept_privacy_policy(self, version):
         self.privacy_policy_accepted_at = timezone.now()
@@ -127,7 +132,10 @@ class ProfessionalProfile(models.Model):
         validators=[MinValueValidator(0), MaxValueValidator(MAX_VISIT_FEE)],
         help_text='Monto en pesos chilenos que el cliente paga directamente al profesional, fuera de Overol.',
     )
-    subscription_expires_at = models.DateTimeField('Suscripción vigente hasta', null=True, blank=True)
+    # Campo heredado: la suscripción ahora la paga el usuario (User.subscription_expires_at).
+    subscription_expires_at = models.DateTimeField('Suscripción vigente hasta (histórico)', null=True, blank=True)
+    accepts_urgent = models.BooleanField('Atiende solicitudes urgentes', default=False)
+    urgent_suspended_until = models.DateTimeField('Suspendido de urgencias hasta', null=True, blank=True)
     rating_avg = models.DecimalField('Calificación promedio', max_digits=3, decimal_places=2, default=0.0)
     bio = models.CharField(max_length=500, blank=True)
     headline = models.CharField(max_length=160, blank=True)
@@ -157,8 +165,12 @@ class ProfessionalProfile(models.Model):
             raise ValidationError('La latitud y la longitud deben enviarse juntas.')
 
     @property
-    def has_active_subscription(self):
-        return bool(self.subscription_expires_at and self.subscription_expires_at > timezone.now())
+    def is_urgent_suspended(self):
+        return bool(self.urgent_suspended_until and self.urgent_suspended_until > timezone.now())
+
+    @property
+    def offers_urgent(self):
+        return self.accepts_urgent and not self.is_urgent_suspended
 
     def save(self, *args, **kwargs):
         self.full_clean()

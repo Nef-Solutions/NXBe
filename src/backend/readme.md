@@ -86,7 +86,8 @@ visibles del centro profesional desde `GET /api/professional-center/content/`.
   Limita el uso a 10 consultas por usuario/día, 50 globales/día, 5 por hora
   y 30 tokens para clasificar.
 - Webpay Plus está configurado para sandbox. El plan profesional inicial cuesta
-  $10.000 CLP por un mes; su valor y duración se administran en Django Admin.
+  $5.000 CLP por un mes y la paga el **usuario cliente** (desde 2026-12); su valor y
+  duración se administran en Django Admin.
   La renovación es manual y no hay cobro recurrente.
 
 Configura `GEMINI_API_KEY` en `.env` para probar respuestas del modelo. No

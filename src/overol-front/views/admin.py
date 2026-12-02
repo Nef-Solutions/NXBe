@@ -55,6 +55,7 @@ def admin_dashboard(user):
         "Usuarios",
         "Moderación",
         "Reclamos",
+        "Urgencias",
         "Contenidos",
         "Trazabilidad",
         "Soporte",
@@ -64,6 +65,7 @@ def admin_dashboard(user):
     try:
         badges["Soporte"] = sum(1 for t in api_client.list_tickets() if t.get("status") != "RESOLVED")
         badges["Reclamos"] = sum(1 for c in requests_api.list_claims() if c["raw_status"] == "ESCALATED")
+        badges["Urgencias"] = len(api_client.admin_list_strikes(appeal_status="PENDING") or [])
     except api_client.ApiError:
         pass
 
@@ -71,7 +73,7 @@ def admin_dashboard(user):
 
     page_header(
         "Panel de administración",
-        "Verificaciones, cuentas, reclamos y la bandeja de soporte.",
+        "Verificaciones, cuentas, reclamos, strikes de urgencias y la bandeja de soporte.",
     )
 
     # Al cambiar de sección se olvida la opción elegida en el menú lateral
@@ -97,6 +99,9 @@ def admin_dashboard(user):
 
     elif menu == "Reclamos":
         admin_claims(user)
+
+    elif menu == "Urgencias":
+        admin_urgent(user)
 
     elif menu == "Soporte":
         admin_support(user)
@@ -412,6 +417,10 @@ def admin_users(user):
             unsafe_allow_html=True,
         )
 
+    if account.get("professional_profile_id"):
+        st.button("Ver strikes de urgencias", key="account_go_strikes", icon=":material/emergency:",
+                  on_click=_open_strikes, args=(uid,))
+
     if uid == user["id"]:
         st.info("Es tu propia cuenta: no puedes cambiar su estado.")
         return
@@ -538,3 +547,141 @@ def admin_support(user):
                         continue
                     flash(f"Ticket #{tid} respondido y resuelto. El usuario recibe una notificación.")
                     st.rerun()
+
+
+STRIKE_ACCOUNT_KEY = "_strike_account_id"
+
+
+def _open_strikes(uid):
+    st.session_state[STRIKE_ACCOUNT_KEY] = uid
+    st.session_state["strike_account_input"] = uid
+    st.session_state["admin_navigation"] = "Urgencias"
+    st.session_state["_admin_prev_menu"] = "Urgencias"
+
+
+def _strike_line(strike):
+    return (
+        f"**Strike #{strike['id']}** · {escape(strike.get('professional_name') or '')} · "
+        f"{_fecha(strike.get('created_at'))} · "
+        f"{api_client.ESTADOS_STRIKE.get(strike.get('status'), strike.get('status'))} · "
+        f"{api_client.ESTADOS_APELACION.get(strike.get('appeal_status') or '', strike.get('appeal_status'))}"
+    )
+
+
+def _strike_action(strike_id, action, reason, success):
+    if not reason.strip():
+        st.warning("Escribe el motivo.")
+        return
+    try:
+        result = api_client.admin_strike_action(strike_id, action, reason)
+    except api_client.ApiError as error:
+        st.error(f"No se pudo actualizar el strike. {error}")
+        return
+    summary = result.get("summary") or {}
+    if summary.get("suspended_until") is None and action == "revoke":
+        success += " Si tenía una suspensión vigente por este strike, se levantó."
+    flash(success)
+    st.rerun()
+
+
+def admin_urgent(user):
+    """Apartado urgente: apelaciones de strikes y gestión de strikes por profesional
+    (GET/POST /api/admin/urgent/strikes/ y POST .../{id}/revoke|reject-appeal/)."""
+    section("Urgencias: strikes y apelaciones")
+    st.caption(
+        "Un profesional recibe un strike si no acepta una solicitud urgente en 3 horas. Con 3 strikes "
+        "se suspende su servicio urgente por 1 mes. Quitar un strike que causó la suspensión vigente la levanta."
+    )
+
+    # ---------- Apelaciones pendientes ----------
+    st.markdown("#### Apelaciones pendientes")
+    try:
+        appeals = api_client.admin_list_strikes(appeal_status="PENDING") or []
+    except api_client.ApiError as error:
+        _api_problem(error, "las apelaciones")
+        appeals = []
+    if not appeals:
+        st.caption("No hay apelaciones pendientes.")
+    for strike in appeals:
+        sid = strike["id"]
+        with st.container(border=True):
+            st.markdown(_strike_line(strike))
+            st.write(f"**Motivo del strike:** {strike.get('reason') or ''}")
+            if strike.get("appeal_ticket_id"):
+                st.caption(f"Ticket de soporte #{strike['appeal_ticket_id']} (el mensaje del profesional está en «Soporte»).")
+            reason = st.text_input("Respuesta al profesional", max_chars=MAX_TEXTO, key=f"appeal_reason_{sid}")
+            c1, c2 = st.columns(2)
+            if c1.button("Aceptar apelación (quitar strike)", key=f"appeal_accept_{sid}", type="primary",
+                         use_container_width=True):
+                _strike_action(sid, "revoke", reason, f"Apelación del strike #{sid} aceptada.")
+            if c2.button("Rechazar apelación", key=f"appeal_reject_{sid}", use_container_width=True):
+                _strike_action(sid, "reject-appeal", reason, f"Apelación del strike #{sid} rechazada.")
+
+    # ---------- Strikes de un profesional ----------
+    st.markdown("#### Strikes de un profesional")
+    uid = st.number_input(
+        "Id de la cuenta del profesional (columna «Id» en «Usuarios»)",
+        min_value=1, step=1, value=st.session_state.get(STRIKE_ACCOUNT_KEY), key="strike_account_input",
+    )
+    if not uid:
+        st.caption("Escribe el id de la cuenta para ver, agregar o quitar strikes.")
+        return
+
+    try:
+        account = api_client.get_account(int(uid))
+    except api_client.ApiError as error:
+        st.error(f"No se pudo cargar la cuenta #{int(uid)}. {error}")
+        return
+    pid = account.get("professional_profile_id")
+    if not pid:
+        st.info("Esa cuenta no tiene perfil profesional.")
+        return
+
+    try:
+        data = api_client.admin_list_strikes(professional_id=pid) or {}
+    except api_client.ApiError as error:
+        _api_problem(error, "los strikes")
+        return
+
+    suspended_until = data.get("suspended_until")
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Profesional", _full_name(account) or f"#{uid}")
+    c2.metric("Strikes vigentes", f"{data.get('active_strikes', 0)} de {data.get('strike_limit', 3)}")
+    c3.metric("Suspendido hasta", _fecha(suspended_until)[:16] if suspended_until else "—")
+    st.caption("Atiende urgencias: " + ("sí" if data.get("accepts_urgent") else "no"))
+
+    with st.form("add_strike_form", clear_on_submit=True):
+        reason = st.text_area("Motivo del strike (obligatorio)", max_chars=MAX_TEXTO, key="add_strike_reason")
+        sent = st.form_submit_button("Agregar strike", type="primary")
+    if sent:
+        if not reason.strip():
+            st.warning("Escribe el motivo.")
+        else:
+            try:
+                result = api_client.admin_add_strike(pid, reason)
+            except api_client.ApiError as error:
+                st.error(f"No se pudo agregar el strike. {error}")
+                return
+            summary = result.get("summary") or {}
+            flash(
+                f"Strike agregado. Strikes vigentes: {summary.get('active_strikes', '?')}."
+                + (" El profesional quedó suspendido de urgencias por 1 mes." if summary.get("suspended_until") else "")
+            )
+            st.rerun()
+
+    strikes = data.get("strikes") or []
+    if not strikes:
+        st.caption("Este profesional no tiene strikes.")
+        return
+    for strike in strikes:
+        sid = strike["id"]
+        with st.container(border=True):
+            st.markdown(_strike_line(strike))
+            st.write(strike.get("reason") or "")
+            if strike.get("revoke_reason"):
+                st.caption(f"Anulado: {strike['revoke_reason']}")
+            if strike.get("status") != "REVOKED":
+                with st.expander("Quitar este strike"):
+                    reason = st.text_input("Motivo (obligatorio)", max_chars=MAX_TEXTO, key=f"revoke_reason_{sid}")
+                    if st.button("Quitar strike", key=f"revoke_strike_{sid}", type="primary"):
+                        _strike_action(sid, "revoke", reason, f"Strike #{sid} anulado.")

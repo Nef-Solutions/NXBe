@@ -159,8 +159,10 @@ if (Test-Api) {
             $code = "from datetime import time, timedelta; from django.utils import timezone; " +
                     "from apps.authentication.models import ProfessionalProfile as P; " +
                     "qs = P.objects.filter(user__email__in=['profesional1@demo.overol.cl','profesional2@demo.overol.cl','profesional3@demo.overol.cl']); " +
-                    "n = qs.update(work_start=time(9), work_end=time(18), subscription_expires_at=timezone.now() + timedelta(days=30)); " +
-                    "print(f'    {n} profesionales de demo con horario y suscripción')"
+                    "n = qs.update(work_start=time(9), work_end=time(18)); " +
+                    "from apps.authentication.models import User as U; " +
+                    "c = U.objects.filter(email__in=['cliente1@demo.overol.cl','cliente2@demo.overol.cl']).update(subscription_expires_at=timezone.now() + timedelta(days=30)); " +
+                    "print(f'    {n} profesionales de demo con horario y {c} clientes con suscripción')"
             & $VenvPy manage.py shell -c $code
             if ($LASTEXITCODE -ne 0) { Fail "No se pudo preparar a los profesionales de demo (-DemoListo)." }
         }

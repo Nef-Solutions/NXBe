@@ -16,6 +16,7 @@ class NotificacionNuevaSolicitudTests(TestCase):
         self.client_user = User.objects.create_user(
             email='cliente.notif@overol.cl', password='PasswordSegura123!',
             first_name='Luis', last_name='Soto', role=User.Role.CLIENT,
+            subscription_expires_at=timezone.now() + timedelta(days=30),
         )
         self.pro_user = User.objects.create_user(
             email='pro.notif@overol.cl', password='PasswordSegura123!',

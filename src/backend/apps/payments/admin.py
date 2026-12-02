@@ -15,12 +15,12 @@ class ProfessionalSubscriptionPlanAdmin(admin.ModelAdmin):
 class PaymentTransactionAdmin(admin.ModelAdmin):
     list_display = (
         'buy_order', 'payer', 'amount', 'status', 'visit',
-        'professional', 'subscription_plan', 'created_at',
+        'subscriber', 'professional', 'subscription_plan', 'created_at',
     )
     list_filter = ('status', 'created_at')
     search_fields = ('buy_order', 'payer__email')
     readonly_fields = (
-        'visit', 'professional', 'subscription_plan', 'subscription_duration_months',
+        'visit', 'subscriber', 'professional', 'subscription_plan', 'subscription_duration_months',
         'payer', 'amount', 'buy_order', 'session_id', 'token_hash',
         'response_code', 'created_at', 'updated_at',
     )

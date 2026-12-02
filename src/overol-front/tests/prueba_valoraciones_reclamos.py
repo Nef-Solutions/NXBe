@@ -36,6 +36,10 @@ check(last_body("POST", "/ratings/") == {"visit": VID, "quality": 5, "punctualit
 check("Evaluación enviada" in toasts(at) and "Ya evaluaste este servicio" in texts(at), "ya no ofrece evaluar otra vez")
 at = client_requests()
 at.button(key=f"send_rating_{VID}").click().run()
+check("Escribe un comentario" in texts(at) and len(backend.ratings) == 1,
+      "el comentario es obligatorio: sin él no se envía la evaluación")
+at.text_area(key=f"rate_comment_{VID}").input("Repito: muy buen trabajo")
+at.button(key=f"send_rating_{VID}").click().run()
 check("Ya habías evaluado este servicio" in toasts(at) and "Ya evaluaste" in texts(at),
       "en una sesión nueva: el 400 del backend («ya fue calificado») se muestra como aviso")
 pid = backend.professional(PRO)["id"]
@@ -47,8 +51,13 @@ check(FEE_NOTE in md(at), "el perfil aclara que la tarifa se paga directo al pro
 # ---------- El profesional califica al cliente ----------
 at = new_app(front, PRO, professional_navigation="Solicitudes")
 at.button(key=f"save_client_rating_{VID}").click().run()
+check("Escribe un comentario" in texts(at) and backend.ratings[-1]["author"] != backend.by_email(PRO)["id"],
+      "el profesional también debe escribir un comentario")
+at.text_input(key=f"client_comment_{VID}").input("Clienta clara y puntual")
+at.button(key=f"save_client_rating_{VID}").click().run()
 rating = backend.ratings[-1]
 check(rating["author"] == backend.by_email(PRO)["id"] and rating["target"] == backend.by_email(CLIENTE)["id"]
+      and rating["comment"] == "Clienta clara y puntual"
       and "Calificación al cliente registrada" in toasts(at), "el profesional califica al cliente con el mismo endpoint")
 
 # ---------- Reclamo de posventa ----------

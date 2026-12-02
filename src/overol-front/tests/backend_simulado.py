@@ -11,7 +11,10 @@ real de origin/main (leídos de su código: apps/authentication y apps/catalog):
   POST /auth/password/change/  204 · 400 {current_password|new_password: [...]}
   POST /auth/password/reset/   202 {detail}
   GET /catalog/categories/ · /specialties/ · /professionals/ (paginado) · /professionals/{id}/
-  GET|PATCH /professionals/me/availability/   403 si no es profesional
+  GET|PATCH /professionals/me/availability/   403 si no es profesional (incluye accepts_urgent)
+  GET|POST /payments/subscription/(transbank/) suscripción mensual del usuario (cliente)
+  GET /urgent/strikes/ · POST /urgent/strikes/{id}/appeal/          strikes del profesional
+  GET|POST /admin/urgent/strikes/ · POST /admin/urgent/strikes/{id}/{revoke|reject-appeal}/
   GET|POST /requests/          lista por rol · 201 · 400 por campo o non_field_errors
   POST /requests/{id}/{accion}/  200 · 400 motivo · 403 sin permiso · 404 · 409 transición inválida
 
@@ -93,7 +96,9 @@ class BackendSimulado:
         self.msg_ids = count(1)
         self.payments = {}
         self.payment_ids = count(1)
-        self.plan_amount = 10000
+        self.plan_amount = 5000
+        self.strikes = {}
+        self.strike_ids = count(1)
         self.assistant_use = {}     # id de usuario → consultas en la hora
         self.assistant_down = False
         self.assistant_messages = []
@@ -130,6 +135,9 @@ class BackendSimulado:
         self.add_user("cliente1@demo.overol.cl", "Clara", "Pérez", "CLIENT", "11111111-1",
                       phone="+56 9 1111 1111", address="Av. Los Pajaritos 1234", commune="Maipú")
         self.add_user("cliente2@demo.overol.cl", "Cristián", "Lagos", "CLIENT", "22222222-2")
+        # La suscripción la paga el usuario: los clientes de demo la tienen vigente (como seed_demo)
+        for email in ("cliente1@demo.overol.cl", "cliente2@demo.overol.cl"):
+            self.by_email(email)["subscription_expires_at"] = datetime.now(timezone.utc) + timedelta(days=7)
         self.add_user("admin@demo.overol.cl", "Ana", "Admin", "ADMIN", "33333333-3",
                       phone="+56 9 3333 3333", address="Oficina 1", commune="Santiago")
         self.add_professional(
@@ -165,6 +173,7 @@ class BackendSimulado:
             "id": uid, "email": email, "first_name": first, "last_name": last, "role": role,
             "rut": rut, "password": password, "phone": phone, "address": address, "commune": commune,
             "account_status": "ACTIVE", "failed": 0, "locked_until": 0, "professional": None,
+            "subscription_expires_at": None,
         }
         return uid
 
@@ -183,8 +192,8 @@ class BackendSimulado:
             "opinions": [{"quality": q, "punctuality": p, "treatment": t, "comment": c,
                           "created_at": "2026-11-01T10:00:00", "author_name": "Clara P."}
                          for q, p, t, c in opinions],
-            # Los perfiles de demo tienen suscripción vigente (el seed_demo real no la trae)
-            "subscription_expires_at": datetime.now(timezone.utc) + timedelta(days=20) if status == "APPROVED" else None,
+            # Apartado urgente: el primer profesional de demo lo atiende (como seed_demo)
+            "accepts_urgent": email == "profesional1@demo.overol.cl", "urgent_suspended_until": None,
         }
         return uid
 
@@ -250,8 +259,10 @@ class BackendSimulado:
             ("POST", "/auth/verification/documents/"): self._upload_documents,
             ("GET", "/auth/verification/messages/"): self._messages,
             ("POST", "/auth/verification/messages/"): self._send_message,
-            ("GET", "/payments/professional-subscription/"): self._subscription,
-            ("POST", "/payments/professional-subscription/transbank/"): self._start_subscription,
+            ("GET", "/payments/subscription/"): self._subscription,
+            ("POST", "/payments/subscription/transbank/"): self._start_subscription,
+            ("GET", "/urgent/strikes/"): self._my_strikes,
+            ("POST", "/admin/urgent/strikes/"): self._admin_add_strike,
             ("POST", "/assistant/chat/"): self._assistant,
             ("POST", "/ratings/"): self._rate,
             ("GET", "/claims/"): self._list_claims,
@@ -265,6 +276,7 @@ class BackendSimulado:
         protected[("POST", "/professionals/me/work-photos/")] = self._upload_photo
         protected[("GET", "/auth/admin/verifications/")] = lambda u, b: self._pending_list(u, query)
         protected[("GET", "/auth/admin/accounts/")] = lambda u, b: self._account_list(u, query)
+        protected[("GET", "/admin/urgent/strikes/")] = lambda u, b: self._admin_strikes(u, query)
         for prefix in ("/professionals/me/trades/", "/catalog/professionals/me/trades/"):
             protected[("GET", prefix)] = self._my_trades
             protected[("POST", prefix)] = self._add_trade
@@ -315,6 +327,12 @@ class BackendSimulado:
         match = re.fullmatch(r"/claims/(\d+)/(\w+)/", path)
         if method == "POST" and match and user:
             return self._claim_action(user, int(match.group(1)), match.group(2), body)
+        match = re.fullmatch(r"/urgent/strikes/(\d+)/appeal/", path)
+        if method == "POST" and match and user:
+            return self._appeal_strike(user, int(match.group(1)), body)
+        match = re.fullmatch(r"/admin/urgent/strikes/(\d+)/([\w-]+)/", path)
+        if method == "POST" and match and user:
+            return self._admin_strike_action(user, int(match.group(1)), match.group(2), body)
         match = re.fullmatch(r"/requests/(\d+)/(\w+)/", path)
         if method == "POST" and match:
             if not user:
@@ -503,6 +521,7 @@ class BackendSimulado:
                 "rating_avg": 0, "bio": "", "headline": "", "contact_preference": "", "work_days": [],
                 "work_start": None, "work_end": None, "is_available": True,
                 "coverage_communes": pro["coverage_communes"], "trades": trades, "opinions": [],
+                "accepts_urgent": False, "urgent_suspended_until": None,
             }
         return Respuesta(201, {"id": uid, "email": body["email"].lower(), "role": body["role"]})
 
@@ -512,25 +531,41 @@ class BackendSimulado:
         if user["role"] != "PROFESSIONAL" or not pro:
             return Respuesta(403, {"detail": "Solo los profesionales pueden gestionar su disponibilidad."})
         if method == "PATCH":
+            if "accepts_urgent" in body:
+                if body["accepts_urgent"] and self.urgent_suspended(pro):
+                    return Respuesta(403, {"detail": "Tu servicio en el apartado urgente está suspendido por acumular strikes."})
+                if body["accepts_urgent"] and pro["verification_status"] != "APPROVED":
+                    return Respuesta(403, {"detail": "Debes estar verificado para atender urgencias."})
+                pro["accepts_urgent"] = bool(body["accepts_urgent"])
             for field in ("work_days", "work_start", "work_end", "is_available", "coverage_communes"):
                 if field in body:
                     value = body[field]
                     if field in ("work_start", "work_end") and value:
                         value = value[:5] + ":00"  # TimeField: el backend la devuelve como HH:MM:SS
                     pro[field] = value
-        return Respuesta(200, {k: pro[k] for k in ("work_days", "work_start", "work_end", "is_available", "coverage_communes")})
+        data = {k: pro[k] for k in ("work_days", "work_start", "work_end", "is_available", "coverage_communes")}
+        suspended = self.urgent_suspended(pro)
+        data.update(accepts_urgent=pro["accepts_urgent"], urgent_strikes=self.active_strikes(pro),
+                    urgent_strike_limit=3, urgent_suspended_until=pro["urgent_suspended_until"].isoformat() if suspended else None)
+        return Respuesta(200, data)
 
     # ---------------- Solicitudes (apps/visits) ----------------
     def _expire(self):
-        """Vencimiento perezoso al listar o crear: hoy el backend usa 30 días (PEDIDO 5.6)."""
-        limit = datetime.now(timezone.utc) - timedelta(days=30)
+        """Vencimiento perezoso al listar o crear (expires_at). Una urgencia vencida da un strike."""
+        now = datetime.now(timezone.utc)
         for visit in self.visits.values():
-            if visit["status"] == "PENDING" and visit["created_at"] <= limit:
+            if visit["status"] == "PENDING" and visit["expires_at"] <= now:
                 visit["status"] = "EXPIRED"
+                if visit.get("is_urgent"):
+                    pro_user = self._pro_user(visit["professional"])
+                    self.add_strike(pro_user["professional"],
+                                    f"No aceptaste la solicitud urgente #{visit['id']} dentro del plazo de 3 horas.",
+                                    visit=visit["id"])
 
     def age_visit(self, vid, days):
         """Hace que una solicitud parezca creada hace `days` días."""
         self.visits[vid]["created_at"] -= timedelta(days=days)
+        self.visits[vid]["expires_at"] -= timedelta(days=days)
 
     def _pro_user(self, pid):
         return next((u for u in self.users.values() if u["professional"] and u["professional"]["id"] == pid), None)
@@ -550,6 +585,7 @@ class BackendSimulado:
             "problem_description": visit["problem_description"], "tentative_schedule": "",
             "visit_date": visit["visit_date"], "visit_time": visit["visit_time"], "commune": visit["commune"],
             "home_zone": None, "visit_address": visit["visit_address"], "status": visit["status"],
+            "is_urgent": bool(visit.get("is_urgent")),
             "rejection_reason": visit["rejection_reason"], "cancelled_by": visit["cancelled_by"],
             "cancel_reason": visit["cancel_reason"],
             "client_confirmed_at": iso(visit["client_confirmed_at"]),
@@ -595,32 +631,29 @@ class BackendSimulado:
         def fail(message, field=None):
             return Respuesta(400, {field: [message]} if field else {"non_field_errors": [message]})
 
+        urgent = bool(body.get("is_urgent"))
         if user["role"] != "CLIENT":
             return fail("Solo un cliente puede solicitar una visita.")
+        if not self.active_subscription(user):
+            return fail("Necesitas una suscripción mensual vigente para solicitar visitas.")
         if pro["verification_status"] != "APPROVED":
             return fail("El profesional no está verificado.")
-        if not self.active_subscription(pro):
-            return fail("El profesional no tiene una suscripción mensual vigente.")
+        if urgent and not (pro["accepts_urgent"] and not self.urgent_suspended(pro)):
+            return fail("El profesional no está disponible en el apartado urgente.")
         if not any(t["category_id"] == cid and name in t["specialties"] for t in pro["trades"]):
             return fail("La especialidad no pertenece al profesional seleccionado.")
         visit_date = date.fromisoformat(body["visit_date"]) if body.get("visit_date") else None
         if visit_date and visit_date < date.today():
             return fail("La fecha no puede estar en el pasado.", "visit_date")
-        if not visit_date:
+        if urgent:
+            body = {**body, "visit_date": (visit_date or date.today()).isoformat(),
+                    "visit_time": body.get("visit_time") or "Urgente"}
+        elif not visit_date:
             return fail("La fecha de visita es obligatoria.", "visit_date")
-        if not body.get("visit_time"):
-            return fail("La hora de visita es obligatoria.", "visit_time")
-        days = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
-        if days[visit_date.weekday()] not in {str(d).strip().lower() for d in pro["work_days"] or []}:
-            return fail("La solicitud está fuera de los días de atención del profesional.", "visit_date")
-        if not pro["work_start"] or not pro["work_end"]:
-            return fail("El profesional no tiene un horario de atención configurado.", "visit_time")
-        parts = re.split(r"\s*(?:-|–|—|a)\s*", body["visit_time"], maxsplit=1)
-        if not all(re.fullmatch(r"\d{2}:\d{2}", x.strip()) for x in (parts[0], parts[-1])):
-            return fail("La hora debe usar HH:MM o HH:MM - HH:MM.", "visit_time")
-        start, end = parts[0].strip(), parts[-1].strip()
-        if end <= start or start < pro["work_start"][:5] or end > pro["work_end"][:5]:
-            return fail("La solicitud está fuera del horario de atención del profesional.", "visit_time")
+        if not urgent:
+            problem = self._schedule_problem(pro, body, visit_date, fail)
+            if problem:
+                return problem
         if any(v["client"] == user["id"] and v["professional"] == pro["id"] and v["status"] == "PENDING"
                for v in self.visits.values()):
             return fail("Ya tienes una solicitud pendiente para este profesional.")
@@ -637,8 +670,8 @@ class BackendSimulado:
             "visit_time": body["visit_time"], "commune": body.get("commune", ""),
             "visit_address": body["visit_address"], "status": "PENDING", "rejection_reason": "",
             "cancelled_by": "", "cancel_reason": "", "client_confirmed_at": None,
-            "professional_confirmed_at": None, "completed_at": None,
-            "created_at": now, "expires_at": now + timedelta(days=30),
+            "professional_confirmed_at": None, "completed_at": None, "is_urgent": urgent,
+            "created_at": now, "expires_at": now + (timedelta(hours=3) if urgent else timedelta(hours=72)),
         }
         # Como visits/views.notify_new_visit: el profesional recibe el aviso
         pro_user = self._pro_user(pro["id"])
@@ -648,6 +681,22 @@ class BackendSimulado:
             f"{user['first_name']} {user['last_name']} te pidió una visita por {service}.", vid,
         )
         return Respuesta(201, self._visit_data(self.visits[vid], user))
+
+    def _schedule_problem(self, pro, body, visit_date, fail):
+        if not body.get("visit_time"):
+            return fail("La hora de visita es obligatoria.", "visit_time")
+        days = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+        if days[visit_date.weekday()] not in {str(d).strip().lower() for d in pro["work_days"] or []}:
+            return fail("La solicitud está fuera de los días de atención del profesional.", "visit_date")
+        if not pro["work_start"] or not pro["work_end"]:
+            return fail("El profesional no tiene un horario de atención configurado.", "visit_time")
+        parts = re.split(r"\s*(?:-|–|—|a)\s*", body["visit_time"], maxsplit=1)
+        if not all(re.fullmatch(r"\d{2}:\d{2}", x.strip()) for x in (parts[0], parts[-1])):
+            return fail("La hora debe usar HH:MM o HH:MM - HH:MM.", "visit_time")
+        start, end = parts[0].strip(), parts[-1].strip()
+        if end <= start or start < pro["work_start"][:5] or end > pro["work_end"][:5]:
+            return fail("La solicitud está fuera del horario de atención del profesional.", "visit_time")
+        return None
 
     def add_visit(self, client_email, pro_email, status="PENDING", **fields):
         """Crea una solicitud directamente (sin validar), para preparar una prueba."""
@@ -663,13 +712,14 @@ class BackendSimulado:
             "visit_time": "09:00 - 11:00", "commune": pro["coverage_communes"][0], "visit_address": client["address"],
             "status": status, "rejection_reason": "", "cancelled_by": "", "cancel_reason": "",
             "client_confirmed_at": None, "professional_confirmed_at": None, "completed_at": None,
-            "created_at": now, "expires_at": now + timedelta(days=30),
+            "is_urgent": False, "created_at": now, "expires_at": now + timedelta(hours=72),
         }
         self.visits[vid].update(fields)
         return vid
 
     def _visit_action(self, user, vid, action, body):
         """apps/visits/views.VisitActionView: 409 si la transición no vale, 403 sin permiso."""
+        self._expire()
         visit = self.visits.get(vid)
         if not visit:
             return Respuesta(404, {"detail": "No encontrado."})
@@ -828,18 +878,19 @@ class BackendSimulado:
         return Respuesta(201, item)
 
     # ---------------- Suscripción y pagos (apps/payments) ----------------
-    def active_subscription(self, pro):
-        return bool(pro.get("subscription_expires_at") and pro["subscription_expires_at"] > datetime.now(timezone.utc))
+    def active_subscription(self, owner):
+        """Suscripción vigente del usuario (cliente)."""
+        return bool(owner.get("subscription_expires_at") and owner["subscription_expires_at"] > datetime.now(timezone.utc))
 
     def _payment_data(self, payment):
-        return {k: payment[k] for k in ("id", "professional_profile_id", "amount", "buy_order",
+        return {k: payment[k] for k in ("id", "subscriber_id", "amount", "buy_order",
                                          "status", "created_at", "updated_at")}
 
-    def _start_payment(self, payer, amount, professional_id):
+    def _start_payment(self, payer, amount):
         pid = next(self.payment_ids)
         token = f"tbk-{pid:04d}"
         now = datetime.now(timezone.utc).isoformat()
-        self.payments[pid] = {"id": pid, "professional_profile_id": professional_id,
+        self.payments[pid] = {"id": pid, "subscriber_id": payer,
                               "amount": str(amount), "buy_order": f"ov-{pid:023d}", "status": "PENDING",
                               "created_at": now, "updated_at": now, "token": token, "payer": payer}
         return Respuesta(201, {**self._payment_data(self.payments[pid]),
@@ -847,31 +898,27 @@ class BackendSimulado:
                                "token": token, "environment": "sandbox"})
 
     def _subscription(self, user, _):
-        if user["role"] != "PROFESSIONAL":
-            return Respuesta(403, {"detail": "Solo los profesionales pueden consultar su suscripción."})
-        pro = user["professional"]
-        expires = pro.get("subscription_expires_at")
-        status = "ACTIVE" if self.active_subscription(pro) else "EXPIRED" if expires else "INACTIVE"
+        if user["role"] != "CLIENT":
+            return Respuesta(403, {"detail": "Solo los usuarios clientes tienen suscripción."})
+        expires = user.get("subscription_expires_at")
+        status = "ACTIVE" if self.active_subscription(user) else "EXPIRED" if expires else "INACTIVE"
         latest = next((p for p in sorted(self.payments.values(), key=lambda p: p["id"], reverse=True)
-                       if p["professional_profile_id"] == pro["id"]), None)
+                       if p["subscriber_id"] == user["id"]), None)
         return Respuesta(200, {
-            "professional_profile_id": pro["id"], "status": status, "amount": str(self.plan_amount),
-            "plan": {"code": "professional-monthly", "name": "Suscripción profesional mensual", "duration_months": 1},
+            "user_id": user["id"], "status": status, "amount": str(self.plan_amount),
+            "plan": {"code": "client-monthly", "name": "Suscripción mensual de usuario", "duration_months": 1},
             "expires_at": expires.isoformat() if expires else None,
             "latest_payment": self._payment_data(latest) if latest else None,
         })
 
     def _start_subscription(self, user, _):
-        if user["role"] != "PROFESSIONAL":
-            return Respuesta(403, {"detail": "Solo un profesional puede contratar esta suscripción."})
-        pro = user["professional"]
+        if user["role"] != "CLIENT":
+            return Respuesta(403, {"detail": "Solo un usuario cliente puede contratar esta suscripción."})
         if user["account_status"] != "ACTIVE":
             return Respuesta(403, {"detail": "La cuenta debe estar activa para contratar una suscripción."})
-        if pro["verification_status"] != "APPROVED":
-            return Respuesta(403, {"detail": "Debes estar verificado para contratar una suscripción."})
-        if any(p["professional_profile_id"] == pro["id"] and p["status"] == "PENDING" for p in self.payments.values()):
+        if any(p["subscriber_id"] == user["id"] and p["status"] == "PENDING" for p in self.payments.values()):
             return Respuesta(409, {"detail": "Ya existe un pago de suscripción pendiente."})
-        return self._start_payment(user["id"], self.plan_amount, pro["id"])
+        return self._start_payment(user["id"], self.plan_amount)
 
     def webpay_return(self, token, outcome="authorized"):
         """Simula que Transbank vuelve al backend: confirma y devuelve los parámetros con que
@@ -881,15 +928,138 @@ class BackendSimulado:
             payment["status"] = "REJECTED"
         elif payment["status"] == "PENDING":
             payment["status"] = "AUTHORIZED" if outcome == "authorized" else "REJECTED"
-            if payment["status"] == "AUTHORIZED" and payment["professional_profile_id"]:
-                pro = next(u["professional"] for u in self.users.values()
-                           if u["professional"] and u["professional"]["id"] == payment["professional_profile_id"])
-                start = max(pro.get("subscription_expires_at") or datetime.now(timezone.utc), datetime.now(timezone.utc))
-                pro["subscription_expires_at"] = start + timedelta(days=30)
-        params = {"status": payment["status"].lower() if outcome != "cancelled" else "cancelled"}
-        if payment["professional_profile_id"]:
-            params["professional_profile_id"] = str(payment["professional_profile_id"])
-        return params
+            if payment["status"] == "AUTHORIZED":
+                owner = self.users[payment["subscriber_id"]]
+                start = max(owner.get("subscription_expires_at") or datetime.now(timezone.utc), datetime.now(timezone.utc))
+                owner["subscription_expires_at"] = start + timedelta(days=30)
+        return {"status": payment["status"].lower() if outcome != "cancelled" else "cancelled",
+                "kind": "subscription"}
+
+    # ---------------- Apartado urgente: strikes (apps/visits) ----------------
+    def urgent_suspended(self, pro):
+        until = pro.get("urgent_suspended_until")
+        return bool(until and until > datetime.now(timezone.utc))
+
+    def active_strikes(self, pro):
+        return sum(1 for s in self.strikes.values() if s["professional"] == pro["id"] and s["status"] == "ACTIVE")
+
+    def _strike_data(self, strike):
+        pro_user = self._pro_user(strike["professional"])
+        return {**{k: strike[k] for k in ("id", "professional", "visit", "reason", "status", "appeal_status",
+                                           "appeal_ticket_id", "revoke_reason")},
+                "professional_name": f"{pro_user['first_name']} {pro_user['last_name']}",
+                "suspension_until": strike["suspension_until"].isoformat() if strike["suspension_until"] else None,
+                "created_at": strike["created_at"].isoformat()}
+
+    def _strike_summary(self, pro):
+        suspended = self.urgent_suspended(pro)
+        return {"accepts_urgent": pro["accepts_urgent"], "active_strikes": self.active_strikes(pro), "strike_limit": 3,
+                "suspended_until": pro["urgent_suspended_until"].isoformat() if suspended else None}
+
+    def add_strike(self, pro, reason, visit=None):
+        sid = next(self.strike_ids)
+        self.strikes[sid] = {"id": sid, "professional": pro["id"], "visit": visit, "reason": reason, "status": "ACTIVE",
+                             "appeal_status": "", "appeal_ticket_id": None, "revoke_reason": "",
+                             "suspension_until": None, "created_at": datetime.now(timezone.utc)}
+        pro_user = self._pro_user(pro["id"])
+        self.notifications_add(pro_user["id"], "Recibiste un strike en urgencias", reason, visit)
+        active = [s for s in self.strikes.values() if s["professional"] == pro["id"] and s["status"] == "ACTIVE"]
+        if len(active) >= 3:
+            until = datetime.now(timezone.utc) + timedelta(days=30)
+            pro.update(urgent_suspended_until=until, accepts_urgent=False)
+            for strike in active:
+                strike.update(status="SERVED", suspension_until=until)
+        return self.strikes[sid]
+
+    def _my_strikes(self, user, _):
+        if user["role"] != "PROFESSIONAL" or not user["professional"]:
+            return Respuesta(403, {"detail": "Solo los profesionales tienen strikes."})
+        self._expire()
+        pro = user["professional"]
+        mine = sorted((s for s in self.strikes.values() if s["professional"] == pro["id"]), key=lambda s: -s["id"])
+        return Respuesta(200, {**self._strike_summary(pro), "strikes": [self._strike_data(s) for s in mine]})
+
+    def _appeal_strike(self, user, sid, body):
+        strike = self.strikes.get(sid)
+        if not strike:
+            return Respuesta(404, {"detail": "No encontrado."})
+        if not user["professional"] or strike["professional"] != user["professional"]["id"]:
+            return Respuesta(403, {"detail": "No puedes apelar este strike."})
+        if strike["status"] == "REVOKED":
+            return Respuesta(409, {"detail": "El strike ya fue anulado."})
+        if strike["appeal_status"]:
+            return Respuesta(409, {"detail": "Este strike ya fue apelado."})
+        message = (body.get("message") or "").strip()
+        if not message:
+            return Respuesta(400, {"message": ["Este campo no puede estar en blanco."]})
+        tid = len(self.tickets) + 1
+        self.tickets[tid] = {"id": tid, "visit": strike["visit"], "subject": f"Apelación de strike #{sid}",
+                             "description": message, "response": "", "status": "OPEN", "user": user["id"],
+                             "created_at": datetime.now(timezone.utc).isoformat(),
+                             "updated_at": datetime.now(timezone.utc).isoformat()}
+        strike.update(appeal_status="PENDING", appeal_ticket_id=tid)
+        return Respuesta(201, self._strike_data(strike))
+
+    def _admin_strikes(self, user, query):
+        if user["role"] != "ADMIN":
+            return Respuesta(403, {"detail": "Solo un administrador puede acceder a este recurso."})
+        self._expire()
+        items = sorted(self.strikes.values(), key=lambda s: -s["id"])
+        if query.get("professional"):
+            items = [s for s in items if s["professional"] == int(query["professional"])]
+        if query.get("appeal_status"):
+            items = [s for s in items if s["appeal_status"] == query["appeal_status"].upper()]
+        data = [self._strike_data(s) for s in items]
+        if query.get("professional"):
+            pro_user = self._pro_user(int(query["professional"]))
+            if not pro_user:
+                return Respuesta(404, {"detail": "No encontrado."})
+            return Respuesta(200, {**self._strike_summary(pro_user["professional"]), "strikes": data})
+        return Respuesta(200, data)
+
+    def _admin_add_strike(self, user, body):
+        if user["role"] != "ADMIN":
+            return Respuesta(403, {"detail": "Solo un administrador puede acceder a este recurso."})
+        pro_user = self._pro_user(body.get("professional"))
+        reason = (body.get("reason") or "").strip()
+        if not pro_user or not reason:
+            return Respuesta(400, {"detail": "El profesional y el motivo son obligatorios."})
+        strike = self.add_strike(pro_user["professional"], reason)
+        self.audit_log.append(("add_urgent_strike", user["id"], pro_user["professional"]["id"]))
+        return Respuesta(201, {**self._strike_data(strike), "summary": self._strike_summary(pro_user["professional"])})
+
+    def _admin_strike_action(self, user, sid, action, body):
+        if user["role"] != "ADMIN":
+            return Respuesta(403, {"detail": "Solo un administrador puede acceder a este recurso."})
+        strike = self.strikes.get(sid)
+        if not strike:
+            return Respuesta(404, {"detail": "No encontrado."})
+        reason = (body.get("reason") or "").strip()
+        if not reason:
+            return Respuesta(400, {"reason": ["Este campo no puede estar en blanco."]})
+        pro = self._pro_user(strike["professional"])["professional"]
+        if action == "revoke":
+            if strike["status"] == "REVOKED":
+                return Respuesta(409, {"detail": "El strike ya fue anulado."})
+            until = strike["suspension_until"]
+            if strike["status"] == "SERVED" and until and pro["urgent_suspended_until"] == until and self.urgent_suspended(pro):
+                pro["urgent_suspended_until"] = None
+                for other in self.strikes.values():
+                    if other["professional"] == pro["id"] and other["status"] == "SERVED" and other["suspension_until"] == until:
+                        other.update(status="ACTIVE", suspension_until=None)
+            strike.update(status="REVOKED", revoke_reason=reason, suspension_until=None)
+            if strike["appeal_status"] == "PENDING":
+                strike["appeal_status"] = "ACCEPTED"
+        elif action == "reject-appeal":
+            if strike["appeal_status"] != "PENDING":
+                return Respuesta(409, {"detail": "El strike no tiene una apelación pendiente."})
+            strike["appeal_status"] = "REJECTED"
+        else:
+            return Respuesta(400, {"detail": "Acción no soportada."})
+        if strike["appeal_ticket_id"] in self.tickets:
+            self.tickets[strike["appeal_ticket_id"]].update(status="RESOLVED", response=reason)
+        self.audit_log.append((f"{action}_urgent_strike", user["id"], sid))
+        return Respuesta(200, {**self._strike_data(strike), "summary": self._strike_summary(pro)})
 
     # ---------------- Asistente (apps/assistant) ----------------
     def _assistant(self, user, body):
@@ -913,6 +1083,8 @@ class BackendSimulado:
         for field in ("visit", "quality", "punctuality", "treatment"):
             if body.get(field) in (None, ""):
                 errors[field] = ["Este campo es requerido."]
+        if not str(body.get("comment") or "").strip():
+            errors["comment"] = ["El comentario es obligatorio."]
         for field in ("quality", "punctuality", "treatment"):
             if field not in errors and not 1 <= int(body[field]) <= 5:
                 errors[field] = ["Asegúrese de que este valor es menor o igual a 5." if int(body[field]) > 5
@@ -1289,7 +1461,8 @@ class BackendSimulado:
         return {"id": target["id"], "email": target["email"], "username": target["email"].split("@")[0],
                 "first_name": target["first_name"], "last_name": target["last_name"], "phone": target["phone"],
                 "rut": target["rut"], "role": target["role"], "account_status": target["account_status"],
-                "date_joined": "2026-11-01T10:00:00Z", "last_login": None}
+                "date_joined": "2026-11-01T10:00:00Z", "last_login": None,
+                "professional_profile_id": (target["professional"] or {}).get("id")}
 
     def _account_list(self, user, query):
         if user["role"] != "ADMIN":
@@ -1383,6 +1556,7 @@ class BackendSimulado:
             "work_days": pro["work_days"] if visible else [],
             "work_start": pro["work_start"] if visible else None,
             "work_end": pro["work_end"] if visible else None, "rut": None, "address": None,
+            "accepts_urgent": pro["accepts_urgent"] and not self.urgent_suspended(pro),
         }
         if detail:
             data["opinions"] = pro["opinions"]
@@ -1391,7 +1565,7 @@ class BackendSimulado:
     def _approved(self):
         return [u for u in self.users.values()
                 if u["professional"] and u["professional"]["verification_status"] == "APPROVED"
-                and u["account_status"] == "ACTIVE" and self.active_subscription(u["professional"])]
+                and u["account_status"] == "ACTIVE" and u["professional"]["is_available"]]
 
     def _search(self, _, query):
         result = []
@@ -1404,6 +1578,8 @@ class BackendSimulado:
             if "specialty_id" in query and self.specialties.get(int(query["specialty_id"]), ("",))[0] not in specs:
                 continue
             if "commune" in query and query["commune"] not in pro["coverage_communes"]:
+                continue
+            if query.get("urgent") == "true" and not (pro["accepts_urgent"] and not self.urgent_suspended(pro)):
                 continue
             result.append(self._serialize(user))
         size = min(int(query.get("page_size", 20)), self.page_size_max)

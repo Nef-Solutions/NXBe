@@ -15,9 +15,14 @@ from .models import (
     Rating,
     SupportTicket,
     SupportTicketMessage,
+    UrgentStrike,
     VisitRequest,
 )
-from .services import expire_pending_requests
+from .services import (
+    REGULAR_RESPONSE_WINDOW,
+    URGENT_RESPONSE_WINDOW,
+    expire_pending_requests,
+)
 
 
 class VisitRequestSerializer(serializers.ModelSerializer):
@@ -34,7 +39,7 @@ class VisitRequestSerializer(serializers.ModelSerializer):
         model = VisitRequest
         fields = ('id', 'client', 'client_name', 'professional', 'professional_name', 'trade', 'specialty', 'specialty_name',
                   'category_name', 'problem_description', 'tentative_schedule', 'visit_date', 'visit_time',
-                  'commune', 'home_zone', 'visit_address', 'status', 'rejection_reason', 'cancelled_by',
+                  'commune', 'home_zone', 'visit_address', 'status', 'is_urgent', 'rejection_reason', 'cancelled_by',
                   'cancel_reason', 'client_confirmed_at', 'professional_confirmed_at', 'completed_at', 'expires_at',
                   'phone', 'address', 'contact_commune', 'counterpart_photo', 'created_at')
         read_only_fields = ('id', 'client', 'status', 'rejection_reason', 'cancelled_by', 'cancel_reason',
@@ -118,14 +123,19 @@ class VisitRequestSerializer(serializers.ModelSerializer):
         professional = attrs['professional']
         specialty = attrs.get('specialty')
         trade = attrs.get('trade')
+        is_urgent = bool(attrs.get('is_urgent'))
         if request.user.role != request.user.Role.CLIENT:
             raise serializers.ValidationError('Solo un cliente puede solicitar una visita.')
+        if not request.user.has_active_subscription:
+            raise serializers.ValidationError(
+                'Necesitas una suscripción mensual vigente para solicitar visitas.'
+            )
         if professional.user.account_status != professional.user.AccountStatus.ACTIVE:
             raise serializers.ValidationError('El profesional no está disponible.')
         if professional.verification_status != ProfessionalProfile.VerificationStatus.APPROVED:
             raise serializers.ValidationError('El profesional no está verificado.')
-        if not professional.has_active_subscription:
-            raise serializers.ValidationError('El profesional no tiene una suscripción mensual vigente.')
+        if is_urgent and not professional.offers_urgent:
+            raise serializers.ValidationError('El profesional no está disponible en el apartado urgente.')
         if specialty and not specialty.professionals.filter(pk=professional.pk).exists():
             raise serializers.ValidationError({'specialty': 'La especialidad no pertenece al profesional seleccionado.'})
         if trade:
@@ -143,6 +153,13 @@ class VisitRequestSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'trade': 'Debes indicar el oficio o una especialidad.'})
         if attrs.get('visit_date') and attrs['visit_date'] < timezone.localdate():
             raise serializers.ValidationError({'visit_date': 'La fecha no puede estar en el pasado.'})
+        if is_urgent:
+            # Las urgencias se atienden lo antes posible, fuera de la agenda habitual.
+            if not attrs.get('visit_date'):
+                attrs['visit_date'] = timezone.localdate()
+            if not attrs.get('visit_time'):
+                attrs['visit_time'] = 'Urgente'
+            return self._validate_common(attrs, request, professional)
         if not attrs.get('visit_date'):
             raise serializers.ValidationError({'visit_date': 'La fecha de visita es obligatoria.'})
         if not attrs.get('visit_time'):
@@ -154,6 +171,9 @@ class VisitRequestSerializer(serializers.ModelSerializer):
         start, end = self._time_bounds(attrs['visit_time'])
         if end <= start or start < professional.work_start or end > professional.work_end:
             raise serializers.ValidationError({'visit_time': 'La solicitud está fuera del horario de atención del profesional.'})
+        return self._validate_common(attrs, request, professional)
+
+    def _validate_common(self, attrs, request, professional):
         if VisitRequest.objects.filter(client=request.user, professional=professional, status=VisitRequest.Status.PENDING).exists():
             raise serializers.ValidationError('Ya tienes una solicitud pendiente para este profesional.')
         if not professional.is_available:
@@ -164,7 +184,8 @@ class VisitRequestSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         request = VisitRequest.objects.create(client=self.context['request'].user, **validated_data)
-        request.expires_at = request.created_at + timedelta(hours=72)
+        window = URGENT_RESPONSE_WINDOW if request.is_urgent else REGULAR_RESPONSE_WINDOW
+        request.expires_at = request.created_at + window
         request.save(update_fields=['expires_at'])
         return request
 
@@ -185,6 +206,23 @@ class RatingSerializer(serializers.ModelSerializer):
             'is_visible', 'is_reported',
         )
         read_only_fields = ('id', 'created_at', 'author', 'target', 'trade', 'author_name', 'category', 'is_visible', 'is_reported')
+        extra_kwargs = {
+            'comment': {
+                'required': True,
+                'allow_blank': False,
+                'max_length': 1000,
+                'error_messages': {
+                    'required': 'El comentario es obligatorio.',
+                    'blank': 'El comentario es obligatorio.',
+                },
+            },
+        }
+
+    def validate_comment(self, value):
+        value = (value or '').strip()
+        if not value:
+            raise serializers.ValidationError('El comentario es obligatorio.')
+        return value
 
     def get_author_name(self, obj):
         return f'{obj.author.first_name} {obj.author.last_name[:1]}.'.strip()
@@ -319,3 +357,30 @@ class SupportTicketMessageSerializer(serializers.ModelSerializer):
 
 class RatingReportSerializer(serializers.Serializer):
     reason = serializers.CharField(max_length=500, trim_whitespace=True)
+
+
+class UrgentStrikeSerializer(serializers.ModelSerializer):
+    professional_name = serializers.CharField(source='professional.user.get_full_name', read_only=True)
+    appeal_ticket_id = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = UrgentStrike
+        fields = (
+            'id', 'professional', 'professional_name', 'visit', 'reason', 'status',
+            'suspension_until', 'appeal_status', 'appeal_ticket_id', 'revoke_reason',
+            'revoked_at', 'created_by', 'created_at',
+        )
+        read_only_fields = fields
+
+
+class AdminStrikeCreateSerializer(serializers.Serializer):
+    professional = serializers.PrimaryKeyRelatedField(queryset=ProfessionalProfile.objects.all())
+    reason = serializers.CharField(max_length=500, trim_whitespace=True)
+
+
+class StrikeReasonSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=500, trim_whitespace=True)
+
+
+class StrikeAppealSerializer(serializers.Serializer):
+    message = serializers.CharField(max_length=500, trim_whitespace=True)

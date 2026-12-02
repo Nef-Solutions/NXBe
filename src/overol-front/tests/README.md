@@ -30,7 +30,7 @@ Reemplaza `requests.request`, así que ninguna petición sale a la red.
   - Catálogo paginado.
   - Disponibilidad del profesional.
   - Solicitudes con la misma validación del backend: 400 por campo o `non_field_errors`, 403 sin permiso y 409 en una transición inválida.
-  - Suscripción obligatoria para aparecer en el catálogo y recibir solicitudes, pago de la suscripción con Webpay (`backend.webpay_return(token, ...)` simula la vuelta), cédula por multipart, mensajes de verificación, asistente (429 y 503) y recuperación con código.
+  - Suscripción del usuario (cliente) obligatoria para enviar solicitudes, pago de la suscripción con Webpay (`backend.webpay_return(token, ...)` simula la vuelta), cédula por multipart, mensajes de verificación, asistente (429 y 503) y recuperación con código.
 - **Datos de demostración:** los mismos correos de `seed_demo` (contraseña `OverolDemo123!`), más un profesional pendiente de verificación y un cliente sin teléfono ni dirección.
 - **Interruptores:**
   - `backend.caido = True` simula el backend apagado.
@@ -58,7 +58,8 @@ Es una imitación: **no reemplaza las pruebas contra el backend real** (ver `PRU
 | `prueba_busqueda.py` | Palabra clave sin distinguir mayúsculas ni tildes, varias palabras, filtros, «Limpiar búsqueda», visitante sin nombres |
 | `prueba_catalogo.py` | Filtros enviados al backend, paginación, perfil público, formulario de solicitud, enlace directo, portada (54 oficios por categorías, cruce con el catálogo oficial y filtro al pulsar uno), oficios retirados ocultos aunque el backend los devuelva (catálogo, búsqueda, enlace directo, formulario de solicitud y solicitudes antiguas), backend caído |
 | `prueba_solicitudes.py` | Formulario (especialidad, dirección de `/me`, errores 400 legibles), Mis solicitudes y Solicitudes con pestañas, aceptar, rechazar con motivo, cancelar de ambos lados, finalizar y confirmar en los dos órdenes, contacto, 409, vencida y «Cerrada por Overol» |
-| `prueba_suscripcion_verificacion.py` | Suscripción y Webpay (formulario POST con `token_ws`, vuelta sin confiar en `?status=`, con y sin sesión), catálogo según la suscripción, cédula y mensajes de verificación |
+| `prueba_suscripcion_verificacion.py` | Suscripción del cliente ($5.000) y Webpay (formulario POST con `token_ws`, vuelta sin confiar en `?status=`, con y sin sesión), solicitudes según la suscripción, cédula y mensajes de verificación |
+| `prueba_urgencias.py` | Apartado urgente: filtro «Urgente», solicitud urgente (3 horas), strike al vencer, suspensión con 3 strikes, apelación a soporte y gestión del admin |
 | `prueba_asistente.py` | Círculo y panel del asistente (abrir, cerrar con X o círculo, con y sin sesión, admin sin círculo), historial en la sesión aunque cambie de sección, aviso de datos personales, 429 y 503 |
 | `prueba_valoraciones_reclamos.py` | Evaluar al profesional y al cliente (400 «ya calificado»), reclamos (crear, responder, mediación, resolución) y la tarifa informativa (sin pago de visitas; se ignora una vuelta de Webpay de visita) |
 | `prueba_notificaciones_tickets.py` | Notificaciones (contador, marcar una o todas, escape, cada uno las suyas) y tickets de soporte por solicitud con la respuesta del admin |

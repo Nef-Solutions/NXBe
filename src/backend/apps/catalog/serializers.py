@@ -26,12 +26,14 @@ class ProfessionalResultSerializer(serializers.ModelSerializer):
     address = serializers.SerializerMethodField()
     years_experience = serializers.SerializerMethodField()
     rating_count = serializers.SerializerMethodField()
+    accepts_urgent = serializers.BooleanField(source='offers_urgent', read_only=True)
 
     class Meta:
         model = ProfessionalProfile
         fields = ('id', 'name', 'first_name', 'last_name', 'specialties', 'categories', 'visit_fee', 'rating_avg',
                   'rating_count', 'verification_status', 'trades', 'work_photos', 'certifications', 'profile_photo', 'commune', 'bio',
-                  'coverage', 'work_days', 'work_start', 'work_end', 'years_experience', 'rut', 'address')
+                  'coverage', 'work_days', 'work_start', 'work_end', 'years_experience', 'rut', 'address',
+                  'accepts_urgent')
 
     def get_name(self, obj):
         return obj.user.get_full_name() if self._can_see_profile(obj) else None

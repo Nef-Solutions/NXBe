@@ -353,13 +353,19 @@ class ProfilePhotoSerializer(serializers.Serializer):
 
 
 class AdminAccountSerializer(serializers.ModelSerializer):
+    professional_profile_id = serializers.SerializerMethodField()
+
     class Meta:
         model = User
         fields = (
             'id', 'email', 'username', 'first_name', 'last_name', 'phone',
             'rut', 'role', 'account_status', 'date_joined', 'last_login',
+            'subscription_expires_at', 'professional_profile_id',
         )
         read_only_fields = fields
+
+    def get_professional_profile_id(self, obj):
+        return getattr(getattr(obj, 'professional_profile', None), 'id', None)
 
 
 class PendingVerificationSerializer(serializers.ModelSerializer):

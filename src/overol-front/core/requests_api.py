@@ -55,6 +55,8 @@ def from_api(data):
         "id": data["id"],
         "raw_status": data.get("status"),
         "status": ESTADOS.get(data.get("status"), data.get("status") or ""),
+        # Urgente: el profesional tiene 3 horas para aceptar o recibe un strike
+        "is_urgent": bool(data.get("is_urgent")),
         "client_name": data.get("client_name") or "",
         # Foto personal de la otra parte (el profesional ve la del cliente y viceversa), o ""
         "counterpart_photo": api_client.media_url(data.get("counterpart_photo")),
@@ -72,7 +74,7 @@ def from_api(data):
         "cancel_reason": data.get("cancel_reason") or "",
         "client_confirmed": bool(data.get("client_confirmed_at")),
         "professional_confirmed": bool(data.get("professional_confirmed_at")),
-        # Plazo tal como lo entrega el backend (hoy 30 días: PEDIDO 5.6)
+        # Plazo tal como lo entrega el backend (72 horas; 3 horas si es urgente)
         "expires_at": _fecha(data.get("expires_at"), with_time=True),
         "contact": contact,
     }
@@ -84,16 +86,22 @@ def list_requests():
     return [from_api(item) for item in items]
 
 
-def create_request(professional_id, specialty_id, description, visit_date, visit_time, commune, address):
-    return from_api(api_client.request("POST", "requests/", {
+def create_request(professional_id, specialty_id, description, visit_date, visit_time, commune, address,
+                   urgent=False):
+    """Crea la solicitud. Si es urgente, la fecha y la hora son opcionales (se atiende hoy)."""
+    payload = {
         "professional": professional_id,
         "specialty": specialty_id,
         "problem_description": description.strip(),
-        "visit_date": visit_date.isoformat(),
-        "visit_time": visit_time,
         "commune": commune,
         "visit_address": address.strip(),
-    }))
+        "is_urgent": bool(urgent),
+    }
+    if visit_date:
+        payload["visit_date"] = visit_date.isoformat()
+    if visit_time:
+        payload["visit_time"] = visit_time
+    return from_api(api_client.request("POST", "requests/", payload))
 
 
 def action(request_id, name, reason=None):
@@ -116,6 +124,10 @@ def get_availability():
         "work_end": (data.get("work_end") or "")[:5],
         "is_available": bool(data.get("is_available", True)),
         "coverage_communes": list(data.get("coverage_communes") or []),
+        "accepts_urgent": bool(data.get("accepts_urgent")),
+        "urgent_strikes": int(data.get("urgent_strikes") or 0),
+        "urgent_strike_limit": int(data.get("urgent_strike_limit") or 3),
+        "urgent_suspended_until": data.get("urgent_suspended_until"),
     }
 
 
@@ -143,9 +155,12 @@ ESTADOS_RECLAMO = {
 }
 
 
-def rate(visit_id, quality, punctuality, treatment, comment=""):
+def rate(visit_id, quality, punctuality, treatment, comment):
     """POST /ratings/: el cliente califica al profesional o el profesional al cliente
-    (el backend decide a quién según quién escribe). Una vez por persona y servicio."""
+    (el backend decide a quién según quién escribe). Una vez por persona y servicio.
+    El comentario es obligatorio."""
+    if not (comment or "").strip():
+        raise ValueError("El comentario es obligatorio.")
     return api_client.request("POST", "ratings/", {
         "visit": int(visit_id),
         "quality": int(quality),

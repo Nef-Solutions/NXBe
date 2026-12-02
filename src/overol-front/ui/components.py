@@ -387,6 +387,7 @@ SECTION_ICONS = {
     "Mi perfil": ":material/person:",
     "Cobertura": ":material/location_on:",
     "Suscripción": ":material/credit_card:",
+    "Urgencias": ":material/emergency:",
     "Verificación": ":material/badge:",
     "Desarrollo profesional": ":material/school:",
     "Indicadores": ":material/bar_chart:",

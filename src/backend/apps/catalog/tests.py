@@ -8,7 +8,7 @@ from PIL import Image
 from datetime import timedelta
 from rest_framework.exceptions import ValidationError
 from apps.authentication.models import User, ProfessionalProfile
-from apps.catalog.models import HomeZone, TradeCategory, Specialty
+from apps.catalog.models import HomeZone, ProfessionalTrade, TradeCategory, Specialty
 from apps.catalog.services import ProfessionalSearchService
 from rest_framework.test import APIClient
 
@@ -93,22 +93,36 @@ class CatalogSearchTestCase(TestCase):
         self.assertEqual(results.count(), 1)
         self.assertEqual(results.first().user.email, "juan@overol.cl")
 
-    def test_expired_subscription_hides_professional_from_search(self):
-        self.pro_aprobado.subscription_expires_at = timezone.now() - timedelta(seconds=1)
+    def test_professional_without_subscription_is_still_visible(self):
+        # La suscripción ahora la paga el usuario: el profesional aparece sin ella.
+        ProfessionalTrade.objects.get_or_create(professional=self.pro_aprobado, category=self.cat_gasfiteria)
+        self.pro_aprobado.subscription_expires_at = None
         self.pro_aprobado.save(update_fields=['subscription_expires_at'])
         self.assertEqual(
             ProfessionalSearchService.search(category_id=self.cat_gasfiteria.id).count(),
-            0,
+            1,
         )
-
-    def test_expired_subscription_hides_professional_detail(self):
         response = APIClient().get(f'/api/catalog/professionals/{self.pro_aprobado.pk}/')
         self.assertEqual(response.status_code, 200)
 
-        self.pro_aprobado.subscription_expires_at = timezone.now() - timedelta(seconds=1)
-        self.pro_aprobado.save(update_fields=['subscription_expires_at'])
-        response = APIClient().get(f'/api/catalog/professionals/{self.pro_aprobado.pk}/')
-        self.assertEqual(response.status_code, 404)
+    def test_urgent_filter_only_returns_professionals_with_urgent_enabled(self):
+        ProfessionalTrade.objects.get_or_create(professional=self.pro_aprobado, category=self.cat_gasfiteria)
+        self.assertEqual(
+            ProfessionalSearchService.search(category_id=self.cat_gasfiteria.id, urgent=True).count(),
+            0,
+        )
+        self.pro_aprobado.accepts_urgent = True
+        self.pro_aprobado.save(update_fields=['accepts_urgent'])
+        self.assertEqual(
+            ProfessionalSearchService.search(category_id=self.cat_gasfiteria.id, urgent=True).count(),
+            1,
+        )
+        self.pro_aprobado.urgent_suspended_until = timezone.now() + timedelta(days=30)
+        self.pro_aprobado.save(update_fields=['urgent_suspended_until'])
+        self.assertEqual(
+            ProfessionalSearchService.search(category_id=self.cat_gasfiteria.id, urgent=True).count(),
+            0,
+        )
 
     def test_search_by_home_zone(self):
         """Regla: Filtrar por zona del hogar."""

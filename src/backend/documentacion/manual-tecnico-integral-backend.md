@@ -12,8 +12,9 @@ de un servicio externo o no está implementada, se indica explícitamente.
 > relaciones actuales en Mermaid.
 
 > **Alcance de pagos:** Webpay Plus está configurado exclusivamente para
-> integración/sandbox. El plan profesional inicial cuesta **$10.000 CLP por un
-> mes**, editable desde Django Admin. La renovación es manual; no se realizan
+> integración/sandbox. Desde 2026-12 la suscripción la paga el **usuario
+> cliente** y cuesta **$5.000 CLP por un mes** (plan `client-monthly`), editable
+> desde Django Admin. La renovación es manual; no se realizan
 > cobros reales ni renovaciones automáticas.
 
 ## 1. Resumen ejecutivo
@@ -304,11 +305,18 @@ Los documentos de cédula se guardan bajo `PRIVATE_MEDIA_ROOT`, separado de
   No contiene el texto de la conversación.
 - `ProfessionalSubscriptionPlan`: código, nombre, monto, duración en meses y
   estado activo de un plan de suscripción. La base permite como máximo un plan
-  activo; la migración inicial crea `professional-monthly` por $10.000 CLP y
-  un mes.
+  activo; la migración inicial creó `professional-monthly` por $10.000 CLP y
+  `payments.0006` lo reemplazó por `client-monthly` ($5.000 CLP, un mes), que
+  paga el usuario cliente (`User.subscription_expires_at`).
+- `UrgentStrike`: strike de un profesional en el apartado urgente (solicitud
+  urgente vencida sin aceptar, o agregado por un admin). Estados `ACTIVE`,
+  `SERVED` (consumido por una suspensión) y `REVOKED`; apelación con ticket de
+  soporte. Con 3 vigentes se suspende `ProfessionalProfile.accepts_urgent` por
+  1 mes (`urgent_suspended_until`). Detalle de endpoints en la guía de
+  integración, sección «Apartado urgente y strikes».
 - `PaymentTransaction`: pago Webpay con orden, sesión, importe, estado,
-  respuesta de Transbank y hash del token. Se enlaza exactamente con una visita
-  **o** con un perfil profesional; una restricción de base de datos impide cero o
+  respuesta de Transbank y hash del token. Se enlaza exactamente con una visita,
+  un perfil profesional (pagos antiguos) **o** un usuario suscriptor (`subscriber`); una restricción de base de datos impide cero o
   dos objetivos simultáneos. Los pagos de suscripción conservan referencia al
   plan y una copia de la duración aplicable al iniciar el pago; `amount` conserva
   el importe efectivamente enviado. Así un cambio posterior del plan no altera
@@ -662,8 +670,8 @@ mismo objetivo. Se rechaza iniciar un segundo pago mientras haya otro pendiente.
 
 | Método y ruta | Rol | Descripción |
 |---|---|---|
-| `POST /api/payments/professional-subscription/transbank/` | Profesional autenticado | Inicia pago por el plan activo; recibe cuerpo vacío `{}`. |
-| `GET /api/payments/professional-subscription/` | Profesional autenticado | Devuelve `INACTIVE`, `ACTIVE` o `EXPIRED`, vigencia, plan activo e importe actual. |
+| `POST /api/payments/subscription/transbank/` | Cliente autenticado | Inicia pago por el plan activo ($5.000); recibe cuerpo vacío `{}`. |
+| `GET /api/payments/subscription/` | Cliente autenticado | Devuelve `INACTIVE`, `ACTIVE` o `EXPIRED`, vigencia, plan activo e importe actual. |
 
 Flujo:
 

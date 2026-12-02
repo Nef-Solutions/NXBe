@@ -153,6 +153,8 @@ def from_api(data, anonymous=False):
             if c.get("url") and (not c.get("category") or oficio_visible(c.get("category")))
         ],
         "rating_avg": round(float(data.get("rating_avg") or 0), 2),
+        # Atiende el apartado urgente (y no está suspendido por strikes)
+        "accepts_urgent": bool(data.get("accepts_urgent")),
         "opinions": opinions,
     }
 
@@ -226,7 +228,7 @@ def _specialty_id(specialty, category_id=None):
     return next((s["id"] for s in _specialties(category_id) if s["name"] == specialty), None)
 
 
-def list_professionals(trade="Todas", specialty="Todas", commune="Todas", anonymous=False):
+def list_professionals(trade="Todas", specialty="Todas", commune="Todas", anonymous=False, urgent=False):
     """
     Profesionales disponibles con esos filtros. El oficio, la especialidad y la comuna se
     piden al backend; la palabra clave se aplica después en el front (search_professionals),
@@ -246,6 +248,9 @@ def list_professionals(trade="Todas", specialty="Todas", commune="Todas", anonym
 
     if commune != "Todas":
         params["commune"] = commune
+
+    if urgent:
+        params["urgent"] = "true"
 
     found = {}
     for page in range(1, MAX_PAGINAS + 1):

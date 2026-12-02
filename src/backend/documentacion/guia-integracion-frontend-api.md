@@ -718,29 +718,85 @@ de Gemini, pero sí pasan por el throttle horario.
 - `503`: clave/proveedor Gemini no disponible.
 - La clasificación se limita a 30 tokens; no hay configuración desde frontend.
 
+## 8b. Apartado urgente y strikes
+
+**Profesional.** `PATCH /api/professionals/me/availability/` acepta
+`{"accepts_urgent": true|false}` para entrar o salir del apartado urgente
+(`403` si está suspendido o no verificado). El `GET` devuelve además
+`accepts_urgent`, `urgent_strikes` (vigentes), `urgent_strike_limit` (3) y
+`urgent_suspended_until`.
+
+**Búsqueda.** `GET /api/catalog/professionals/?urgent=true` (también
+`/api/professionals/search/`) devuelve solo profesionales con el apartado
+activo y sin suspensión. Cada resultado trae `accepts_urgent`.
+
+**Solicitud urgente.** `POST /api/requests/` con `"is_urgent": true`. La fecha
+y la hora son opcionales (se usa hoy y «Urgente») y no se valida la agenda del
+profesional. El profesional tiene **3 horas** (`expires_at`) para aceptarla;
+las normales tienen 72 horas. Cada solicitud devuelve `is_urgent`.
+
+**Strike.** Si una solicitud urgente vence sin que el profesional la acepte, el
+backend registra un strike (no hay strike si la rechaza o el cliente la
+cancela). Con **3 strikes vigentes** se suspende su apartado urgente por **1
+mes** (`urgent_suspended_until`), se desactiva `accepts_urgent` y no puede
+reactivarlo hasta que termine. El vencimiento corre al listar o crear
+solicitudes, antes de cada acción sobre una solicitud y con
+`python manage.py expire_visit_requests`.
+
+- `GET /api/urgent/strikes/` (profesional): `{accepts_urgent, active_strikes,
+  strike_limit, suspended_until, strikes: [...]}`.
+- `POST /api/urgent/strikes/{id}/appeal/` con `{"message": "..."}`: apela un
+  strike; crea un ticket de soporte (`appeal_ticket_id`) y deja
+  `appeal_status = "PENDING"`. `409` si ya fue apelado o anulado.
+
+**Administrador** (rol `ADMIN`):
+
+- `GET /api/admin/urgent/strikes/?professional=<perfil>&status=&appeal_status=PENDING`
+  lista strikes; con `professional` responde también el resumen.
+- `POST /api/admin/urgent/strikes/` con `{"professional": <perfil>, "reason": "..."}`
+  agrega un strike (aplica la misma suspensión al llegar a 3).
+- `POST /api/admin/urgent/strikes/{id}/revoke/` con `{"reason": "..."}` quita el
+  strike (acepta la apelación si había una). Si ese strike causó la suspensión
+  vigente, la levanta y los otros strikes de esa suspensión vuelven a estar vigentes.
+- `POST /api/admin/urgent/strikes/{id}/reject-appeal/` con `{"reason": "..."}`
+  rechaza la apelación y mantiene el strike.
+
+Todas las acciones del admin quedan en `AdminAuditLog` y cierran el ticket de
+apelación. `GET /api/auth/admin/accounts/{id}/` incluye `professional_profile_id`
+para llegar a los strikes desde una cuenta.
+
+**Calificaciones.** En `POST /api/ratings/` el campo `comment` es
+**obligatorio** (cliente y profesional); vacío o solo espacios responde `400`.
+
 ## 9. Pagos Webpay Plus (sandbox)
 
 El pago siempre se inicia en backend. El frontend no determina importe, no
 confirma autorización y no debe reutilizar un token de Webpay.
 
-### Suscripción profesional
+### Suscripción del usuario (cliente)
 
-- `GET /api/payments/professional-subscription/` (profesional autenticado):
+Desde diciembre de 2026 la suscripción mensual la paga el **usuario cliente**, no
+el profesional, y cuesta **$5.000 CLP** al mes. Sin suscripción vigente el
+cliente puede buscar y ver perfiles, pero `POST /api/requests/` responde `400`
+con «Necesitas una suscripción mensual vigente para solicitar visitas.». Los
+profesionales aparecen en el catálogo sin pagar suscripción.
+
+- `GET /api/payments/subscription/` (cliente autenticado; otro rol recibe `403`):
 
 ```json
 {
-  "professional_profile_id":7,
+  "user_id":12,
   "status":"ACTIVE",
-  "amount":"10000",
+  "amount":"5000",
   "plan":{
-    "code":"professional-monthly",
-    "name":"Suscripción profesional mensual",
+    "code":"client-monthly",
+    "name":"Suscripción mensual de usuario",
     "duration_months":1
   },
   "expires_at":"2026-12-13T23:59:59-03:00",
   "latest_payment":{
-    "id":31,"visit_id":null,"professional_profile_id":7,
-    "amount":"10000","buy_order":"ov-...","status":"AUTHORIZED",
+    "id":31,"visit_id":null,"professional_profile_id":null,"subscriber_id":12,
+    "amount":"5000","buy_order":"ov-...","status":"AUTHORIZED",
     "created_at":"...","updated_at":"..."
   }
 }
@@ -751,17 +807,18 @@ ser `null`.
 `amount` y `plan` describen el plan actualmente activo en la base de datos; el
 importe no es una constante del frontend.
 
-- `POST /api/payments/professional-subscription/transbank/` con `{}` inicia
-  un pago del plan activo; solo profesionales con cuenta activa y verificación
-  `APPROVED`. Si la verificación está pendiente o rechazada, responde `403`.
-  El cliente no envía monto ni duración. Respuesta `201`:
+- `POST /api/payments/subscription/transbank/` con `{}` inicia un pago del plan
+  activo; solo clientes con cuenta activa (`403` para otros roles o cuentas no
+  activas, `409` si ya hay un pago pendiente). El cliente no envía monto ni
+  duración. Respuesta `201`:
 
 ```json
 {
   "id":31,
   "visit_id":null,
-  "professional_profile_id":7,
-  "amount":"10000",
+  "professional_profile_id":null,
+  "subscriber_id":12,
+  "amount":"5000",
   "buy_order":"ov-...",
   "status":"PENDING",
   "created_at":"...",
@@ -772,15 +829,13 @@ importe no es una constante del frontend.
 }
 ```
 
-El plan inicial es `professional-monthly`, por $10.000 CLP y un mes. Un
-administrador puede cambiar monto/duración desde Django Admin; no existe un
-endpoint API para modificarlo. Los datos del plan y su duración se copian a la
-transacción al iniciarla, así los pagos pendientes conservan sus condiciones.
-Si no hay plan activo, la creación responde `409 Conflict` y la consulta de
-estado `503 Service Unavailable`.
-Las especialidades existentes no cambian con esta operación; se deben consultar
-desde `GET /api/catalog/specialties/` y no asumir que cada nueva categoría ya
-tiene especialidades asociadas.
+La migración `payments.0006` desactiva el plan `professional-monthly` ($10.000)
+y crea `client-monthly` por $5.000 CLP y un mes. Un administrador puede cambiar
+monto/duración desde Django Admin; no existe un endpoint API para modificarlo.
+Los datos del plan y su duración se copian a la transacción al iniciarla, así
+los pagos pendientes conservan sus condiciones.
+Si no hay plan activo, la creación y la consulta responden `503 Service Unavailable`.
+Los endpoints `/api/payments/professional-subscription/...` ya no existen.
 
 Navegación a Webpay: crear un formulario HTML y enviarlo por **POST** con
 `token_ws` al valor `url` recibido. No navegar con GET ni agregar el token a una
@@ -806,12 +861,12 @@ resultado y redirige al `PAYMENT_RESULT_URL` configurado para la aplicación con
 query params:
 
 ```text
-?status=authorized&professional_profile_id=7
+?status=authorized&kind=subscription
 ```
 
 o `status=rejected`, `status=cancelled` o `status=error`. La UI **no debe
 considerar la query string prueba definitiva del pago**. Al volver, consultar
-`GET /api/payments/professional-subscription/` con JWT para mostrar vigencia
+`GET /api/payments/subscription/` con JWT para mostrar vigencia
 persistida. La suscripción se renueva manualmente por un mes tras confirmación
 exitosa; no hay cobro recurrente.
 

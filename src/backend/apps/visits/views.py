@@ -12,9 +12,11 @@ from rest_framework.pagination import PageNumberPagination
 
 from apps.authentication.models import ProfessionalProfile, User
 
-from .models import AdminAuditLog, AfterSalesClaim, Notification, ProfessionalContent, Rating, SupportTicket, SupportTicketMessage, VisitRequest
-from .services import expire_pending_requests
-from .serializers import AdminContentSerializer, AdminRatingSerializer, ClaimSerializer, ContentProgressSerializer, ContentSerializer, NotificationSerializer, RatingReportSerializer, RatingSerializer, RejectSerializer, SupportTicketMessageSerializer, TicketSerializer, VisitRequestSerializer
+from django.db import transaction
+
+from .models import AdminAuditLog, AfterSalesClaim, Notification, ProfessionalContent, Rating, SupportTicket, SupportTicketMessage, UrgentStrike, VisitRequest
+from .services import URGENT_STRIKE_LIMIT, active_strike_count, add_urgent_strike, expire_pending_requests, revoke_urgent_strike
+from .serializers import AdminStrikeCreateSerializer, StrikeAppealSerializer, StrikeReasonSerializer, UrgentStrikeSerializer, AdminContentSerializer, AdminRatingSerializer, ClaimSerializer, ContentProgressSerializer, ContentSerializer, NotificationSerializer, RatingReportSerializer, RatingSerializer, RejectSerializer, SupportTicketMessageSerializer, TicketSerializer, VisitRequestSerializer
 
 
 class IsRoleAdmin(BasePermission):
@@ -50,6 +52,14 @@ class VisitListCreateView(ListCreateAPIView):
 
 def notify_new_visit(visit):
 	"""Avisa al profesional que un cliente le envió una solicitud de visita."""
+	if visit.is_urgent:
+		return notify(
+			visit.professional.user,
+			'Nueva solicitud URGENTE',
+			f'Tienes 3 horas para aceptar la solicitud urgente #{visit.pk}. '
+			'Si no la aceptas a tiempo recibirás un strike.',
+			visit,
+		)
 	client_name = visit.client.get_full_name() or 'Un cliente'
 	service = visit.specialty.name if visit.specialty_id else 'un servicio'
 	when = ''
@@ -71,6 +81,8 @@ class VisitActionView(APIView):
 	permission_classes = [IsAuthenticated]
 
 	def post(self, request, pk, action):
+		# Vence primero lo que superó su plazo (p. ej. urgencias de más de 3 horas).
+		expire_pending_requests()
 		visit = get_object_or_404(VisitRequest.objects.select_related('client', 'professional__user'), pk=pk)
 		try:
 			if action == 'accept':
@@ -555,3 +567,154 @@ class AdminAuditLogView(ListAPIView):
 		return self.get_paginated_response(data)
 
 # Create your views here.
+
+
+def _strike_summary(professional):
+	return {
+		'accepts_urgent': professional.accepts_urgent,
+		'active_strikes': active_strike_count(professional),
+		'strike_limit': URGENT_STRIKE_LIMIT,
+		'suspended_until': professional.urgent_suspended_until if professional.is_urgent_suspended else None,
+	}
+
+
+class ProfessionalStrikeListView(APIView):
+	"""Strikes del profesional autenticado y su estado en el apartado urgente."""
+
+	permission_classes = [IsAuthenticated]
+
+	def get(self, request):
+		if request.user.role != User.Role.PROFESSIONAL:
+			raise PermissionDenied('Solo los profesionales tienen strikes.')
+		expire_pending_requests()
+		professional = get_object_or_404(ProfessionalProfile, user=request.user)
+		return Response({
+			**_strike_summary(professional),
+			'strikes': UrgentStrikeSerializer(professional.urgent_strikes.select_related('professional__user'), many=True).data,
+		})
+
+
+class StrikeAppealView(APIView):
+	"""El profesional apela un strike: se crea un ticket hacia soporte."""
+
+	permission_classes = [IsAuthenticated]
+
+	def post(self, request, pk):
+		strike = get_object_or_404(UrgentStrike.objects.select_related('professional__user', 'visit'), pk=pk)
+		if strike.professional.user_id != request.user.pk:
+			raise PermissionDenied('No puedes apelar este strike.')
+		if strike.status == UrgentStrike.Status.REVOKED:
+			return Response({'detail': 'El strike ya fue anulado.'}, status=status.HTTP_409_CONFLICT)
+		if strike.appeal_status:
+			return Response({'detail': 'Este strike ya fue apelado.'}, status=status.HTTP_409_CONFLICT)
+		serializer = StrikeAppealSerializer(data=request.data)
+		serializer.is_valid(raise_exception=True)
+		message = serializer.validated_data['message']
+		with transaction.atomic():
+			ticket = SupportTicket.objects.create(
+				user=request.user,
+				visit=strike.visit,
+				subject=f'Apelación de strike #{strike.pk}',
+				description=message,
+			)
+			SupportTicketMessage.objects.create(ticket=ticket, sender=request.user, body=message)
+			strike.appeal_ticket = ticket
+			strike.appeal_status = UrgentStrike.AppealStatus.PENDING
+			strike.save(update_fields=['appeal_ticket', 'appeal_status'])
+		for admin in User.objects.filter(role=User.Role.ADMIN, is_active=True):
+			notify(admin, 'Nueva apelación de strike', f'{ticket.subject}: {message}', strike.visit)
+		return Response(UrgentStrikeSerializer(strike).data, status=status.HTTP_201_CREATED)
+
+
+class AdminStrikeListCreateView(APIView):
+	"""El administrador lista strikes (filtros: professional, status, appeal_status) o agrega uno."""
+
+	permission_classes = [IsAuthenticated, IsRoleAdmin]
+
+	def get(self, request):
+		expire_pending_requests()
+		queryset = UrgentStrike.objects.select_related('professional__user')
+		professional_id = request.query_params.get('professional')
+		if professional_id:
+			if not str(professional_id).isdigit():
+				raise ValidationError({'professional': 'Debe ser un id numérico.'})
+			queryset = queryset.filter(professional_id=professional_id)
+		for param in ('status', 'appeal_status'):
+			value = request.query_params.get(param)
+			if value:
+				queryset = queryset.filter(**{param: value.upper()})
+		data = UrgentStrikeSerializer(queryset, many=True).data
+		if professional_id:
+			professional = get_object_or_404(ProfessionalProfile, pk=professional_id)
+			return Response({**_strike_summary(professional), 'strikes': data})
+		return Response(data)
+
+	def post(self, request):
+		serializer = AdminStrikeCreateSerializer(data=request.data)
+		serializer.is_valid(raise_exception=True)
+		professional = serializer.validated_data['professional']
+		reason = serializer.validated_data['reason']
+		strike = add_urgent_strike(professional, reason, created_by=request.user)
+		AdminAuditLog.objects.create(
+			administrator=request.user,
+			action='add_urgent_strike',
+			reason=reason,
+			target_type='ProfessionalProfile',
+			target_id=professional.pk,
+		)
+		professional.refresh_from_db()
+		return Response(
+			{**UrgentStrikeSerializer(strike).data, 'summary': _strike_summary(professional)},
+			status=status.HTTP_201_CREATED,
+		)
+
+
+class AdminStrikeActionView(APIView):
+	"""Acciones del admin sobre un strike: revoke (quitarlo / aceptar apelación) o reject-appeal."""
+
+	permission_classes = [IsAuthenticated, IsRoleAdmin]
+
+	def post(self, request, pk, action):
+		strike = get_object_or_404(UrgentStrike.objects.select_related('professional__user', 'appeal_ticket'), pk=pk)
+		serializer = StrikeReasonSerializer(data=request.data)
+		serializer.is_valid(raise_exception=True)
+		reason = serializer.validated_data['reason']
+		if action == 'revoke':
+			try:
+				strike, lifted = revoke_urgent_strike(strike, request.user, reason)
+			except ValueError as error:
+				return Response({'detail': str(error)}, status=status.HTTP_409_CONFLICT)
+			if strike.appeal_status == UrgentStrike.AppealStatus.PENDING:
+				strike.appeal_status = UrgentStrike.AppealStatus.ACCEPTED
+				strike.save(update_fields=['appeal_status'])
+			self._close_ticket(strike, request.user, f'Apelación aceptada: {reason}')
+			audit_action = 'revoke_urgent_strike'
+		elif action == 'reject-appeal':
+			if strike.appeal_status != UrgentStrike.AppealStatus.PENDING:
+				return Response({'detail': 'El strike no tiene una apelación pendiente.'}, status=status.HTTP_409_CONFLICT)
+			strike.appeal_status = UrgentStrike.AppealStatus.REJECTED
+			strike.save(update_fields=['appeal_status'])
+			self._close_ticket(strike, request.user, f'Apelación rechazada: {reason}')
+			notify(strike.professional.user, 'Apelación rechazada', f'Tu apelación del strike #{strike.pk} fue rechazada. {reason}', strike.visit)
+			audit_action = 'reject_urgent_strike_appeal'
+		else:
+			return Response({'detail': 'Acción no soportada.'}, status=status.HTTP_400_BAD_REQUEST)
+		AdminAuditLog.objects.create(
+			administrator=request.user,
+			action=audit_action,
+			reason=reason,
+			target_type='UrgentStrike',
+			target_id=strike.pk,
+		)
+		strike.professional.refresh_from_db()
+		return Response({**UrgentStrikeSerializer(strike).data, 'summary': _strike_summary(strike.professional)})
+
+	@staticmethod
+	def _close_ticket(strike, admin, response):
+		ticket = strike.appeal_ticket
+		if ticket is None or ticket.status == SupportTicket.Status.RESOLVED:
+			return
+		ticket.response = response
+		ticket.status = SupportTicket.Status.RESOLVED
+		ticket.save(update_fields=['response', 'status', 'updated_at'])
+		SupportTicketMessage.objects.create(ticket=ticket, sender=admin, body=response)
