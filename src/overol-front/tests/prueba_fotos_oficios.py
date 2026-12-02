@@ -166,8 +166,8 @@ at = new_app(front, CLIENTE, client_navigation="Buscar profesionales", _client_p
              selected_professional=pro["id"])
 check(not at.exception and "Trabajos realizados" in md(at)
       and md(at).count(f'src="{BACKEND}/media/professional-work/') == 2, "cliente: galería con las fotos")
-check("Certificación de Gasfitería" in md(at) and f'href="{BACKEND}/media/certifications/titulo.pdf"' in md(at),
-      "cliente: certificación del oficio con enlace al archivo")
+check("Certificación de Gasfitería" in md(at) and any((b.key or "").startswith(f"cert_view_{pro['id']}_") for b in at.button),
+      "cliente: certificación del oficio con botón para verla en la misma página")
 
 anon = AppTest.from_file(os.path.join(front, "app.py"), default_timeout=60)
 anon.query_params["profesional"] = str(pro["id"])

@@ -33,6 +33,30 @@ LOCKED_ITEMS = (
 )
 
 
+
+def _is_pdf(url):
+    return (url or "").lower().split("?")[0].endswith(".pdf")
+
+
+@st.dialog("Certificación", width="large")
+def show_certification(cert):
+    """Muestra la certificación (PDF o imagen) en una ventana sobre la página."""
+    title = f'Certificación de {cert["trade"]}' if cert["trade"] else "Certificación general"
+    st.markdown(f"**{title}**")
+    if cert.get("verified"):
+        st.caption("Revisada por Overol")
+    url = cert["url"]
+    if not _is_pdf(url):
+        st.image(url, use_container_width=True)
+        return
+    try:
+        st.pdf(url, height=640)  # visor de PDF (paquete streamlit-pdf)
+    except Exception:
+        # Sin streamlit-pdf: el visor del navegador dentro de un marco
+        import streamlit.components.v1 as components
+
+        components.iframe(url, height=640)
+
 def _chips(items, css=""):
     return "".join(f'<span class="chip {css}">{escape(i)}</span>' for i in items)
 
@@ -235,18 +259,25 @@ def profile_sections(professional, owner=False):
     certs = ""
     for cert in cert_list:
         url = cert["url"]
-        kind = "PDF" if url.lower().split("?")[0].endswith(".pdf") else "Imagen"
+        kind = "PDF" if _is_pdf(url) else "Imagen"
         title = f'Certificación de {escape(cert["trade"])}' if cert["trade"] else "Certificación general"
         state = " · revisada por Overol" if cert.get("verified") else ""
         certs += (
             '<div class="cert-item">'
             f'<div><div class="exp-title">{title}</div>'
             f'<div class="exp-sub">{kind} adjunta por el profesional{state}</div></div>'
-            f'<a class="cert-link" href="{escape(url, quote=True)}" target="_blank" rel="noopener">Ver certificación</a>'
             "</div>"
         )
     if certs:
         _section("Certificaciones", "", certs)
+        # Se abren en una ventana dentro de la misma página (no en una pestaña nueva)
+        columns = st.columns(min(len(cert_list), 3))
+        for n, cert in enumerate(cert_list):
+            label = f'Ver {cert["trade"]}' if cert["trade"] else "Ver certificación"
+            with columns[n % len(columns)]:
+                if st.button(label, key=f'cert_view_{professional["id"]}_{n}', icon=":material/visibility:",
+                             use_container_width=True):
+                    show_certification(cert)
     elif owner:
         _section(
             "Certificaciones", "",

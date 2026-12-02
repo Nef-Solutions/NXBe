@@ -179,8 +179,11 @@ uploads.clear()
 pro["trades"][0]["certification"] = "/media/certifications/sec.pdf"
 at = new_app(front, CLIENTE, client_navigation="Buscar profesionales", _client_prev_menu="Buscar profesionales",
              selected_professional=pro["id"])
-check("Certificaciones" in md(at) and f'href="{BACKEND}/media/certifications/sec.pdf"' in md(at),
-      "perfil público: lista las certificaciones subidas")
+check("Certificaciones" in md(at) and any((b.key or "") == f"cert_view_{pro['id']}_0" for b in at.button)
+      and 'href="' + f"{BACKEND}/media/certifications/sec.pdf" not in md(at),
+      "perfil público: lista las certificaciones con un botón para verlas en la misma página")
+at.button(key=f"cert_view_{pro['id']}_0").click().run()
+check(not at.exception and "Certificación de" in md(at), "«Ver» abre la certificación en una ventana de la página")
 check("se paga directamente al profesional" in md(at), "perfil público: la tarifa recuerda que se paga al profesional")
 
 at = profile()
