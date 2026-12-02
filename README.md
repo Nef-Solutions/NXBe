@@ -71,7 +71,7 @@ Overol reúne toda la información en una sola plataforma:
 | **Visitante** | Ver la portada con buscador, el catálogo de oficios y los perfiles públicos de los trabajadores (sin datos personales ni de contacto). Registrarse e ingresar. |
 | **Cliente** | Buscar trabajadores por oficio, especialidad, comuna y palabra clave; usar el asistente Overil; solicitar visitas indicando la zona del hogar (cocina, baño, dormitorio, etc.), cancelarlas y confirmarlas; pagar la **suscripción mensual** ($5.000) para poder solicitar visitas, también **urgentes**; calificar al trabajador y reportar reseñas; hacer reclamos; abrir tickets en la zona de **Soporte** y conversar con el equipo; recibir notificaciones; subir, cambiar o quitar su foto de perfil y editar sus datos (salvo nombre y RUT). |
 | **Trabajador** | Lo mismo que el cliente salvo pagar suscripción y solicitar visitas, y además: perfil profesional con descripción, oficios, especialidades, certificaciones visibles en su perfil público y hasta 3 fotos de trabajos (que puede cambiar una por una); definir comunas, días, horarios y **tarifa de visita** (de $0 a $1.000.000 CLP); recibir una notificación con cada solicitud nueva; aceptar o rechazar solicitudes (con motivo), finalizar servicios y calificar al cliente; activar el **apartado urgente** (3 horas para aceptar; 3 strikes lo suspenden un mes, con apelación); usar **Soporte**; acceder al Centro de Desarrollo Profesional. |
-| **Administrador** | Ver **Indicadores** con gráficos (usuarios, verificados, solicitudes por semana y estado, oficios más pedidos); revisar y aprobar o rechazar la verificación de los trabajadores (con mensajes); gestionar cuentas; **moderar comentarios** con alertas de mal trato (ocultarlos o mostrarlos y sancionar al autor); mediar y resolver reclamos; gestionar strikes y apelaciones; responder tickets de soporte en una conversación. La bitácora y los contenidos del Centro de Desarrollo Profesional tienen API, pero por ahora se administran desde el panel de Django. |
+| **Administrador** | Ver **Indicadores** con gráficos (usuarios, verificados, solicitudes por semana y estado, oficios más pedidos); revisar y aprobar o rechazar la verificación de los trabajadores (con mensajes); gestionar cuentas; **moderar comentarios** con alertas de mal trato (ocultarlos o mostrarlos y sancionar al autor); mediar y resolver reclamos; gestionar strikes y apelaciones; responder tickets de soporte en una conversación. Administrar los contenidos del Centro de Desarrollo Profesional y revisar la **trazabilidad** (bitácora de acciones de los administradores). |
 
 ### Funcionalidades principales
 
@@ -300,7 +300,7 @@ Los crea el comando `seed_demo`, que deja a los trabajadores verificados, con ho
 | Backend | `docker compose exec backend python manage.py test` | `python manage.py test` (desde `src/backend/`) |
 | Front | — | `python tests/correr_pruebas.py` (desde `src/overol-front/`) |
 
-Estado al 02/12/2026: backend con 156 pruebas (141 pasan en SQLite; el resto necesita PostgreSQL/PostGIS o datos de migraciones) y front con 20 suites y 574 verificaciones, todas en verde. Las pruebas del backend usan una base de datos temporal y simulan Gemini y Transbank. Hay pruebas **unitarias** (serializadores y modelos) y de **integración** (recorren la API completa), documentadas en [pruebas-unitarias-integracion-y-otras.md](src/backend/documentacion/pruebas-unitarias-integracion-y-otras.md). Las pruebas de la API con Postman están en [`src/backend/documentacion/Postman/`](src/backend/documentacion/Postman/).
+Estado al 02/12/2026: backend con 158 pruebas (145 pasan en SQLite; el resto necesita PostgreSQL/PostGIS o datos de migraciones) y front con 21 suites y 603 verificaciones, todas en verde. Las pruebas del backend usan una base de datos temporal y simulan Gemini y Transbank. Hay pruebas **unitarias** (serializadores y modelos) y de **integración** (recorren la API completa), documentadas en [pruebas-unitarias-integracion-y-otras.md](src/backend/documentacion/pruebas-unitarias-integracion-y-otras.md). Las pruebas de la API con Postman están en [`src/backend/documentacion/Postman/`](src/backend/documentacion/Postman/).
 
 ## 🔌 API
 
@@ -330,14 +330,13 @@ El detalle de cada endpoint está en la [guía de integración front/API](src/ba
 
 ## 📌 Alcance actual
 
-**Implementado:** registro y verificación manual de trabajadores, búsqueda por palabra clave, filtros y asistente, perfiles con foto, tarifa de visita, cobertura y disponibilidad, solicitudes de visita con zona del hogar y vencimiento a las 72 horas, apartado urgente con strikes y apelaciones, notificaciones, calificaciones y reportes de reseñas, centro de desarrollo profesional, panel de administración (indicadores con gráficos, verificación, cuentas, moderación de comentarios, reclamos, urgencias y soporte), zona de soporte con conversación, asistente Overil, recuperación de contraseña por correo y suscripción mensual del cliente con Webpay Plus sandbox.
+**Implementado:** registro y verificación manual de trabajadores, búsqueda por palabra clave, filtros y asistente, perfiles con foto, tarifa de visita, cobertura y disponibilidad, solicitudes de visita con zona del hogar y vencimiento a las 72 horas, apartado urgente con strikes y apelaciones, notificaciones, calificaciones y reportes de reseñas, centro de desarrollo profesional, panel de administración (indicadores con gráficos, verificación, cuentas, moderación de comentarios, reclamos, urgencias, contenidos, trazabilidad y soporte), zona de soporte con conversación, asistente Overil, recuperación de contraseña por correo y suscripción mensual del cliente con Webpay Plus sandbox.
 
 > **Cobros:** Overol solo cobra la suscripción mensual de los clientes ($5.000). El cliente le paga la visita directamente al trabajador; la tarifa del perfil es informativa y Overol no cobra comisión.
 
 **Fuera del alcance actual:**
 
 - Cobros reales y renovación automática de la suscripción.
-- Pantallas del front para la bitácora y los contenidos del centro profesional: los endpoints existen, pero hoy se gestionan desde el panel de Django.
 - Mapas en el front.
 
 ## 🔒 Seguridad y privacidad

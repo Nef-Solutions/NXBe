@@ -481,8 +481,9 @@ class AdminContentListCreateView(APIView):
 	permission_classes = [IsAuthenticated, IsRoleAdmin]
 
 	def get(self, request):
-		return Response(ContentSerializer(
-			ProfessionalContent.objects.all().order_by('module', 'order'),
+		# Incluye los ocultos y su `is_visible`, para poder volver a publicarlos.
+		return Response(AdminContentSerializer(
+			ProfessionalContent.objects.all().order_by('module', 'order', 'id'),
 			many=True,
 		).data)
 
@@ -532,6 +533,8 @@ class AdminContentDetailView(APIView):
 
 
 class AdminStatsView(APIView):
+	"""Indicadores heredados. El panel usa GET /api/auth/admin/stats/, más completo y sin contar
+	administradores; esta ruta se mantiene por compatibilidad (aquí `users` sí los incluye)."""
 	permission_classes = [IsAuthenticated, IsRoleAdmin]
 
 	def get(self, request):
@@ -545,11 +548,11 @@ class AdminStatsView(APIView):
 			).count(),
 			'requests_by_status': {
 				row['status']: row['count']
-				for row in VisitRequest.objects.values('status').annotate(count=Count('id'))
+				for row in VisitRequest.objects.order_by().values('status').annotate(count=Count('id'))
 			},
 			'claims_by_status': {
 				row['status']: row['count']
-				for row in AfterSalesClaim.objects.values('status').annotate(count=Count('id'))
+				for row in AfterSalesClaim.objects.order_by().values('status').annotate(count=Count('id'))
 			},
 		})
 
@@ -589,6 +592,8 @@ class AdminAuditLogView(ListAPIView):
 		data = [{
 			'id': entry.pk,
 			'administrator': entry.administrator_id,
+			'administrator_name': entry.administrator.get_full_name() or entry.administrator.email,
+			'administrator_email': entry.administrator.email,
 			'action': entry.action,
 			'reason': entry.reason,
 			'target_type': entry.target_type,

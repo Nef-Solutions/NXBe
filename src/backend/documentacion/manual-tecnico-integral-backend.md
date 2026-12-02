@@ -680,13 +680,16 @@ clasificó los tickets existentes:
 
 ### Bitácora e indicadores heredados
 
-- `GET /api/admin/audit-log/` (admin, paginado): filtros `user`, `action`,
-  `from`, `to` (`AAAA-MM-DD`).
+- `GET /api/admin/audit-log/` (admin, paginado, del más nuevo al más antiguo):
+  filtros `user`, `action`, `from`, `to` (`AAAA-MM-DD`). Cada registro trae
+  `administrator_name` y `administrator_email`. Lo muestra la pantalla
+  «Trazabilidad» del front.
 - `GET /api/admin/stats/` (admin) es la versión **heredada** de indicadores:
   `{users, professionals, verified_professionals, requests_by_status,
-  claims_by_status}`. Sus conteos por estado no limpian el `ordering` del
-  modelo (`-created_at`) y pueden salir partidos. El panel usa
-  `GET /api/auth/admin/stats/`, que sí aplica `.order_by()` antes de agrupar.
+  claims_by_status}`. Agrupa con `.order_by()` explícito. Sus conteos son
+  correctos: Django no usa el `ordering` del modelo en las agrupaciones. A
+  diferencia de la nueva, `users` incluye a los administradores. El panel usa
+  `GET /api/auth/admin/stats/`; esta se mantiene por compatibilidad.
 
 ## 9. Overil: asistente de hogar
 
@@ -1018,8 +1021,8 @@ flujo completo de retorno necesita callback accesible desde Transbank.
   porque no hay renovación automática que cancelar.
 - `ProfessionalProfile.subscription_expires_at` quedó del modelo anterior y ya
   no se usa para la visibilidad.
-- `GET /api/admin/stats/` (heredado) duplica parte de `GET /api/auth/admin/stats/`
-  y puede partir los conteos por estado; se mantiene por compatibilidad.
+- `GET /api/admin/stats/` (heredado) duplica parte de `GET /api/auth/admin/stats/`;
+  se mantiene por compatibilidad.
 - Las marcas de moderación son orientativas: no ocultan ni sancionan solas.
 - Overil no conserva contexto entre llamadas ni historial de mensajes.
 - El texto enviado al asistente se procesa con Google; no enviar información

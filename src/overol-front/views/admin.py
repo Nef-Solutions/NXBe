@@ -1,10 +1,9 @@
 """Vistas del rol Administrador (RF 001, 008, 009) contra el backend.
 
-Lo que tiene endpoint: indicadores de reclamos y tickets, verificaciones pendientes (lista
-paginada, detalle, cédula, aprobar o rechazar), cuentas (lista paginada, detalle y cambio de
-estado), reclamos (resolver) y la bandeja de soporte (resolver).
-Sin endpoint (ocultas, PANTALLAS_PENDIENTES_API y PEDIDO): moderación de reseñas, contenidos y
-bitácora.
+Pantallas: indicadores, verificaciones pendientes (lista paginada, detalle, cédula, aprobar o
+rechazar), cuentas (lista paginada, detalle y cambio de estado), moderación de comentarios,
+reclamos (mediar y resolver), urgencias (strikes y apelaciones), contenidos del centro
+profesional, trazabilidad (bitácora) y la bandeja de soporte.
 """
 
 from collections import Counter
@@ -72,7 +71,7 @@ def admin_dashboard(user):
 
     page_header(
         "Panel de administración",
-        "Verificaciones, cuentas, reclamos, strikes de urgencias y la bandeja de soporte.",
+        "Verificaciones, cuentas, moderación, reclamos, urgencias, contenidos, trazabilidad y soporte.",
     )
 
     # Al cambiar de sección se olvida la opción elegida en el menú lateral
@@ -104,6 +103,12 @@ def admin_dashboard(user):
 
     elif menu == "Urgencias":
         admin_urgent(user)
+
+    elif menu == "Contenidos":
+        admin_contents(user)
+
+    elif menu == "Trazabilidad":
+        admin_audit(user)
 
     elif menu == "Soporte":
         admin_support(user)
@@ -787,6 +792,17 @@ def admin_claims(user):
                     st.rerun()
 
 
+def _set_ticket_status(tid, status):
+    """Cambia un ticket entre «Abierto» y «En revisión» (PATCH /api/tickets/{id}/status/)."""
+    try:
+        api_client.set_ticket_status(tid, status)
+    except api_client.ApiError as error:
+        flash(f"No se pudo cambiar el estado del ticket #{tid}. {error}", "error")
+        return
+    label = api_client.ESTADOS_TICKET.get(status, status)
+    flash(f"Ticket #{tid} marcado como «{label}».")
+
+
 def admin_support(user):
     """Bandeja de soporte: todos los tickets de clientes y profesionales (GET /api/tickets/?status=&category=),
     con quién lo envió, su conversación (GET/POST .../messages/) y «Responder y resolver» (POST .../resolve/)."""
@@ -828,6 +844,13 @@ def admin_support(user):
             )
             if is_open:
                 ticket_thread(ticket, True, "admin")
+            if ticket.get("status") == "OPEN":
+                st.button("Marcar «En revisión»", key=f"support_review_{tid}", icon=":material/pending_actions:",
+                          help="Indica que ya lo estás viendo; el usuario lo ve como «En revisión».",
+                          on_click=_set_ticket_status, args=(tid, "IN_REVIEW"))
+            elif ticket.get("status") == "IN_REVIEW":
+                st.button("Volver a «Abierto»", key=f"support_reopen_{tid}", icon=":material/undo:",
+                          on_click=_set_ticket_status, args=(tid, "OPEN"))
             if ticket.get("status") != "RESOLVED":
                 response = st.text_area("Respuesta final al usuario", max_chars=MAX_TEXTO, key=f"support_reply_{tid}")
                 if st.button("Responder y resolver", type="primary", key=f"support_resolve_{tid}"):
@@ -979,3 +1002,217 @@ def admin_urgent(user):
                     reason = st.text_input("Motivo (obligatorio)", max_chars=MAX_TEXTO, key=f"revoke_reason_{sid}")
                     if st.button("Quitar strike", key=f"revoke_strike_{sid}", type="primary"):
                         _strike_action(sid, "revoke", reason, f"Strike #{sid} anulado.")
+
+
+# ------------------------------------------------------------
+# Contenidos del centro profesional (GET/POST/PATCH/DELETE /api/admin/professional-center/content/)
+# ------------------------------------------------------------
+
+CONTENT_EDIT_KEY = "_content_editing"
+MAX_TITULO_CONTENIDO = 160
+
+
+def _content_payload(prefix):
+    """Datos del formulario de contenido, o None (con el error mostrado) si algo no sirve."""
+    title = (st.session_state.get(f"{prefix}_title") or "").strip()
+    url = (st.session_state.get(f"{prefix}_url") or "").strip()
+    if not title:
+        st.error("Escribe el título.")
+        return None
+    if not url.lower().startswith(("http://", "https://")):
+        st.error("El enlace debe empezar con http:// o https://.")
+        return None
+    module = next(k for k, v in api_client.MODULOS_CONTENIDO.items() if v == st.session_state.get(f"{prefix}_module"))
+    return {
+        "title": title,
+        "description": (st.session_state.get(f"{prefix}_description") or "").strip(),
+        "module": module,
+        "url": url,
+        "is_external": bool(st.session_state.get(f"{prefix}_external")),
+        "is_visible": bool(st.session_state.get(f"{prefix}_visible")),
+        "order": int(st.session_state.get(f"{prefix}_order") or 0),
+    }
+
+
+def _content_fields(prefix, content=None):
+    """Campos del formulario de contenido (vacíos para uno nuevo, con sus valores para editar)."""
+    content = content or {}
+    modules = list(api_client.MODULOS_CONTENIDO.values())
+    current = api_client.MODULOS_CONTENIDO.get(content.get("module"), modules[0])
+    st.text_input("Título", value=content.get("title", ""), max_chars=MAX_TITULO_CONTENIDO, key=f"{prefix}_title")
+    c1, c2 = st.columns(2)
+    c1.selectbox("Módulo", modules, index=modules.index(current), key=f"{prefix}_module")
+    c2.number_input("Orden dentro del módulo", min_value=0, max_value=999, step=1,
+                    value=int(content.get("order") or 0), key=f"{prefix}_order")
+    st.text_input("Enlace", value=content.get("url", ""), placeholder="https://www.youtube.com/watch?v=…",
+                  key=f"{prefix}_url")
+    st.text_area("Descripción", value=content.get("description", ""), max_chars=MAX_TEXTO, key=f"{prefix}_description")
+    c3, c4 = st.columns(2)
+    c3.checkbox("Es un sitio externo (YouTube, SII, etc.)", value=bool(content.get("is_external", True)),
+                key=f"{prefix}_external")
+    c4.checkbox("Visible para los profesionales", value=bool(content.get("is_visible", True)), key=f"{prefix}_visible")
+
+
+def _content_visibility(cid, title, visible):
+    try:
+        if visible:
+            api_client.admin_update_content(cid, {"is_visible": True})
+        else:
+            api_client.admin_hide_content(cid)
+    except api_client.ApiError as error:
+        flash(f"No se pudo actualizar «{title}». {error}", "error")
+        return
+    flash(f"«{title}» " + ("vuelve a estar visible." if visible else "quedó oculto para los profesionales."))
+
+
+def _toggle_content_edit(cid):
+    st.session_state[CONTENT_EDIT_KEY] = None if st.session_state.get(CONTENT_EDIT_KEY) == cid else cid
+
+
+def admin_contents(user):
+    """Contenidos del Centro de Desarrollo Profesional: agregar, editar, ocultar y volver a publicar."""
+    section("Contenidos del centro profesional")
+    st.caption(
+        "Guías, videos y enlaces que ven los profesionales en «Desarrollo profesional». Ocultar un "
+        "contenido no lo borra: deja de mostrarse y se puede volver a publicar. Cada cambio queda en la trazabilidad."
+    )
+
+    with st.expander("Agregar contenido", icon=":material/add:"):
+        with st.form("content_new_form"):
+            _content_fields("content_new")
+            created = st.form_submit_button("Agregar contenido", type="primary", key="content_new_send")
+        if created:
+            payload = _content_payload("content_new")
+            if payload:
+                try:
+                    result = api_client.admin_create_content(payload)
+                except api_client.ApiError as error:
+                    st.error(f"No se pudo agregar el contenido. {error}")
+                else:
+                    for field in ("title", "module", "order", "url", "description", "external", "visible"):
+                        st.session_state.pop(f"content_new_{field}", None)
+                    flash(f"Contenido «{result.get('title', payload['title'])}» agregado.")
+                    st.rerun()
+
+    try:
+        contents = api_client.admin_list_content()
+    except api_client.ApiError as error:
+        _api_problem(error, "los contenidos")
+        return
+
+    modules = {"Todos los módulos": None, **{v: k for k, v in api_client.MODULOS_CONTENIDO.items()}}
+    c1, c2 = st.columns(2)
+    module = modules[c1.selectbox("Módulo", list(modules), key="content_module_filter")]
+    visibility = c2.selectbox("Visibilidad", ["Todos", "Visibles", "Ocultos"], key="content_visibility_filter")
+    shown = [
+        c for c in contents
+        if (module is None or c.get("module") == module)
+        and (visibility == "Todos" or bool(c.get("is_visible", True)) == (visibility == "Visibles"))
+    ]
+    visible_total = sum(1 for c in contents if c.get("is_visible", True))
+    st.caption(f"{_plural(len(contents), 'contenido', 'contenidos')} · {visible_total} visibles · "
+               f"{len(contents) - visible_total} ocultos")
+
+    if not shown:
+        empty_state("", "No hay contenidos con estos filtros", "Agrega uno o cambia los filtros.")
+        return
+
+    editing = st.session_state.get(CONTENT_EDIT_KEY)
+    for content in sorted(shown, key=lambda c: (c.get("module", ""), c.get("order", 0), c.get("id", 0))):
+        cid = content["id"]
+        visible = bool(content.get("is_visible", True))
+        with st.container(border=True, key=f"admin_content_{cid}"):
+            st.markdown(f"**{escape(content.get('title') or '')}**")
+            status_badge("Visible" if visible else "Oculto")
+            st.caption(" · ".join(filter(None, [
+                api_client.MODULOS_CONTENIDO.get(content.get("module"), content.get("module")),
+                f"Orden {content.get('order', 0)}",
+                "Sitio externo" if content.get("is_external") else "",
+            ])))
+            if content.get("description"):
+                st.write(content["description"])
+            if content.get("url"):
+                st.link_button("Abrir enlace", content["url"], icon=":material/open_in_new:")
+            actions = st.columns(2)
+            actions[0].button("Cerrar edición" if editing == cid else "Editar", key=f"content_edit_{cid}",
+                              icon=":material/edit:", on_click=_toggle_content_edit, args=(cid,))
+            if visible:
+                actions[1].button("Ocultar", key=f"content_hide_{cid}", icon=":material/visibility_off:",
+                                  on_click=_content_visibility, args=(cid, content.get("title"), False))
+            else:
+                actions[1].button("Volver a publicar", key=f"content_show_{cid}", icon=":material/visibility:",
+                                  on_click=_content_visibility, args=(cid, content.get("title"), True))
+            if editing == cid:
+                with st.form(f"content_edit_form_{cid}"):
+                    _content_fields(f"content_{cid}", content)
+                    saved = st.form_submit_button("Guardar cambios", type="primary", key=f"content_save_{cid}")
+                if saved:
+                    payload = _content_payload(f"content_{cid}")
+                    if payload:
+                        try:
+                            api_client.admin_update_content(cid, payload)
+                        except api_client.ApiError as error:
+                            st.error(f"No se pudo guardar. {error}")
+                        else:
+                            st.session_state[CONTENT_EDIT_KEY] = None
+                            flash(f"Contenido «{payload['title']}» actualizado.")
+                            st.rerun()
+
+
+# ------------------------------------------------------------
+# Trazabilidad (GET /api/admin/audit-log/)
+# ------------------------------------------------------------
+
+AUDIT_PAGE_SIZE = 20
+
+
+def _reset_audit_page():
+    st.session_state["_audit_page"] = 1
+
+
+def admin_audit(user):
+    """Trazabilidad: lo que hicieron los administradores (bitácora del backend), con filtros."""
+    section("Trazabilidad")
+    st.caption(
+        "Registro de las acciones de los administradores: verificaciones, cambios de cuenta, moderación, "
+        "reclamos, tickets, strikes, contenidos y cada vez que alguien abre una cédula. No se puede editar ni borrar."
+    )
+
+    actions = {"Todas las acciones": None, **{v: k for k, v in api_client.ACCIONES_BITACORA.items()}}
+    c1, c2 = st.columns([2, 1])
+    action = actions[c1.selectbox("Acción", list(actions), key="audit_action", on_change=_reset_audit_page)]
+    account = c2.number_input("ID de cuenta afectada", min_value=0, step=1, value=0, key="audit_user",
+                              help="Muestra solo las acciones sobre esa cuenta (0 = todas).", on_change=_reset_audit_page)
+    c3, c4 = st.columns(2)
+    date_from = c3.date_input("Desde", value=None, format="DD-MM-YYYY", key="audit_from", on_change=_reset_audit_page)
+    date_to = c4.date_input("Hasta", value=None, format="DD-MM-YYYY", key="audit_to", on_change=_reset_audit_page)
+    if date_from and date_to and date_from > date_to:
+        st.warning("La fecha «Desde» es posterior a «Hasta».")
+        return
+
+    page = st.session_state.get("_audit_page", 1)
+    try:
+        data = api_client.admin_audit_log(page, AUDIT_PAGE_SIZE, action=action, user_id=account or None,
+                                          date_from=date_from, date_to=date_to)
+    except api_client.ApiError as error:
+        _api_problem(error, "la trazabilidad")
+        return
+
+    entries = data.get("results", [])
+    if not entries:
+        empty_state("", "Sin registros", "No hay acciones de administradores con estos filtros.")
+        return
+
+    st.caption(_plural(data.get("count", len(entries)), "acción registrada", "acciones registradas"))
+    rows = [{
+        "Fecha": _fecha(entry.get("created_at")),
+        "Administrador": entry.get("administrator_name") or entry.get("administrator_email")
+        or f"#{entry.get('administrator')}",
+        "Acción": api_client.ACCIONES_BITACORA.get(entry.get("action"), entry.get("action")),
+        "Sobre": f"{api_client.OBJETOS_BITACORA.get(entry.get('target_type'), entry.get('target_type'))} "
+                 f"#{entry.get('target_id')}",
+        "Motivo": entry.get("reason") or "",
+    } for entry in entries]
+    st.dataframe(rows, hide_index=True, use_container_width=True, key="audit_table",
+                 column_config={"Motivo": st.column_config.TextColumn(width="large")})
+    _pager("_audit_page", page, data.get("count", len(entries)), AUDIT_PAGE_SIZE)

@@ -35,9 +35,8 @@ python manage.py makemigrations --check --dry-run
 
 ### Actualización del 2 de diciembre de 2026
 
-**Suite del backend.** 156 pruebas. En SQLite sin migraciones pasan 141; las 15
-restantes dependen de PostgreSQL/PostGIS, de datos sembrados por migraciones o
-de una expectativa antigua de vencimiento (30 días en lugar de 72 horas).
+**Suite del backend.** 158 pruebas. En SQLite sin migraciones pasan 145; las 13
+restantes dependen de PostgreSQL/PostGIS o de datos sembrados por migraciones.
 Detalle en
 [`pruebas-unitarias-integracion-y-otras.md`](../pruebas-unitarias-integracion-y-otras.md),
 sección 0.

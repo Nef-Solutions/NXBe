@@ -18,7 +18,8 @@ ROLES = {
                     ["Solicitudes", "Notificaciones", "Mi perfil", "Cobertura", "Urgencias",
                      "Verificación", "Reclamos", "Desarrollo profesional", "Soporte", "Quiénes somos"]),
     "admin": (ADMIN, "admin_navigation",
-              ["Indicadores", "Verificación", "Usuarios", "Moderación", "Reclamos", "Urgencias", "Soporte", "Quiénes somos"]),
+              ["Indicadores", "Verificación", "Usuarios", "Moderación", "Reclamos", "Urgencias", "Contenidos",
+               "Trazabilidad", "Soporte", "Quiénes somos"]),
 }
 
 
@@ -197,10 +198,10 @@ N = len(ROLES["admin"][2])
 at = new_app(front, ADMIN)
 check(side(at) == section_keys(NAV, N) + ["side_perfil", "side_contrasena", "logout_button"],
       "[admin] secciones y, en «Mi cuenta», Mi perfil (no está en sus secciones) y Cambiar contraseña")
-check(not any("Contenidos" in b.label or "Trazabilidad" in b.label for b in at.sidebar.button),
-      "[admin] el menú lateral respeta las pantallas ocultas")
+check(any("Contenidos" in b.label for b in at.sidebar.button) and any("Trazabilidad" in b.label for b in at.sidebar.button),
+      "[admin] el menú lateral muestra Contenidos y Trazabilidad")
 check("Rol:" not in sidebar_text(at) and "Editar datos" not in sidebar_text(at), "[admin] sin «Rol:» ni «Editar datos»")
-at.sidebar.button(key=f"side_{NAV}_btn_6").click().run()
+at.sidebar.button(key=f"side_{NAV}_btn_8").click().run()
 check(not at.exception and at.session_state[NAV] == "Soporte" and current_marked(at, NAV),
       "[admin] el menú lateral cambia de sección y la marca")
 at.sidebar.button(key="side_contrasena").click().run()

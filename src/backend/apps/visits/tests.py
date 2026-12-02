@@ -101,7 +101,7 @@ class VisitBusinessRulesTestCase(TestCase):
 		self.assertFalse(serializer.is_valid())
 		self.assertIn('visit_time', serializer.errors)
 
-	def test_visit_creation_sets_thirty_day_expiry(self):
+	def test_visit_creation_sets_seventy_two_hour_expiry(self):
 		next_monday = timezone.localdate() + timedelta(days=(7 - timezone.localdate().weekday()) % 7 or 7)
 		payload = self.build_visit_payload(date=next_monday)
 		request = self.factory.post('/api/requests/', payload, format='json')
@@ -111,7 +111,7 @@ class VisitBusinessRulesTestCase(TestCase):
 		visit = serializer.save()
 		self.assertAlmostEqual(
 			(visit.expires_at - visit.created_at).total_seconds(),
-			timedelta(days=30).total_seconds(),
+			timedelta(hours=72).total_seconds(),
 			delta=2,
 		)
 
@@ -147,8 +147,15 @@ class VisitBusinessRulesTestCase(TestCase):
 		self.assertEqual(count, 1)
 		self.assertEqual(visit.status, VisitRequest.Status.EXPIRED)
 		self.assertEqual(old_but_not_expired.status, VisitRequest.Status.PENDING)
-		self.assertEqual(Notification.objects.filter(related_visit=visit).count(), 1)
+		# Un aviso para el cliente y otro para el profesional, solo en la primera pasada.
+		notified = Notification.objects.filter(related_visit=visit)
+		self.assertEqual(
+			set(notified.values_list('recipient', flat=True)),
+			{self.client_user.pk, self.professional.user_id},
+		)
+		self.assertEqual(notified.count(), 2)
 		self.assertEqual(expire_pending_requests(), 0)
+		self.assertEqual(notified.count(), 2)
 
 	def completed_visit(self):
 		visit = VisitRequest.objects.create(
@@ -434,3 +441,70 @@ class AdminStatsTests(TestCase):
 		self.assertEqual(data['weeks'][-1]['new_users'], 4)
 		self.assertEqual(sum(w['requests'] for w in data['weeks']), 3)
 		self.assertEqual(data['top_trades'], [{'name': 'Otros', 'total': 3}])
+
+		# Versión heredada (/api/admin/stats/): conteos agrupados por estado sin duplicar filas.
+		legacy = api.get('/api/admin/stats/').data
+		self.assertEqual(legacy['requests_by_status'], {'PENDING': 1, 'COMPLETED': 2})
+		self.assertEqual(legacy['verified_professionals'], 1)
+
+
+class AdminContentAndAuditTests(TestCase):
+	"""Pantallas «Contenidos» y «Trazabilidad» del panel: CRUD del centro profesional, bitácora con
+	el nombre del administrador y cambio de estado de un ticket."""
+
+	def setUp(self):
+		self.api = APIClient()
+		self.admin = User.objects.create_superuser(
+			username='content_admin', email='content.admin@test.cl', password='PasswordSegura123!',
+			first_name='Ana', last_name='Admin',
+		)
+		self.admin.role = User.Role.ADMIN
+		self.admin.save(update_fields=['role'])
+		self.client_user = User.objects.create_user(
+			username='content_client', email='content.client@test.cl', password='PasswordSegura123!',
+			role=User.Role.CLIENT,
+		)
+
+	def test_admin_manages_content_and_sees_hidden_ones(self):
+		self.api.force_authenticate(self.client_user)
+		self.assertEqual(self.api.get('/api/admin/professional-center/content/').status_code, 403)
+
+		self.api.force_authenticate(self.admin)
+		created = self.api.post('/api/admin/professional-center/content/', {
+			'title': 'Boleta de honorarios', 'description': 'Cómo emitirla', 'module': 'TAX',
+			'url': 'https://www.sii.cl', 'is_external': True, 'order': 1,
+		}, format='json')
+		self.assertEqual(created.status_code, 201)
+		cid = created.data['id']
+		self.assertEqual(self.api.patch(
+			f'/api/admin/professional-center/content/{cid}/', {'title': 'Boleta electrónica'}, format='json',
+		).data['title'], 'Boleta electrónica')
+		self.assertEqual(self.api.delete(f'/api/admin/professional-center/content/{cid}/').status_code, 204)
+
+		listed = {item['id']: item for item in self.api.get('/api/admin/professional-center/content/').data}
+		self.assertIn(cid, listed)
+		self.assertFalse(listed[cid]['is_visible'])
+		self.assertTrue(self.api.patch(
+			f'/api/admin/professional-center/content/{cid}/', {'is_visible': True}, format='json',
+		).data['is_visible'])
+
+		log = self.api.get('/api/admin/audit-log/?action=create_professional_content').data
+		self.assertEqual(log['count'], 1)
+		entry = log['results'][0]
+		self.assertEqual(entry['administrator_name'], 'Ana Admin')
+		self.assertEqual(entry['administrator_email'], 'content.admin@test.cl')
+		self.assertEqual(entry['target_id'], cid)
+
+	def test_ticket_status_change_is_audited(self):
+		ticket = SupportTicket.objects.create(user=self.client_user, subject='Ayuda', description='x')
+		self.api.force_authenticate(self.client_user)
+		self.assertEqual(self.api.patch(f'/api/tickets/{ticket.pk}/status/', {'status': 'IN_REVIEW'},
+										format='json').status_code, 403)
+		self.api.force_authenticate(self.admin)
+		response = self.api.patch(f'/api/tickets/{ticket.pk}/status/', {'status': 'IN_REVIEW'}, format='json')
+		self.assertEqual(response.data['status'], 'IN_REVIEW')
+		self.assertEqual(self.api.patch(f'/api/tickets/{ticket.pk}/status/', {'status': 'RESOLVED'},
+										format='json').status_code, 400)
+		log = self.api.get('/api/admin/audit-log/?action=ticket_status_change&from=2000-01-01').data
+		self.assertEqual(log['count'], 1)
+		self.assertEqual(self.api.get('/api/admin/audit-log/?from=ayer').status_code, 400)

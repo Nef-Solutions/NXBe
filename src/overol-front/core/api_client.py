@@ -495,6 +495,11 @@ def resolve_ticket(ticket_id, response):
     return request("POST", f"tickets/{int(ticket_id)}/resolve/", {"response": response.strip()})
 
 
+def set_ticket_status(ticket_id, status):
+    """PATCH /tickets/{id}/status/ (admin): OPEN o IN_REVIEW. Para resolver se usa resolve_ticket."""
+    return request("PATCH", f"tickets/{int(ticket_id)}/status/", {"status": status})
+
+
 # ------------------------------------------------------------
 # Oficios del profesional y centro de desarrollo (etapa F)
 # ------------------------------------------------------------
@@ -677,3 +682,73 @@ def download_verification_document(professional_profile_id, side):
         disposition = response.headers.get("Content-Disposition", "")
         name = disposition.split("filename=")[-1].strip('"') if "filename=" in disposition else f"cedula_{side}"
         return response.content, response.headers.get("Content-Type", "application/octet-stream"), name
+
+
+# ------------------------------------------------------------
+# Contenidos del centro profesional y bitácora (admin)
+# ------------------------------------------------------------
+
+def admin_list_content():
+    """GET /admin/professional-center/content/: todos los contenidos, también los ocultos (`is_visible`)."""
+    data = request("GET", "admin/professional-center/content/") or []
+    return data.get("results", []) if isinstance(data, dict) else data
+
+
+def admin_create_content(data):
+    """POST /admin/professional-center/content/ con title, description, module, url, is_external,
+    is_visible y order. Queda en la bitácora."""
+    return request("POST", "admin/professional-center/content/", data)
+
+
+def admin_update_content(content_id, data):
+    """PATCH /admin/professional-center/content/{id}/ (edición parcial; sirve para volver a publicar)."""
+    return request("PATCH", f"admin/professional-center/content/{int(content_id)}/", data)
+
+
+def admin_hide_content(content_id):
+    """DELETE /admin/professional-center/content/{id}/: no lo borra, lo oculta (is_visible = false)."""
+    return request("DELETE", f"admin/professional-center/content/{int(content_id)}/")
+
+
+# Acciones que registra el backend en AdminAuditLog
+ACCIONES_BITACORA = {
+    "account_status_change": "Cambio de estado de una cuenta",
+    "verification_approve": "Verificación aprobada",
+    "verification_reject": "Verificación rechazada",
+    "view_verification_document": "Cédula consultada",
+    "rating_hide": "Comentario ocultado",
+    "rating_show": "Comentario publicado de nuevo",
+    "mediate_claim": "Mediación de reclamo",
+    "resolve_claim": "Reclamo resuelto",
+    "resolve_ticket": "Ticket resuelto",
+    "ticket_status_change": "Cambio de estado de un ticket",
+    "add_urgent_strike": "Strike agregado",
+    "revoke_urgent_strike": "Strike anulado",
+    "reject_urgent_strike_appeal": "Apelación de strike rechazada",
+    "create_professional_content": "Contenido creado",
+    "update_professional_content": "Contenido editado",
+    "hide_professional_content": "Contenido ocultado",
+}
+
+OBJETOS_BITACORA = {
+    "User": "Cuenta", "ProfessionalProfile": "Perfil profesional", "Rating": "Comentario",
+    "AfterSalesClaim": "Reclamo", "SupportTicket": "Ticket", "UrgentStrike": "Strike",
+    "ProfessionalContent": "Contenido",
+}
+
+
+def admin_audit_log(page=1, page_size=20, action=None, user_id=None, date_from=None, date_to=None):
+    """GET /admin/audit-log/ paginado, del más nuevo al más antiguo. Filtros: `action`, `user_id`
+    (acciones sobre esa cuenta) y fechas `date_from`/`date_to` (date). Cada elemento:
+    id, administrator, administrator_name, administrator_email, action, reason, target_type,
+    target_id, created_at."""
+    from urllib.parse import urlencode
+
+    params = {
+        "action": action,
+        "user": int(user_id) if user_id else None,
+        "from": date_from.isoformat() if date_from else None,
+        "to": date_to.isoformat() if date_to else None,
+    }
+    query = urlencode({k: v for k, v in params.items() if v})
+    return _page("admin/audit-log/" + (f"?{query}" if query else ""), page, page_size)

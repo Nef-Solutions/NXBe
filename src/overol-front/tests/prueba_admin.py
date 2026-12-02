@@ -17,8 +17,8 @@ def admin(section_name):
 # ---------- Barra ----------
 at = admin("Indicadores")
 check(nav_labels(at, "admin_navigation") == ["Indicadores", "Verificación", "Usuarios", "Moderación", "Reclamos",
-                                              "Urgencias", "Soporte", "Quiénes somos"],
-      "barra del admin con Moderación y sin Contenidos ni Trazabilidad (no tienen endpoint)")
+                                              "Urgencias", "Contenidos", "Trazabilidad", "Soporte", "Quiénes somos"],
+      "barra del admin con Moderación, Contenidos y Trazabilidad")
 
 # ---------- Datos de partida: un reclamo escalado y un ticket abierto ----------
 admin_user = backend.by_email(ADMIN)

@@ -22,10 +22,7 @@ API_ROLES = {"CLIENT": "cliente", "PROFESSIONAL": "profesional", "ADMIN": "admin
 PANTALLAS_PENDIENTES_API = {
     "cliente": {},
     "profesional": {},
-    "admin": {
-        "Contenidos": "pedido",
-        "Trazabilidad": "pedido",
-    },
+    "admin": {},
 }
 
 

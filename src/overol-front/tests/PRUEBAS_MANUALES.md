@@ -10,7 +10,8 @@ Anota en cada caso o y lo que viste.
 **Etapa E:** notificaciones y tickets de soporte (casos E1 a E5).
 **Etapa F:** perfil, reputación, oficios y desarrollo profesional (casos F1 a F6).
 **Etapa G:** panel del admin (casos G1 a G6).
-**Etapa H:** soporte, Overil sin inventar, moderación e indicadores (casos H1 a H12, al final).
+**Etapa H:** soporte, Overil sin inventar, moderación e indicadores (casos H1 a H12).
+**Etapa I:** contenidos, trazabilidad y tickets «En revisión» (casos I1 a I6, al final).
 
 Se pueden hacer en local (`localhost:8501` con `runserver`) o en el sitio publicado (<https://overol-page.streamlit.app>, backend en Render). En el publicado, los cambios en la base se revisan en <https://overol-backend.onrender.com/admin/> y los códigos de recuperación llegan por correo (Brevo), no a la consola.
 
@@ -164,7 +165,7 @@ Entra con `admin@demo.overol.cl` (rol ADMIN y `is_staff`, lo deja así `seed_dem
 
 | # | Caso | Pasos | Resultado esperado |
 |---|---|---|---|
-| G1 | Menú lateral | Entra como admin | Indicadores, Verificación, Usuarios, Moderación, Reclamos, Urgencias, Soporte y Quiénes somos. **No** aparecen Contenidos ni Trazabilidad: tienen endpoint en el backend, pero su pantalla aún no está hecha |
+| G1 | Menú lateral | Entra como admin | Indicadores, Verificación, Usuarios, Moderación, Reclamos, Urgencias, Contenidos, Trazabilidad, Soporte y Quiénes somos |
 | G2 | Indicadores | «Indicadores» | Ver H11 y H12 |
 | G3 | Verificación | «Verificación» → en la lista de pendientes, «Revisar» el profesional del caso S7 → «Ver frente» y «Ver reverso» → «Aprobar» | La lista muestra cuántos esperan revisión y qué lados de la cédula subió cada uno (10 por página). El detalle trae sus datos y oficios. Sin los dos lados: «debe cargar ambos lados…». Al aprobar vuelve a la lista, el perfil pasa a APPROVED y el profesional recibe «Resultado de verificación». Rechazar exige motivo |
 | G4 | Estado de una cuenta | «Usuarios» → elige `cliente2` en «Cuenta de esta página» → **Desactivada** con motivo y la casilla de confirmación | Sin motivo o sin confirmar no cambia. En `/admin/` → Users: DEACTIVATED. `cliente2` no puede ingresar y recibe la notificación. Vuelve a dejarla Activa |
@@ -198,3 +199,15 @@ Entra con `admin@demo.overol.cl` (rol ADMIN y `is_staff`, lo deja así `seed_dem
 | H10 | Moderación | Deja una calificación de `profesional1` a `cliente1` con trato 1 y un comentario con un insulto → admin → «Moderación» → «Requieren revisión» | La tarjeta muestra las alertas (trato bajo y la palabra marcada). Una frase con «trata» (que contiene «rata») no se marca. «Ocultar comentario» con motivo lo saca del perfil público y recalcula el promedio. «Volver a mostrar» lo devuelve. La sanción (Suspendida/Bloqueada/Desactivada) cambia el estado del autor y queda en Admin audit logs |
 | H11 | Indicadores: KPI y gráficos | Admin → «Indicadores» | Fila de KPI (usuarios sin contar admins, profesionales verificados, solicitudes, suscripciones activas), gráfico de 12 semanas con la actual más clara, oficios más pedidos (máx. 8 + «Otros») y solicitudes por estado. Los números coinciden con `/admin/` |
 | H12 | Indicadores tras un deploy | Justo después de subir un cambio de backend, abre «Indicadores» en el sitio publicado | Si Render aún no termina, puede aparecer «El recurso solicitado no existe». Esperar a «Your service is live» en Render y hacer **Reboot app** en Streamlit; luego carga bien |
+
+## Etapa I: contenidos, trazabilidad y tickets «En revisión»
+
+| # | Caso | Pasos | Resultado esperado |
+|---|---|---|---|
+| I1 | Agregar contenido | Admin → «Contenidos» → «Agregar contenido» → enlace `youtube.com/x` (sin https) → luego `https://…` con módulo Seguridad y orden 2 | Sin https: «El enlace debe empezar con http:// o https://» y no se pierde lo escrito. Con https: «Contenido … agregado», aparece en la lista como **Visible** y en `/admin/` → Professional contents |
+| I2 | Editar | «Editar» en ese contenido → cambia el título → «Guardar cambios» | Se actualiza y se cierra la edición |
+| I3 | Ocultar y publicar | «Ocultar» → entra como `profesional1` a «Desarrollo profesional» → vuelve como admin y «Volver a publicar» | Oculto: el profesional no lo ve, pero sigue en la lista del admin (filtro «Ocultos»). Publicado: vuelve a verse |
+| I4 | Trazabilidad | Admin → «Trazabilidad» | Tabla con fecha, administrador (nombre), acción en español, objeto (p. ej. «Contenido #10») y motivo, de lo más nuevo a lo más antiguo; incluye las acciones de I1 a I3 |
+| I5 | Filtros de trazabilidad | Acción «Contenido ocultado»; luego «ID de cuenta afectada» = id de `cliente2` (tras G4); luego «Desde» posterior a «Hasta» | Solo esa acción; solo los cambios de estado de esa cuenta; aviso «La fecha «Desde» es posterior a «Hasta»» |
+| I6 | Ticket en revisión | Admin → «Soporte» → un ticket abierto → «Marcar «En revisión»» → `cliente1` mira su ticket → admin «Volver a «Abierto»» | El ticket pasa a **En revisión** (filtro «En revisión») y el cliente lo ve así; vuelve a **Abierto**. Ambos cambios quedan en Trazabilidad |
+

@@ -12,19 +12,19 @@ Este documento reúne las pruebas de las funciones de **tarifa de visita**, **fo
 
 ### Backend (`python manage.py test apps`)
 
-**156 pruebas.** Se corrieron en SQLite en memoria y sin migraciones (la
+**158 pruebas.** Se corrieron en SQLite en memoria y sin migraciones (la
 configuración de prueba de la sección 3.5):
 
-- **141 OK**;
-- **15 no pasan en ese modo** (12 fallos y 3 errores). Ninguna proviene de los
-  cambios de diciembre: todas fallaban igual antes.
+- **145 OK**;
+- **13 no pasan en ese modo** (10 fallos y 3 errores). Ninguna proviene de los
+  cambios de diciembre: todas fallaban igual antes. Las dos pruebas de
+  vencimiento que esperaban 30 días se actualizaron a 72 horas y ya pasan.
 
 | Grupo que falla en SQLite | Pruebas | Motivo |
 |---|---|---|
 | Datos sembrados por migraciones | `test_official_trade_categories_are_seeded`, `test_safety_videos_channels_and_playlist_are_seeded` | Sin migraciones no existen el catálogo oficial ni los videos de seguridad. |
 | Búsqueda del catálogo | 6 de `apps.catalog.tests.CatalogSearchTestCase` | Dependen del catálogo y las zonas sembrados y de PostgreSQL. |
 | Perfil público / admin | 2 de `test_fotos_tarifa`, 3 de `apps.authentication.tests` | Esperan datos o URLs de medios del entorno con migraciones. |
-| Reglas de solicitud con expectativa antigua | `test_visit_creation_sets_thirty_day_expiry`, `test_expiration_changes_status_and_notifies_once_per_run` | Esperan un vencimiento de 30 días; hoy es de 72 horas (3 horas si es urgente). Hay que actualizar la prueba, no el código. |
 
 Suites nuevas o ampliadas en diciembre, todas en verde:
 
@@ -33,14 +33,16 @@ Suites nuevas o ampliadas en diciembre, todas en verde:
 | `apps.assistant.tests` (19) | Respuestas fijas sobre la página, preguntas de uso («cómo abro…») sin Gemini, el throttle que no cuenta las respuestas fijas, el borrador de ticket `NEW_TRADE` cuando no hay oficio, el rechazo de manipulación y las cuotas. |
 | `apps.visits.tests` – tickets | Ticket general sin visita, categoría por defecto, `REQUEST` sin visita → 400, `APPEAL` manual → 400, primer mensaje del hilo, notificación a admins, reapertura al responder el usuario, filtros `status`/`category`. |
 | `apps.visits.tests` – moderación | `GET /api/admin/ratings/` con `review`, `author_role` y `reported`; falso positivo «trata»/«rata»; ocultar/mostrar con recálculo de promedio y bitácora; acceso solo admin. |
-| `apps.visits.tests.AdminStatsTests` | `GET /api/auth/admin/stats/`: conteos que excluyen admins, 12 semanas, top de oficios con «Otros» y permiso 403 para no admins. |
+| `apps.visits.tests.AdminStatsTests` | `GET /api/auth/admin/stats/`: conteos que excluyen admins, 12 semanas, top de oficios con «Otros» y permiso 403 para no admins. También verifica los conteos por estado del `GET /api/admin/stats/` heredado. |
+| `apps.visits.tests.AdminContentAndAuditTests` (nueva) | CRUD de contenidos del centro profesional (el admin ve los ocultos con `is_visible`), nombre del administrador en la bitácora, `PATCH /api/tickets/{id}/status/` (403 para clientes, `RESOLVED` → 400) y filtros de fecha de la bitácora. |
+| `apps.visits.tests` – vencimiento | Solicitud nueva vence a las 72 horas; al vencer se notifica a cliente y profesional una sola vez. |
 
 Para una corrida sin fallos de entorno, usar PostgreSQL + PostGIS:
 `docker compose exec backend python manage.py test apps`.
 
 ### Frontend (`python tests/correr_pruebas.py`)
 
-**20 suites, 574 verificaciones, todas OK.** Usan el backend simulado
+**21 suites, 603 verificaciones, todas OK.** Usan el backend simulado
 (`tests/backend_simulado.py`), así que no necesitan el backend ni internet.
 
 | Suite | OK | Suite | OK |
@@ -55,6 +57,7 @@ Para una corrida sin fallos de entorno, usar PostgreSQL + PostGIS:
 | login | 36 | urgencias | 18 |
 | moderacion (nueva) | 13 | valoraciones_reclamos | 25 |
 | navegacion | 76 | notificaciones_tickets | 34 |
+| contenidos_trazabilidad (nueva) | 29 | | |
 
 Requisito: ejecutar con el Python que tiene instaladas las dependencias del
 front (`pip install -r requirements.txt`). Si no está `streamlit`, cada suite

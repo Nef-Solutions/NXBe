@@ -1006,15 +1006,15 @@ otros roles, pero el backend también valida permiso.
 | `GET /api/ratings/?mine=1` o `?visit={id}` | Ratings propios o asociados a una solicitud de la que eres participante. |
 | `POST /api/ratings/{id}/report/` | Reporta una valoración de un servicio en que participaste. |
 | `GET /api/admin/ratings/` y `POST /api/admin/ratings/{id}/hide/` o `/show/` | Moderación de comentarios (detalle abajo). |
-| `GET /api/admin/audit-log/` | Bitácora paginada (`page`, `page_size` ≤ 100). Filtros: `user` (id; acciones sobre esa cuenta), `action`, `from` y `to` (`AAAA-MM-DD`). Elementos `{id, administrator, action, reason, target_type, target_id, created_at}`. |
-| `GET /api/admin/stats/` | **Heredado**: `{users, professionals, verified_professionals, requests_by_status, claims_by_status}`. Los conteos agrupados pueden salir partidos por el `ordering` del modelo; usar `/api/auth/admin/stats/`. |
+| `GET /api/admin/audit-log/` | Bitácora paginada (`page`, `page_size` ≤ 100). Filtros: `user` (id; acciones sobre esa cuenta), `action`, `from` y `to` (`AAAA-MM-DD`). Del más nuevo al más antiguo. Elementos `{id, administrator, administrator_name, administrator_email, action, reason, target_type, target_id, created_at}`. Fecha inválida → `400`. Lo usa la pantalla «Trazabilidad». |
+| `GET /api/admin/stats/` | **Heredado**: `{users, professionals, verified_professionals, requests_by_status, claims_by_status}`. `users` incluye a los administradores. Se mantiene por compatibilidad; el panel usa `/api/auth/admin/stats/`. |
 | `GET, POST /api/admin/urgent/strikes/...` | Ver sección 8b. |
 | `GET, POST /api/tickets/{id}/messages/` | Conversación del ticket; un mensaje del usuario lo reabre y notifica al admin. |
 | `PATCH /api/tickets/{id}/status/` | Admin cambia estado a `OPEN` o `IN_REVIEW`. |
 | `POST /api/claims/{id}/mediate/` | Admin comunica una mediación sin cerrar el reclamo. |
 | `POST /api/notifications/read-all/` | Marca todas las notificaciones propias como leídas. |
 | `GET, POST /api/professional-center/progress/` | Consultar o registrar progreso propio. |
-| `GET, POST /api/admin/professional-center/content/` | `GET` lista todo el contenido, también el oculto. `POST` crea `{title, description, module, url, is_external, is_visible, order}`. |
+| `GET, POST /api/admin/professional-center/content/` | `GET` lista todo el contenido, también el oculto, con `is_visible` (orden módulo, orden, id). Lo usa la pantalla «Contenidos». `POST` crea `{title, description, module, url, is_external, is_visible, order}`. |
 | `PATCH /api/admin/professional-center/content/{id}/` | Edición parcial. |
 | `DELETE /api/admin/professional-center/content/{id}/` | No borra: deja `is_visible=false` y responde `204`. Las tres acciones de contenido quedan en la bitácora. |
 

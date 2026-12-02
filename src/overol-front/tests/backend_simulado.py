@@ -116,7 +116,8 @@ class BackendSimulado:
             {"id": 3, "title": "Cómo cotizar un trabajo", "description": "", "module": "MANAGEMENT",
              "url": "https://example.org/cotizar", "is_external": True, "order": 1, "is_visible": True},
         ]
-        self.audit_log = []
+        self.audit_log = []         # (acción, id del admin, id del objeto), como lo revisan las pruebas
+        self.audit_entries = []     # lo mismo con el formato de GET /admin/audit-log/
         self.photo_ids = count(1)
         self.caido = False
         self.page_size_max = 50
@@ -279,6 +280,9 @@ class BackendSimulado:
         protected[("GET", "/admin/ratings/")] = lambda u, b: self._admin_ratings(u, query)
         protected[("GET", "/auth/admin/stats/")] = self._admin_stats
         protected[("GET", "/admin/urgent/strikes/")] = lambda u, b: self._admin_strikes(u, query)
+        protected[("GET", "/admin/audit-log/")] = lambda u, b: self._admin_audit(u, query)
+        protected[("GET", "/admin/professional-center/content/")] = self._admin_contents
+        protected[("POST", "/admin/professional-center/content/")] = self._admin_create_content
         for prefix in ("/professionals/me/trades/", "/catalog/professionals/me/trades/"):
             protected[("GET", prefix)] = self._my_trades
             protected[("POST", prefix)] = self._add_trade
@@ -329,6 +333,12 @@ class BackendSimulado:
         match = re.fullmatch(r"/tickets/(\d+)/messages/", path)
         if match and user and method in ("GET", "POST"):
             return self._ticket_messages(user, int(match.group(1)), method, body)
+        match = re.fullmatch(r"/tickets/(\d+)/status/", path)
+        if method == "PATCH" and match and user:
+            return self._ticket_status(user, int(match.group(1)), body)
+        match = re.fullmatch(r"/admin/professional-center/content/(\d+)/", path)
+        if match and user and method in ("PATCH", "DELETE"):
+            return self._admin_change_content(user, int(match.group(1)), method, body)
         match = re.fullmatch(r"/tickets/(\d+)/resolve/", path)
         if method == "POST" and match and user:
             return self._resolve_ticket(user, int(match.group(1)), body)
@@ -1046,7 +1056,7 @@ class BackendSimulado:
         if not pro_user or not reason:
             return Respuesta(400, {"detail": "El profesional y el motivo son obligatorios."})
         strike = self.add_strike(pro_user["professional"], reason)
-        self.audit_log.append(("add_urgent_strike", user["id"], pro_user["professional"]["id"]))
+        self._audit("add_urgent_strike", user["id"], "ProfessionalProfile", pro_user["professional"]["id"])
         return Respuesta(201, {**self._strike_data(strike), "summary": self._strike_summary(pro_user["professional"])})
 
     def _admin_strike_action(self, user, sid, action, body):
@@ -1079,7 +1089,7 @@ class BackendSimulado:
             return Respuesta(400, {"detail": "Acción no soportada."})
         if strike["appeal_ticket_id"] in self.tickets:
             self.tickets[strike["appeal_ticket_id"]].update(status="RESOLVED", response=reason)
-        self.audit_log.append((f"{action}_urgent_strike", user["id"], sid))
+        self._audit(f"{action}_urgent_strike", user["id"], "UrgentStrike", sid)
         return Respuesta(200, {**self._strike_data(strike), "summary": self._strike_summary(pro)})
 
     # ---------------- Asistente (apps/assistant) ----------------
@@ -1217,7 +1227,7 @@ class BackendSimulado:
         if not rating:
             return Respuesta(404, {"detail": "No encontrado."})
         rating["is_visible"] = action == "show"
-        self.audit_log.append((f"rating_{action}", user["id"], rid))
+        self._audit(f"rating_{action}", user["id"], "Rating", rid)
         return Respuesta(200, self._admin_rating_data(rating))
 
     def _claim_data(self, claim):
@@ -1274,7 +1284,7 @@ class BackendSimulado:
                 return Respuesta(400, {"detail": "La resolución es obligatoria."})
             claim.update(admin_resolution=body["resolution"].strip(), status="RESOLVED",
                          resolved_at=datetime.now(timezone.utc).isoformat())
-            self.audit_log.append(("resolve_claim", user["id"], cid))
+            self._audit("resolve_claim", user["id"], "AfterSalesClaim", cid)
         else:
             return Respuesta(400, {"detail": "Acción no soportada."})
         return Respuesta(200, self._claim_data(claim))
@@ -1392,9 +1402,102 @@ class BackendSimulado:
         ticket.update(response=body["response"].strip(), status="RESOLVED",
                       updated_at=datetime.now(timezone.utc).isoformat())
         self._add_ticket_message(ticket, user, ticket["response"])
-        self.audit_log.append(("resolve_ticket", user["id"], tid))
+        self._audit("resolve_ticket", user["id"], "SupportTicket", tid)
         self.notifications_add(ticket["user"], "Ticket resuelto", ticket["response"])
         return Respuesta(200, self._ticket_data(ticket))
+
+    def _ticket_status(self, user, tid, body):
+        """PATCH /tickets/{id}/status/ (TicketStatusView): solo admin, OPEN o IN_REVIEW."""
+        if user["role"] != "ADMIN":
+            return Respuesta(403, {"detail": "No tienes permiso para realizar esta acción."})
+        ticket = self.tickets.get(tid)
+        if not ticket:
+            return Respuesta(404, {"detail": "No encontrado."})
+        if body.get("status") not in ("OPEN", "IN_REVIEW"):
+            return Respuesta(400, {"detail": "El estado debe ser OPEN o IN_REVIEW."})
+        ticket.update(status=body["status"], updated_at=datetime.now(timezone.utc).isoformat())
+        self._audit("ticket_status_change", user["id"], "SupportTicket", tid, body["status"])
+        return Respuesta(200, self._ticket_data(ticket))
+
+    # ---------------- Bitácora y contenidos del admin (AdminAuditLogView, AdminContent*View) ----------------
+    def _audit(self, action, admin_id, target_type, target_id, reason=""):
+        self.audit_log.append((action, admin_id, target_id))
+        admin = self.users.get(admin_id, {})
+        self.audit_entries.append({
+            "id": len(self.audit_entries) + 1, "administrator": admin_id,
+            "administrator_name": f"{admin.get('first_name', '')} {admin.get('last_name', '')}".strip()
+            or admin.get("email", ""),
+            "administrator_email": admin.get("email", ""), "action": action, "reason": reason or action,
+            "target_type": target_type, "target_id": target_id,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+
+    def _admin_audit(self, user, query):
+        if user["role"] != "ADMIN":
+            return Respuesta(403, {"detail": "No tienes permiso para realizar esta acción."})
+        rows = list(reversed(self.audit_entries))  # del más nuevo al más antiguo
+        if query.get("user"):
+            if not str(query["user"]).isdigit():
+                return Respuesta(400, {"user": "Debe ser un id numérico."})
+            rows = [r for r in rows if r["target_type"] == "User" and r["target_id"] == int(query["user"])]
+        if query.get("action"):
+            rows = [r for r in rows if r["action"] == query["action"]]
+        for key, keep in (("from", lambda day, ref: day >= ref), ("to", lambda day, ref: day <= ref)):
+            if query.get(key):
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", query[key]):
+                    return Respuesta(400, {key: "Usa una fecha con formato AAAA-MM-DD."})
+                rows = [r for r in rows if keep(r["created_at"][:10], query[key])]
+        return self.paginate(rows, query, "/admin/audit-log/")
+
+    CONTENT_FIELDS = ("title", "description", "module", "url", "is_external", "is_visible", "order")
+
+    def _content_errors(self, data, partial):
+        errors = {}
+        if not partial or "title" in data:
+            if not (data.get("title") or "").strip():
+                errors["title"] = ["Este campo no puede estar en blanco."]
+            elif len(data["title"]) > 160:
+                errors["title"] = ["Asegúrese de que este campo no tenga más de 160 caracteres."]
+        if (not partial or "module" in data) and data.get("module") not in ("TAX", "SAFETY", "MANAGEMENT"):
+            errors["module"] = [f"«{data.get('module')}» no es una elección válida."]
+        if (not partial or "url" in data) and not re.match(r"https?://\S+\.\S+", data.get("url") or ""):
+            errors["url"] = ["Introduzca una URL válida."]
+        return errors
+
+    def _admin_contents(self, user, body):
+        if user["role"] != "ADMIN":
+            return Respuesta(403, {"detail": "No tienes permiso para realizar esta acción."})
+        return Respuesta(200, sorted(self.contents, key=lambda c: (c["module"], c["order"], c["id"])))
+
+    def _admin_create_content(self, user, body):
+        if user["role"] != "ADMIN":
+            return Respuesta(403, {"detail": "No tienes permiso para realizar esta acción."})
+        errors = self._content_errors(body, partial=False)
+        if errors:
+            return Respuesta(400, errors)
+        content = {"id": max((c["id"] for c in self.contents), default=0) + 1, "description": "",
+                   "is_external": False, "is_visible": True, "order": 0}
+        content.update({k: body[k] for k in self.CONTENT_FIELDS if k in body})
+        self.contents.append(content)
+        self._audit("create_professional_content", user["id"], "ProfessionalContent", content["id"], content["title"])
+        return Respuesta(201, content)
+
+    def _admin_change_content(self, user, cid, method, body):
+        if user["role"] != "ADMIN":
+            return Respuesta(403, {"detail": "No tienes permiso para realizar esta acción."})
+        content = next((c for c in self.contents if c["id"] == cid), None)
+        if not content:
+            return Respuesta(404, {"detail": "No encontrado."})
+        if method == "DELETE":
+            content["is_visible"] = False
+            self._audit("hide_professional_content", user["id"], "ProfessionalContent", cid, content["title"])
+            return Respuesta(204)
+        errors = self._content_errors(body, partial=True)
+        if errors:
+            return Respuesta(400, errors)
+        content.update({k: body[k] for k in self.CONTENT_FIELDS if k in body})
+        self._audit("update_professional_content", user["id"], "ProfessionalContent", cid, content["title"])
+        return Respuesta(200, content)
 
     # ---------------- Oficios del profesional (catalog/views.Trade*View) ----------------
     def _trade_data(self, trade):
@@ -1554,7 +1657,7 @@ class BackendSimulado:
             return Respuesta(400, {"detail": "El profesional debe cargar ambos lados de su cédula antes de ser aprobado."})
         pro["verification_status"] = "APPROVED" if decision == "approve" else "REJECTED"
         self.notifications_add(owner["id"], "Resultado de verificación", reason or "Tu identidad fue aprobada.")
-        self.audit_log.append((f"verification_{decision}", user["id"], pk))
+        self._audit(f"verification_{decision}", user["id"], "ProfessionalProfile", pk)
         messages = pro.get("messages") or []
         if messages:
             messages[-1].update(admin_response=reason or "Verificación aprobada.",
@@ -1637,7 +1740,7 @@ class BackendSimulado:
         if status not in ("ACTIVE", "SUSPENDED", "BLOCKED", "DEACTIVATED") or not reason:
             return Respuesta(400, {"detail": "El estado y el motivo son obligatorios."})
         target["account_status"] = status
-        self.audit_log.append(("account_status_change", user["id"], pk))
+        self._audit("account_status_change", user["id"], "User", pk)
         self.notifications_add(pk, "Estado de cuenta actualizado", reason)
         return Respuesta(200, {"id": pk, "account_status": status})
 

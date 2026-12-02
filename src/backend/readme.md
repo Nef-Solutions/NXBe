@@ -146,10 +146,9 @@ python manage.py makemigrations --check --dry-run
 
 Las pruebas Django usan una base temporal y simulan las llamadas externas a
 Gemini y Transbank. No equivalen a una llamada real al modelo ni a una compra
-sandbox. Al 2 de diciembre de 2026 la suite tiene 156 pruebas. En SQLite sin
-migraciones (`DATABASE_ENGINE=sqlite3`) pasan 141; las 15 restantes necesitan
-PostgreSQL/PostGIS, datos sembrados por migraciones, o tienen una expectativa
-antigua de vencimiento. El detalle está en
+sandbox. Al 2 de diciembre de 2026 la suite tiene 158 pruebas. En SQLite sin
+migraciones (`DATABASE_ENGINE=sqlite3`) pasan 145; las 13 restantes necesitan
+PostgreSQL/PostGIS o datos sembrados por migraciones. El detalle está en
 [`pruebas-unitarias-integracion-y-otras.md`](documentacion/pruebas-unitarias-integracion-y-otras.md).
 
 Las solicitudes pendientes de visita y los pagos pendientes antiguos se pueden vencer manualmente:
