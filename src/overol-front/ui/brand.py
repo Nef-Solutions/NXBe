@@ -12,7 +12,7 @@ from pathlib import Path
 NAVY = "#0D1B33"
 ORANGE = "#DD7A0D"
 WHITE = "#FFFFFF"
-TAGLINE = "Oficios a tu puerta"
+TAGLINE = "Tu hogar en buenas manos"
 
 # Ícono para la pestaña del navegador (st.set_page_config): recorte del logo oficial
 FAVICON = Path(__file__).resolve().parent.parent / "assets" / "overol-icono.png"

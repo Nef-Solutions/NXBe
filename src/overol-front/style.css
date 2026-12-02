@@ -252,7 +252,7 @@ hr { border-color: var(--n-100) !important; }
 .brand-text { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .brand-name { font-family: var(--font-head); font-weight: 800; letter-spacing: .06em; }
 .brand-bar { width: 34px; height: 4px; border-radius: 2px; background: #DD7A0D; }
-.brand-tagline { font-size: 11px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; }
+.brand-tagline { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
 .brand-light .brand-name { color: var(--navy-900); }
 .brand-light .brand-tagline { color: var(--n-600); }
 .brand-dark .brand-name { color: #FFFFFF; }

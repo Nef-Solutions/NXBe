@@ -8,7 +8,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from core.constants import APP_DIR
-from ui.brand import logo_html
+from ui.brand import TAGLINE, logo_html
 from core import catalog_api
 
 # Clase CSS del badge según el estado (ver style.css)
@@ -364,7 +364,7 @@ def navbar(user=None):
             f"""
             <div class="navbar">
                 <span class="logo">{logo_html("light", "sm")}</span>
-                <span class="tagline">Marketplace de profesionales para el hogar</span>
+                <span class="tagline">{TAGLINE}</span>
                 <span class="nav-spacer"></span>
                 <span class="role-chip role-{css}">{label}{name}</span>
             </div>

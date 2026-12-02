@@ -6,6 +6,7 @@ from html import escape
 import streamlit as st
 
 from core import api_client, catalog_api
+from ui.brand import TAGLINE
 from ui.components import _html, format_professional_card, hero, section
 from views.shared import (
     category_buttons,
@@ -130,7 +131,7 @@ def home_page(role, nav_key, prev_key, search_target, show_hero=True):
             "Profesionales verificados para tu hogar,",
             "Gasfíteres, electricistas, carpinteros, pintores y más oficios. Compara perfiles, "
             "solicita una visita y coordina directo con quien hará el trabajo.",
-            eyebrow="Marketplace de oficios para el hogar",
+            eyebrow=TAGLINE,
             highlight="sin intermediarios",
         )
         _hero_actions(anonymous, nav_key, prev_key, search_target)

@@ -2,7 +2,7 @@
 
 **Proyecto de Título · DUOC UC · Equipo NXBe**
 
-Overol es un marketplace que conecta a clientes con profesionales de oficios del hogar. Este directorio contiene el **front-end**, hecho en Streamlit. Todos los datos vienen del **backend Django del equipo** (carpeta `backend/` del repositorio), a través de su API REST con JWT. El front no guarda datos propios.
+Overol es una plataforma que conecta a clientes con profesionales de oficios del hogar. Este directorio contiene el **front-end**, hecho en Streamlit. Todos los datos vienen del **backend Django del equipo** (carpeta `backend/` del repositorio), a través de su API REST con JWT. El front no guarda datos propios.
 
 > La versión anterior, que funcionaba sola con SQLite, quedó en el tag `front-modo-local-final`.
 
