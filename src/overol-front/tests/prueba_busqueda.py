@@ -31,6 +31,13 @@ for text in ("carlos", "CARLOS", "Muñoz", "munoz", "MUÑOZ"):
     at, found = search(U["cliente"], text)
     check(not at.exception and found == {CARLOS}, f"[cliente] «{text}» encuentra solo a Carlos")
 
+at = open_search(CLIENTE)
+check("Busca por nombre" in at.text_input(key="search_text").placeholder,
+      "[cliente] el buscador avisa que también busca por nombre")
+communes = at.selectbox(key="search_commune").options
+check(len(communes) == 53 and communes[0] == "Todas" and {"Puente Alto", "Ñuñoa", "Tiltil", "Alhué"} <= set(communes),
+      "[cliente] la zona de cobertura ofrece las 52 comunas de la Región Metropolitana")
+
 # ---------- Oficio, especialidad y palabras clave (con y sin tilde) ----------
 for text, expected in (
     ("gasfitería", {CARLOS}), ("gasfiteria", {CARLOS}),

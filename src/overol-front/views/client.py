@@ -18,6 +18,7 @@ from ui.components import (
     flash,
     format_professional_card,
     hold_to_confirm,
+    live_search,
     nav_bar,
     notifications_page,
     section,
@@ -113,8 +114,7 @@ def _show_selected_profile(user):
     if not selected:
         return False
 
-    # Un solo «Volver», que queda fijo arriba al bajar por el perfil (style.css,
-    # «st-key-back_from_profile»).
+    # Un solo «Volver», arriba del perfil, con el aspecto normal de los botones de la página.
     st.button(back_label(), key="back_from_profile", icon=":material/arrow_back:", on_click=back_from_professional)
 
     if user is None:
@@ -166,13 +166,19 @@ def client_search(user):
 
     # Buscador y filtros en un panel (las keys de los widgets no cambian)
     filters = st.container(key="catalog_filters")
+    # Con sesión también se busca por nombre; al visitante no se le muestran los nombres.
     text = filters.text_input(
         "Buscar por palabra clave",
         key="search_text",
         max_chars=100,
-        placeholder="Busca por oficio, especialidad o palabra clave (ej. fuga, enchufe, pintar)",
+        placeholder=(
+            "Busca por oficio, especialidad o palabra clave (ej. fuga, enchufe, pintar)" if anonymous
+            else "Busca por nombre, oficio, especialidad o palabra clave (ej. Sebastián, fuga, pintar)"
+        ),
         label_visibility="collapsed",
     ).strip()
+    with filters:
+        live_search("search_text")  # los resultados se actualizan mientras se escribe
 
     try:
         trade_options = catalog_api.trade_options()

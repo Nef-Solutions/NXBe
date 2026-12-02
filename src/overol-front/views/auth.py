@@ -288,7 +288,7 @@ def _register_form():
     telefono = t1.text_input(
         "Teléfono", placeholder="+56 9 1234 5678", key="register_phone"
     )
-    comuna = t2.selectbox("Comuna", COMUNAS, key="register_commune")
+    comuna = t2.selectbox("Comuna", COMUNAS, index=COMUNAS.index("Santiago"), key="register_commune")
 
     direccion = st.text_input(
         "Dirección de domicilio" if tipo == "Profesional" else "Dirección",

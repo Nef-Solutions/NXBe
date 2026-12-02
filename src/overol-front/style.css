@@ -102,7 +102,7 @@
     margin-left: auto;
     margin-right: auto;
     padding-top: calc(3.75rem + var(--s-2));   /* cabecera fija de Streamlit (botón «Menú») + aire */
-    padding-bottom: calc(var(--s-8) + var(--s-3));  /* el círculo del asistente no tapa el último botón */
+    padding-bottom: calc(var(--s-8) + 80px);  /* el círculo del asistente no tapa el último botón */
     padding-left: var(--margen-lateral);
     padding-right: var(--margen-lateral);
 }
@@ -189,34 +189,6 @@ hr { border-color: var(--n-100) !important; }
 .st-key-side_sections [data-testid="stBaseButton-primary"]:hover { background: #FBBF24 !important; }
 .st-key-scroll_top { display: none; }
 
-/* «Volver» del perfil del profesional: chip blanco como las tarjetas (borde suave, sombra), con la
-   flecha en ámbar. Queda fijo arriba al bajar por el perfil para no tener que volver a subir. */
-.st-key-back_from_profile {
-    position: sticky; top: calc(3.75rem + 8px); z-index: 50;
-    width: fit-content;
-}
-.st-key-back_from_profile button {
-    background: var(--n-0) !important;
-    border: 1px solid var(--n-200) !important;
-    border-radius: var(--r-pill) !important;
-    padding: 6px 16px 6px 10px !important;
-    min-height: 0 !important;
-    box-shadow: var(--sh-2) !important;
-    transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
-}
-.st-key-back_from_profile button p {
-    color: var(--navy-900) !important; font-family: var(--font-head); font-weight: 700; font-size: var(--fs-sm);
-}
-.st-key-back_from_profile [data-testid="stIconMaterial"] {
-    color: var(--amber-600) !important;
-    background: var(--amber-100); border-radius: 50%;
-    width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;
-    font-size: 16px !important;
-}
-.st-key-back_from_profile button:hover {
-    border-color: var(--amber-500) !important; background: var(--amber-50) !important;
-}
-.st-key-back_from_profile button:focus-visible { outline: 3px solid var(--amber-600) !important; outline-offset: 2px; }
 .st-key-logout_button button {
     background: transparent !important;
     border: 1px solid rgba(255,255,255,.28) !important;
@@ -1343,7 +1315,7 @@ img.avatar-photo {
 .st-key-overil_fab_open {
     position: fixed;
     right: 18px;
-    bottom: 22px;
+    bottom: 64px;       /* sobre la barra «Manage app» de Streamlit Cloud (abajo a la derecha) */
     z-index: 1000002;
     width: auto !important;
 }
@@ -1351,9 +1323,9 @@ img.avatar-photo {
 /* Mismo aspecto en todos los estados: fondo marino, borde e ícono ámbar (no heredados) y halo blanco */
 .st-key-overil_fab button,
 .st-key-overil_fab_open button {
-    width: 56px;
-    height: 56px;
-    min-height: 56px;
+    width: 68px;
+    height: 68px;
+    min-height: 68px;
     padding: 0;
     border-radius: 50% !important;
     background: var(--navy-900) !important;
@@ -1365,7 +1337,7 @@ img.avatar-photo {
 .st-key-overil_fab button *,
 .st-key-overil_fab_open button * { color: var(--amber-600) !important; }
 .st-key-overil_fab button [data-testid="stIconMaterial"],
-.st-key-overil_fab_open button [data-testid="stIconMaterial"] { font-size: 30px !important; margin: 0 !important; }
+.st-key-overil_fab_open button [data-testid="stIconMaterial"] { font-size: 36px !important; margin: 0 !important; }
 .st-key-overil_fab button > div,
 .st-key-overil_fab_open button > div { justify-content: center; gap: 0; }
 .st-key-overil_fab button [data-testid="stMarkdownContainer"],
@@ -1466,3 +1438,6 @@ img.avatar-photo {
 @media (max-width: 420px) {
     [class*="st-key-cat_grid_"] [data-testid="stHorizontalBlock"] { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
 }
+
+/* Script de búsqueda mientras se escribe (ui/components.live_search): no ocupa espacio */
+[class*="st-key-live_search_"] { height: 0 !important; min-height: 0 !important; margin: 0 !important; overflow: hidden; }

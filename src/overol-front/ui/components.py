@@ -426,6 +426,61 @@ def _scroll_to_top():
             pass
 
 
+# Búsqueda mientras se escribe: st.text_input solo envía el texto al apretar Enter o al salir
+# del campo. Este script (componente v2, corre en la página) simula ese Enter cuando la persona
+# deja de escribir por un momento, así los resultados se actualizan solos. El campo sigue siendo
+# un st.text_input normal (mismo key, mismas pruebas). Si el componente no está disponible, el
+# buscador funciona como antes, con Enter.
+_LIVE_SEARCH_JS = """
+export default function(component) {
+    const { data } = component;
+    const selector = '.st-key-' + data.key + ' input';
+    const wait = data.delay || 400;
+    const attach = () => {
+        const input = document.querySelector(selector);
+        if (!input || input.dataset.overolLive) return;
+        input.dataset.overolLive = '1';
+        let timer = null;
+        let sent = input.value;
+        input.addEventListener('input', () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                if (input.value === sent) return;
+                sent = input.value;
+                input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+            }, wait);
+        });
+    };
+    attach();
+    // Streamlit puede volver a dibujar el campo (al cambiar de sección): se reengancha solo
+    window.__overolLiveSearch = window.__overolLiveSearch || {};
+    if (!window.__overolLiveSearch[data.key]) {
+        window.__overolLiveSearch[data.key] = setInterval(attach, 700);
+    }
+}
+"""
+
+
+@st.cache_resource
+def _live_search_component():
+    try:
+        return st.components.v2.component("overol_live_search", js=_LIVE_SEARCH_JS)
+    except Exception:
+        return None
+
+
+def live_search(key, delay_ms=400):
+    """Hace que el st.text_input con ese `key` busque mientras se escribe."""
+    component = _live_search_component()
+    if component is None:
+        return
+    try:
+        with st.container(key=f"live_search_{key}"):
+            component(key=f"_live_search_{key}", data={"key": key, "delay": delay_ms})
+    except Exception:
+        pass
+
+
 def nav_bar(nav_key, options, extra=None, badges=None):
     """
     Navegación entre secciones, solo en el menú lateral izquierdo (ya no hay barra superior).
