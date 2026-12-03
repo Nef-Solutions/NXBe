@@ -176,7 +176,9 @@ overol-front/
 │   ├── catalog_api.py      Catálogo, perfiles públicos y búsqueda por palabra clave
 │   ├── requests_api.py     Solicitudes, disponibilidad, valoraciones y reclamos
 │   └── security.py         Validaciones de RUT, correo, teléfono y contraseña
+├── assets/                 Logo de Overol (overol-logo.png, versión liviana -web, sin fondo -claro) e ícono de pestaña
 ├── ui/
+│   ├── brand.py            Logo e ícono de la marca, incrustados en la página
 │   ├── components.py       Componentes visuales, notificaciones, soporte y mensajes flash
 │   ├── profile.py          Perfiles con estructura tipo LinkedIn
 │   └── hold_button/        Botón de confirmación por presión sostenida
@@ -191,7 +193,8 @@ overol-front/
 │   │   ├── support.py          Zona de soporte (cliente/profesional) e hilo de tickets compartido con el admin
 └── assistant.py        Asistente Overil (círculo flotante, panel derecho, animación y botón de ticket)
 ├── tests/                  Pruebas AppTest con un backend simulado y pruebas manuales
-└── scripts/demo_api.ps1    Arranque de la demo
+├── scripts/demo_api.ps1    Arranque de la demo
+└── scripts/generar_logo.py Vuelve a generar los PNG del logo en assets/ (necesita Pillow y las fuentes de Windows)
 ```
 
 ## Pruebas

@@ -86,7 +86,7 @@ from core.session import (
     render_cookie_script,
     restore_session,
 )
-from ui.brand import overall_img
+from ui.brand import icon_img
 from ui.components import flash, load_css, navbar, security_note, show_flash
 from views.admin import admin_dashboard
 from views import payments
@@ -227,6 +227,6 @@ st.markdown(
         <div>Profesionales de oficios para el hogar · Contacto directo, sin comisión por trabajo</div>
         <div class="footer-small">Proyecto de Título · Equipo NXBe · Prototipo funcional para demostración</div>
     </div>
-    """.format(overall=overall_img(22, tile=False, css="footer-icon")),
+    """.format(overall=icon_img(22, css="footer-icon")),
     unsafe_allow_html=True,
 )

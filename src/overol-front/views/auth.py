@@ -103,7 +103,7 @@ def login_screen():
     st.markdown(
         f"""
         <div class="login-head">
-            <div class="logo">{logo_html("light", "lg", tagline=True)}</div>
+            <div class="logo">{logo_html("lg")}</div>
             <h1>Te damos la bienvenida</h1>
             <p>Ingresa a tu cuenta o crea una nueva para solicitar visitas u ofrecer tus servicios.</p>
         </div>

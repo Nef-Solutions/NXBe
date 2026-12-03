@@ -214,34 +214,17 @@ hr { border-color: var(--n-100) !important; }
     font-weight: 800;
     letter-spacing: .04em;
 }
-/* Logo de Overol (ui/brand.py): ícono del overol + «OVEROL» (+ barra naranja y lema) */
-.brand { display: inline-flex; align-items: center; gap: 12px; line-height: 1; vertical-align: middle; }
-.brand img.brand-icon {
-    display: block; flex: none; max-width: none !important; object-fit: contain !important;
-    border-radius: 22%; box-shadow: 0 0 0 1px var(--n-200);
-}
-.brand-text { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.brand-name { font-family: var(--font-head); font-weight: 800; letter-spacing: .06em; }
-.brand-bar { width: 34px; height: 4px; border-radius: 2px; background: #DD7A0D; }
-.brand-tagline { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
-.brand-light .brand-name { color: var(--navy-900); }
-.brand-light .brand-tagline { color: var(--n-600); }
-.brand-dark .brand-name { color: #FFFFFF; }
-.brand-dark .brand-tagline { color: #CBD5E1; }
-.brand-dark img.brand-icon { box-shadow: none; }
-.brand-sm .brand-name { font-size: 22px; }
-.brand-md .brand-name { font-size: 26px; }
-.brand-lg { gap: 18px; }
-.brand-lg .brand-name { font-size: 44px; }
-.brand-lg .brand-bar { width: 52px; height: 5px; }
-.brand-lg .brand-tagline { font-size: 13px; }
+/* Logo de Overol (ui/brand.py, assets/overol-logo-web.png): casa, «Overol» y lema sobre amarillo */
+img.brand-logo { display: block; height: auto; max-width: 100% !important; object-fit: contain !important; }
+img.brand-sm { width: 120px; }
+img.brand-md { width: 190px; }
+img.brand-lg { width: 280px; }
 .side-brand { margin: 4px 0 14px; }
 .login-head .logo { display: flex; justify-content: center; margin-bottom: var(--s-2); }
 .footer-brand { display: inline-flex; align-items: center; gap: 8px; }
-.footer-brand img.footer-icon { display: block; max-width: none !important; object-fit: contain !important; }
+.footer-brand img.footer-icon { display: block; max-width: none !important; object-fit: contain !important; border-radius: 22%; }
 @media (max-width: 640px) {
-    .brand-lg .brand-name { font-size: 32px; }
-    .brand-lg img.brand-icon { width: 56px; height: 56px; }
+    img.brand-lg { width: 220px; }
 }
 .nav-spacer { flex: 1; }
 .navbar .tagline {

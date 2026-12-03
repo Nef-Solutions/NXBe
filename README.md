@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src/overol-front/assets/overol-logo.jpg" alt="Logo de Overol" width="220">
+  <img src="src/overol-front/assets/overol-logo.png" alt="Logo de Overol: tu hogar en buenas manos" width="260">
 </p>
 
 <h1 align="center">Overol</h1>

@@ -8,7 +8,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from core.constants import APP_DIR
-from ui.brand import TAGLINE, logo_html
+from ui.brand import logo_html
 from core import catalog_api
 
 # Clase CSS del badge según el estado (ver style.css)
@@ -350,7 +350,7 @@ ROLE_CHIPS = {
 
 def sidebar_brand():
     """Logo de Overol (con el lema) en la parte superior del menú lateral oscuro."""
-    st.markdown(f'<div class="side-brand">{logo_html("dark", "md", tagline=True)}</div>',
+    st.markdown(f'<div class="side-brand">{logo_html("md")}</div>',
                 unsafe_allow_html=True)
 
 
@@ -363,8 +363,7 @@ def navbar(user=None):
         _html(
             f"""
             <div class="navbar">
-                <span class="logo">{logo_html("light", "sm")}</span>
-                <span class="tagline">{TAGLINE}</span>
+                <span class="logo">{logo_html("sm")}</span>
                 <span class="nav-spacer"></span>
                 <span class="role-chip role-{css}">{label}{name}</span>
             </div>
