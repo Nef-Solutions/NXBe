@@ -176,7 +176,7 @@ overol-front/
 │   ├── catalog_api.py      Catálogo, perfiles públicos y búsqueda por palabra clave
 │   ├── requests_api.py     Solicitudes, disponibilidad, valoraciones y reclamos
 │   └── security.py         Validaciones de RUT, correo, teléfono y contraseña
-├── assets/                 Logo de Overol (overol-logo.png, versión liviana -web, sin fondo -claro) e ícono de pestaña
+├── assets/                 Logo de Overol en los colores de la página (overol-logo.png, versión liviana -web, sin fondo -claro) e ícono de pestaña
 ├── ui/
 │   ├── brand.py            Logo e ícono de la marca, incrustados en la página
 │   ├── components.py       Componentes visuales, notificaciones, soporte y mensajes flash

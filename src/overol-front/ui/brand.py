@@ -1,4 +1,4 @@
-"""Marca de Overol: el logo (casa celeste, «Overol» en azul y el lema sobre amarillo) y su ícono.
+"""Marca de Overol: el logo (casa blanca, «Overol» en azul marino y el lema sobre el ámbar de la página) y su ícono.
 
 Los PNG están en assets/ y se generan con scripts/generar_logo.py. Se insertan como
 <img src="data:image/png;base64,..."> porque st.markdown no sirve archivos locales.
@@ -11,7 +11,7 @@ from pathlib import Path
 TAGLINE = "Tu hogar en buenas manos"
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
-# Ícono para la pestaña del navegador (st.set_page_config): casa con la «O» sobre amarillo
+# Ícono para la pestaña del navegador (st.set_page_config): casa con la «O» sobre ámbar
 FAVICON = ASSETS / "overol-icono.png"
 # Logo liviano (560 px, 9 KB) que se incrusta en la página
 LOGO_WEB = ASSETS / "overol-logo-web.png"
