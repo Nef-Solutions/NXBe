@@ -6,6 +6,7 @@
 
 <p align="center">
   <strong>Plataforma web responsiva para encontrar trabajadores de oficios del hogar por especialidad y comuna.</strong><br>
+  <em>Tu hogar en buenas manos</em><br>
   Proyecto de Título (Capstone APT122) · DUOC UC · Equipo NXBe
 </p>
 
@@ -75,13 +76,13 @@ Overol reúne toda la información en una sola plataforma:
 
 ### Funcionalidades principales
 
-- 🔍 **Tres sistemas de búsqueda:** palabra clave, lista con filtros y asistente con IA.
-- 🤖 **Asistente Overil:** recomienda el oficio del catálogo para un problema del hogar y responde preguntas sobre la página. No inventa: si el oficio no existe, ofrece enviar un ticket a soporte para agregarlo.
+- 🔍 **Tres sistemas de búsqueda:** palabra clave (los resultados se actualizan mientras se escribe), lista con filtros por oficio, especialidad y las **52 comunas de la Región Metropolitana**, y asistente con IA.
+- 🤖 **Asistente Overil:** recomienda el oficio del catálogo para un problema del hogar y responde con **respuestas fijas** las preguntas sobre la página (suscripción, solicitudes, urgencias, strikes, tarifas, verificación, calificaciones y reclamos) sin pasar por Gemini. No inventa: si el oficio no existe, ofrece enviar un ticket a soporte para agregarlo.
 - 👤 **Perfiles** de cliente y de trabajador con foto y datos editables.
 - 📅 **Solicitudes de visita** con estados (pendiente, aceptada, rechazada, cancelada, finalizada y vencida). Si el trabajador no responde en **72 horas**, la solicitud vence y se avisa a ambos.
 - ⚡ **Urgencias:** solicitudes sin fecha que el trabajador debe aceptar en 3 horas; si no, recibe un strike.
 - 🔔 **Notificaciones** al trabajador cuando recibe una solicitud nueva, y a ambas partes en cada cambio de estado.
-- ⭐ **Calificación mutua** entre clientes y trabajadores, con opción de reportar una reseña al administrador.
+- ⭐ **Calificación mutua** entre clientes y trabajadores, con **comentario obligatorio** y opción de reportar una reseña al administrador.
 - 🖼️ **Foto de perfil** para clientes y trabajadores, y **tarifa de visita** visible en el perfil del trabajador.
 - ✅ **Verificación manual** de trabajadores por parte del administrador; los documentos de identidad se guardan **cifrados**.
 - 💳 **Suscripción mensual** del cliente ($5.000) con Webpay Plus (modo de pruebas). Los trabajadores no pagan.
@@ -203,7 +204,8 @@ NXBe/
 
 | Documento | Tipo |
 | :--- | :--- |
-| [Evidencias grupales](Fase%203/Evidencias%20Grupales/) | Grupal |
+| [Presentación final del proyecto](Fase%203/Evidencias%20Grupales/Presentaci%C3%B3n%20final%20del%20proyecto.pptx) | Grupal |
+| [Retrospectiva 29/11/2026](Fase%203/Evidencias%20Grupales/Retrospectiva%2029_11_2026.pdf) | Grupal |
 | [Diario de reflexión Fase 3: Benjamín Osses](Fase%203/Evidencias%20Individuales/Benjamin_Osses_3.1_APT122_DiarioReflexionFase3.docx) | Individual |
 | [Diario de reflexión Fase 3: Nefi Apablaza](Fase%203/Evidencias%20Individuales/Nefi_Apablaza_3.1_APT122_DiarioReflexionFase3.docx) | Individual |
 | [Diario de reflexión Fase 3: Ximena Campos](Fase%203/Evidencias%20Individuales/Ximena_Campos3.1_APT122_DiarioReflexionFase3%20%281%29.docx) | Individual |
@@ -323,7 +325,7 @@ Authorization: Bearer <access_token>
 | `/api/notifications/` | Notificaciones internas |
 | `/api/professional-center/` | Centro de Desarrollo Profesional |
 | `/api/assistant/` | Asistente Overil |
-| `/api/payments/` | Suscripción del cliente con Webpay Plus (sandbox) |
+| `/api/payments/` | Suscripción mensual del cliente ($5.000) con Webpay Plus (sandbox), en `subscription/` |
 | `/api/admin/` | Documentos de verificación, moderación de comentarios, strikes, bitácora, contenidos del centro profesional y estadísticas heredadas |
 
 El detalle de cada endpoint está en la [guía de integración front/API](src/backend/documentacion/guia-integracion-frontend-api.md).
