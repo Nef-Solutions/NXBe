@@ -142,7 +142,7 @@ El front **no guarda datos propios**: todo lo obtiene del backend. El backend es
 | `catalog` | Oficios, especialidades, zonas del hogar, búsqueda de trabajadores y disponibilidad |
 | `visits` | Solicitudes de visita, calificaciones, reclamos, soporte, notificaciones, centro profesional y panel de administración (estadísticas, bitácora y moderación) |
 | `assistant` | Overil, asistente que recomienda un oficio del catálogo usando Gemini |
-| `payments` | Suscripción mensual de trabajadores con Webpay Plus (sandbox) |
+| `payments` | Suscripción mensual del cliente ($5.000) con Webpay Plus (sandbox) |
 
 ## 📁 Estructura del repositorio
 
@@ -185,9 +185,10 @@ NXBe/
 | Documento | Contenido |
 | :--- | :--- |
 | [Documento 01: Product Vision](Fase%202/Evidencias%20Proyecto/Documento%2001-Product%20Vision.docx) | Problema, usuarios, necesidades y propuesta de valor |
-| [Documento 02: Product Backlog](Fase%202/Evidencias%20Proyecto/Documento%2002-Product%20Backlog.docx) | Historias de usuario, criterios de aceptación y estimaciones |
+| [Documento 02: Product Backlog](Fase%202/Evidencias%20Proyecto/Documento%2002-Product%20Backlog.docx) | 47 historias de usuario, criterios de aceptación y estimaciones |
+| [Documento 03: Sprint Backlog](Fase%202/Evidencias%20Proyecto/Documento%2003%20-%20Sprint%20Backlog.docx) | Historias comprometidas en cada uno de los 5 sprints, con peso, responsables y estado |
 | [Documento 04: Definition of Done](Fase%202/Evidencias%20Proyecto/Documento%2004-Definition_of_Done.docx) | Criterios para dar una historia por terminada |
-| [Documento 05: Documento de Diseño](Fase%202/Evidencias%20Proyecto/Documento%2005%20-%20Documento%20de%20Dise%C3%B1o.docx) | Casos de uso, modelo ER, clases, 40 diagramas de secuencia y componentes |
+| [Documento 05: Documento de Diseño](Fase%202/Evidencias%20Proyecto/Documento%2005%20-%20Documento%20de%20Dise%C3%B1o.docx) | Casos de uso, modelo ER, clases, 47 diagramas de secuencia y componentes |
 | [Retrospectiva 09/10/2026](Fase%202/Evidencias%20Proyecto/Retrospectiva09_10_2026%2010%2009.pdf) | Retrospectiva del sprint |
 | [Retrospectiva 11/11/2026](Fase%202/Evidencias%20Proyecto/Retrospectiva11_11_2026.pdf) | Retrospectiva del sprint |
 | [Retrospectiva 29/11/2026](Fase%202/Evidencias%20Proyecto/Retrospectiva%2029_11_2026.pdf) | Retrospectiva del sprint |
