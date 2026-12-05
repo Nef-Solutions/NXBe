@@ -206,10 +206,9 @@ NXBe/
 | Documento | Tipo |
 | :--- | :--- |
 | [Presentación final del proyecto](Fase%203/Evidencias%20Grupales/Presentaci%C3%B3n%20final%20del%20proyecto.pptx) | Grupal |
-| [Retrospectiva 29/11/2026](Fase%203/Evidencias%20Grupales/Retrospectiva%2029_11_2026.pdf) | Grupal |
 | [Diario de reflexión Fase 3: Benjamín Osses](Fase%203/Evidencias%20Individuales/Benjamin_Osses_3.1_APT122_DiarioReflexionFase3.docx) | Individual |
 | [Diario de reflexión Fase 3: Nefi Apablaza](Fase%203/Evidencias%20Individuales/Nefi_Apablaza_3.1_APT122_DiarioReflexionFase3.docx) | Individual |
-| [Diario de reflexión Fase 3: Ximena Campos](Fase%203/Evidencias%20Individuales/Ximena_Campos3.1_APT122_DiarioReflexionFase3%20%281%29.docx) | Individual |
+| [Diario de reflexión Fase 3: Ximena Campos](Fase%203/Evidencias%20Individuales/Ximena_Campos_3.1_APT122_DiarioReflexionFase3.docx) | Individual |
 
 ### Documentación técnica
 
