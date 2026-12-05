@@ -189,6 +189,7 @@ NXBe/
 | [Documento 03: Sprint Backlog](Fase%202/Evidencias%20Proyecto/Documento%2003%20-%20Sprint%20Backlog.docx) | Historias comprometidas en cada uno de los 5 sprints, con peso, responsables y estado |
 | [Documento 04: Definition of Done](Fase%202/Evidencias%20Proyecto/Documento%2004-Definition_of_Done.docx) | Criterios para dar una historia por terminada |
 | [Documento 05: Documento de Diseño](Fase%202/Evidencias%20Proyecto/Documento%2005%20-%20Documento%20de%20Dise%C3%B1o.docx) | Casos de uso, modelo ER, clases, 47 diagramas de secuencia y componentes |
+| [Documento 06: Arquitectura, Requisitos No Funcionales e Innovación](Fase%202/Evidencias%20Proyecto/Documento%2006%20-%20Arquitectura%2C%20Requisitos%20No%20Funcionales%20e%20Innovaci%C3%B3n.docx) | Arquitectura y comunicación entre servicios, diseño Docker, requisitos no funcionales, pruebas e innovación |
 | [Retrospectiva 09/10/2026](Fase%202/Evidencias%20Proyecto/Retrospectiva09_10_2026%2010%2009.pdf) | Retrospectiva del sprint |
 | [Retrospectiva 11/11/2026](Fase%202/Evidencias%20Proyecto/Retrospectiva11_11_2026.pdf) | Retrospectiva del sprint |
 | [Retrospectiva 29/11/2026](Fase%202/Evidencias%20Proyecto/Retrospectiva%2029_11_2026.pdf) | Retrospectiva del sprint |
